@@ -149,7 +149,6 @@ impl RibbonState {
     }
 
     /// A workspace change stops the active tool. The last tab of the new workspace opens.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a later story uses it"))]
     pub fn set_workspace(&mut self, i: usize) {
         if i < CATALOGUE.len() {
             self.stop_tool();
@@ -253,7 +252,37 @@ const COLLAPSED_WIDTH: f32 = 72.0;
 const CATEGORY_PADDING: f32 = 16.0;
 
 impl RibbonState {
+    /// The workspace button at the far left, then the tabs and the categories (FR-001).
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_top(|ui| {
+            self.workspace_button(ui);
+            ui.separator();
+            ui.vertical(|ui| self.tabs_and_categories(ui));
+        });
+    }
+
+    /// The icon and the name of the current workspace. A click opens the workspace list.
+    pub fn workspace_button(&mut self, ui: &mut egui::Ui) {
+        let ws = self.ws();
+        let text = RichText::new(format!("{}\n{} ▾", ws.icon, ws.name)).size(13.0);
+        ui.menu_button(text, |ui| {
+            for (i, w) in CATALOGUE.iter().enumerate() {
+                let current = i == self.workspace;
+                let mark = if current { "•" } else { "  " };
+                let text = format!("{mark} {}  {}", w.icon, w.name);
+                if ui
+                    .selectable_label(current, RichText::new(text).strong())
+                    .clicked()
+                {
+                    self.set_workspace(i);
+                    ui.close();
+                }
+                ui.label(RichText::new(w.description).small().color(T.text_dim));
+            }
+        });
+    }
+
+    fn tabs_and_categories(&mut self, ui: &mut egui::Ui) {
         let ws = self.ws();
         ui.horizontal(|ui| {
             let open = self.open_tab();

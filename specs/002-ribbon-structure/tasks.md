@@ -85,8 +85,8 @@
 
 **Independent Test**: quickstart.md Q-6.
 
-- [ ] T019 [US4] Draw the workspace button in `crates/ui-egui/src/ribbon.rs`: icon and name of the current workspace. A click opens a card menu with each workspace, its icon, its one-line description and a mark on the current workspace. A selection calls `RibbonState::set_workspace` (FR-001, FR-002).
-- [ ] T020 [US4] Save the last tab of each workspace in `RibbonPrefs.last_tab` (data-model.md) in `crates/ui-egui/src/ribbon.rs`, and restore it at start. Add a unit test: Sketching/Analyse → Exporting → Sketching opens Analyse.
+- [X] T019 [US4] Draw the workspace button in `crates/ui-egui/src/ribbon.rs`: icon and name of the current workspace. A click opens a card menu with each workspace, its icon, its one-line description and a mark on the current workspace. A selection calls `RibbonState::set_workspace` (FR-001, FR-002).
+- [X] T020 [US4] Save the last tab of each workspace in `RibbonPrefs.last_tab` (data-model.md) in `crates/ui-egui/src/ribbon.rs`, and restore it at start. Add a unit test: Sketching/Analyse → Exporting → Sketching opens Analyse.
 
 **Checkpoint**: Q-6 passes.
 

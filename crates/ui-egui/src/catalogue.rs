@@ -51,9 +51,7 @@ pub struct RibbonTab {
 
 pub struct Workspace {
     pub name: &'static str,
-    #[expect(dead_code, reason = "the workspace list of US4 shows it")]
     pub icon: &'static str,
-    #[expect(dead_code, reason = "the workspace list of US4 shows it")]
     pub description: &'static str,
     pub tabs: &'static [RibbonTab],
 }
@@ -661,7 +659,7 @@ const LASER: Category = Category {
 pub static CATALOGUE: &[Workspace] = &[
     Workspace {
         name: "Sketching",
-        icon: "✎",
+        icon: "△",
         description: "Make and analyse the drawing.",
         tabs: &[
             RibbonTab {
