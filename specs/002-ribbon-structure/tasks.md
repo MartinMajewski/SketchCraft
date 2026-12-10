@@ -145,10 +145,10 @@
 
 ## Phase 11: Polish and cross-cutting concerns
 
-- [ ] T032 [P] Update `docs/architecture.md`: the floating layout diagram, the new modules (`catalogue.rs`, `search.rs`, `cards.rs`), and "category" in place of "group" for the ribbon (research R-10).
-- [ ] T033 [P] Make sure that `crates/ui-egui/src/catalogue.rs` agrees with `specs/002-ribbon-structure/contracts/command-catalogue.md` row by row (SC-004). Also make sure that each label uses simple words and copies no commercial product (FR-034). If they disagree, fix the contract or the code, and tell the user about each change.
-- [ ] T034 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `scripts/third-party-licenses.sh --check`. If a gate fails, fix the cause.
-- [ ] T035 Run `cargo run -p sketchcraft`. Do quickstart.md Q-1 to Q-9. Save the screenshots `specs/002-ribbon-structure/screenshot-1440.png` and `screenshot-960.png` (Q-10).
+- [X] T032 [P] Update `docs/architecture.md`: the floating layout diagram, the new modules (`catalogue.rs`, `search.rs`, `cards.rs`), and "category" in place of "group" for the ribbon (research R-10).
+- [X] T033 [P] Make sure that `crates/ui-egui/src/catalogue.rs` agrees with `specs/002-ribbon-structure/contracts/command-catalogue.md` row by row (SC-004). Also make sure that each label uses simple words and copies no commercial product (FR-034). If they disagree, fix the contract or the code, and tell the user about each change.
+- [X] T034 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `scripts/third-party-licenses.sh --check`. If a gate fails, fix the cause.
+- [X] T035 Run `cargo run -p sketchcraft`. Do quickstart.md Q-1 to Q-9. Save the screenshots `specs/002-ribbon-structure/screenshot-1440.png` and `screenshot-960.png` (Q-10).
 
 ---
 
