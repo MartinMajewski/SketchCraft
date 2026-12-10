@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+
+[workspace.dependencies]
+sketchcraft-geom = { path = "crates/geom" }
+sketchcraft-sketch = { path = "crates/sketch" }
+sketchcraft-doc = { path = "crates/doc" }
+sketchcraft-ui-egui = { path = "crates/ui-egui" }
+egui = "0.37"
+eframe = "0.37"
+
+# Never crash (borrowed from SolidCraft's hard rules): no unwrap/expect/panic outside tests.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev.package."*"]
+opt-level = 2

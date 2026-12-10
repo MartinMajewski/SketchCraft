@@ -1,0 +1,287 @@
+//! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
+//! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
+use crate::{Tab, View, theme::DARK as T};
+use egui::{
+    Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, pos2,
+    vec2,
+};
+use sketchcraft_doc::Item;
+use sketchcraft_geom::Point;
+use sketchcraft_sketch::Entity;
+
+/// Model ↔ screen mapping for one frame.
+struct Camera {
+    screen_center: Pos2,
+    center: Pos2,
+    zoom: f32,
+}
+
+impl Camera {
+    fn to_screen(&self, p: Point) -> Pos2 {
+        self.screen_center
+            + vec2(
+                (p.x as f32 - self.center.x) * self.zoom,
+                -(p.y as f32 - self.center.y) * self.zoom,
+            )
+    }
+
+    fn to_model(&self, s: Pos2) -> Pos2 {
+        pos2(
+            self.center.x + (s.x - self.screen_center.x) / self.zoom,
+            self.center.y - (s.y - self.screen_center.y) / self.zoom,
+        )
+    }
+}
+
+fn fit(view: &mut View, extent: sketchcraft_geom::Rect, rect: Rect) {
+    let margin = 48.0;
+    let zx = (rect.width() - margin).max(10.0) / extent.width().max(1.0) as f32;
+    let zy = (rect.height() - margin).max(10.0) / extent.height().max(1.0) as f32;
+    view.zoom = zx.min(zy).clamp(0.05, 400.0);
+    let c = extent.center();
+    view.center = pos2(c.x as f32, c.y as f32);
+}
+
+fn handle_input(ui: &egui::Ui, response: &egui::Response, view: &mut View) {
+    if response.dragged_by(PointerButton::Middle) || response.dragged_by(PointerButton::Secondary) {
+        let d = response.drag_delta() / view.zoom;
+        view.center += vec2(-d.x, d.y);
+    }
+    let Some(cursor) = response.hover_pos() else {
+        return;
+    };
+    let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+    view.center += vec2(-scroll.x, scroll.y) / view.zoom;
+    if zoom != 1.0 {
+        let cam = Camera {
+            screen_center: response.rect.center(),
+            center: view.center,
+            zoom: view.zoom,
+        };
+        let anchor = cam.to_model(cursor);
+        view.zoom = (view.zoom * zoom).clamp(0.05, 400.0);
+        // Keep the model point under the cursor fixed.
+        let off = cursor - response.rect.center();
+        view.center = pos2(anchor.x - off.x / view.zoom, anchor.y + off.y / view.zoom);
+    }
+}
+
+fn draw_grid(painter: &egui::Painter, cam: &Camera, view: &View, sheet: Rect, clip: Rect) {
+    let step = view.grid_mm;
+    if !view.show_grid || step <= 0.0 || step * cam.zoom < 4.0 {
+        return;
+    }
+    let area = sheet.intersect(clip);
+    if !area.is_positive() {
+        return;
+    }
+    let (lo, hi) = (
+        cam.to_model(area.left_bottom()),
+        cam.to_model(area.right_top()),
+    );
+    let line = |k: i64| {
+        if k % 10 == 0 {
+            Stroke::new(1.0, T.grid_major)
+        } else {
+            Stroke::new(1.0, T.grid_minor)
+        }
+    };
+    for k in (lo.x / step).ceil() as i64..=(hi.x / step).floor() as i64 {
+        let x = cam.to_screen(Point::new(k as f64 * f64::from(step), 0.0)).x;
+        painter.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], line(k));
+    }
+    for k in (lo.y / step).ceil() as i64..=(hi.y / step).floor() as i64 {
+        let y = cam.to_screen(Point::new(0.0, k as f64 * f64::from(step))).y;
+        painter.line_segment([pos2(area.left(), y), pos2(area.right(), y)], line(k));
+    }
+}
+
+fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Option<Color32>) {
+    let s = &item.style;
+    let to_c = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+    let width = (s.stroke_mm * cam.zoom).max(1.0);
+    let strokes = highlight
+        .map(|c| Stroke::new(width + 4.0, c.gamma_multiply(0.45)))
+        .into_iter()
+        .chain([Stroke::new(width, to_c(s.stroke))]);
+    for stroke in strokes {
+        match item.entity {
+            Entity::Circle { center, radius } => {
+                let (c, r) = (cam.to_screen(center), radius as f32 * cam.zoom);
+                if let Some(fill) = s.fill {
+                    painter.circle_filled(c, r, to_c(fill));
+                }
+                if s.construction {
+                    let pts: Vec<Pos2> = (0..=96)
+                        .map(|i| {
+                            c + r * vec2(
+                                (i as f32 / 96.0 * std::f32::consts::TAU).cos(),
+                                (i as f32 / 96.0 * std::f32::consts::TAU).sin(),
+                            )
+                        })
+                        .collect();
+                    painter.extend(Shape::dashed_line(&pts, stroke, 6.0, 4.0));
+                } else {
+                    painter.circle_stroke(c, r, stroke);
+                }
+            }
+            Entity::Point(p) => {
+                painter.circle_filled(cam.to_screen(p), 2.5 + stroke.width / 2.0, stroke.color);
+            }
+            _ => {
+                let pts: Vec<Pos2> = item
+                    .entity
+                    .polyline(96)
+                    .into_iter()
+                    .map(|p| cam.to_screen(p))
+                    .collect();
+                if let (Some(fill), Entity::Polygon { .. }) = (s.fill, &item.entity) {
+                    painter.add(Shape::convex_polygon(pts.clone(), to_c(fill), Stroke::NONE));
+                }
+                if s.construction {
+                    painter.extend(Shape::dashed_line(&pts, stroke, 6.0, 4.0));
+                } else {
+                    painter.add(Shape::line(pts, stroke));
+                }
+            }
+        }
+    }
+}
+
+/// A cosmetic dimension label for the selection. Driving dimensions come with the solver spec.
+fn dimension_label(
+    painter: &egui::Painter,
+    cam: &Camera,
+    item: &Item,
+    unit: sketchcraft_geom::Unit,
+) {
+    let f = |mm: f64| format!("{:.2} {}", unit.from_mm(mm), unit.suffix());
+    let (anchor, text) = match item.entity {
+        Entity::Line { a, b } => (
+            Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
+            f(a.distance(b)),
+        ),
+        Entity::Circle { center, radius } => (
+            Point::new(center.x, center.y + radius),
+            format!("Ø {}", f(radius * 2.0)),
+        ),
+        Entity::Arc { center, radius, .. } => (center, format!("R {}", f(radius))),
+        Entity::Polygon {
+            center,
+            radius,
+            sides,
+            ..
+        } => (
+            Point::new(center.x, center.y + radius),
+            format!("{sides} × R {}", f(radius)),
+        ),
+        Entity::Point(p) => (p, format!("{}, {}", f(p.x), f(p.y))),
+    };
+    let pos = cam.to_screen(anchor) + vec2(0.0, -14.0);
+    let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), Color32::WHITE);
+    let bg = Rect::from_center_size(pos, galley.size() + vec2(10.0, 4.0));
+    painter.rect_filled(bg, 4, T.constraint);
+    painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
+}
+
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: &str) {
+    let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+    let rect = response.rect;
+    painter.rect_filled(rect, 0, T.canvas);
+    let Some(page) = tab.project.pages.get(tab.page) else {
+        return;
+    };
+    let view = &mut tab.view;
+
+    if view.fit_pending {
+        fit(view, page.extent(), rect);
+        view.fit_pending = false;
+    }
+    handle_input(ui, &response, view);
+    let cam = Camera {
+        screen_center: rect.center(),
+        center: view.center,
+        zoom: view.zoom,
+    };
+
+    // The sheet, with a soft shadow, and its grid.
+    let sheet = Rect::from_two_pos(
+        cam.to_screen(Point::new(0.0, 0.0)),
+        cam.to_screen(Point::new(page.width_mm, page.height_mm)),
+    );
+    painter.rect_filled(sheet.translate(vec2(3.0, 4.0)), 2, T.sheet_shadow);
+    painter.rect_filled(sheet, 2, T.sheet);
+    draw_grid(&painter, &cam, view, sheet, rect);
+    painter.rect_stroke(
+        sheet,
+        2,
+        Stroke::new(1.0, T.grid_major),
+        StrokeKind::Outside,
+    );
+    let origin = cam.to_screen(Point::default());
+    painter.arrow(
+        origin,
+        vec2(28.0, 0.0),
+        Stroke::new(1.5, Color32::from_rgb(202, 71, 61)),
+    );
+    painter.arrow(
+        origin,
+        vec2(0.0, -28.0),
+        Stroke::new(1.5, Color32::from_rgb(18, 141, 69)),
+    );
+
+    // Hover, pick and draw. Picking tolerance is 6 screen points.
+    let cursor = response.hover_pos().map(|s| cam.to_model(s));
+    let hovered = cursor.and_then(|c| {
+        page.pick(
+            Point::new(f64::from(c.x), f64::from(c.y)),
+            f64::from(6.0 / cam.zoom),
+        )
+    });
+    if response.clicked() && tool == "Select" {
+        tab.selection = hovered;
+    }
+    for (l, layer) in page.layers.iter().enumerate().filter(|(_, l)| l.visible) {
+        for (i, item) in layer.items.iter().enumerate().filter(|(_, i)| i.visible) {
+            let highlight = if tab.selection == Some((l, i)) {
+                Some(T.selection)
+            } else if hovered == Some((l, i)) {
+                Some(T.axis)
+            } else {
+                None
+            };
+            draw_item(&painter, &cam, item, highlight);
+        }
+    }
+    if let Some(item) = tab.selection.and_then(|r| page.item(r)) {
+        dimension_label(&painter, &cam, item, tab.project.unit);
+    }
+
+    // Snapped cursor marker; its coordinates show in the page strip.
+    view.cursor_mm = cursor.map(|c| {
+        if view.snap_grid && view.grid_mm > 0.0 {
+            (c.to_vec2() / view.grid_mm).round().to_pos2() * view.grid_mm
+        } else {
+            c
+        }
+    });
+    if let Some(c) = view.cursor_mm {
+        let s = cam.to_screen(Point::new(f64::from(c.x), f64::from(c.y)));
+        let st = Stroke::new(1.0, T.accent);
+        painter.line_segment([s - vec2(6.0, 0.0), s + vec2(6.0, 0.0)], st);
+        painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
+    }
+
+    let hint = if tool == "Select" {
+        "Select: click an element".to_owned()
+    } else {
+        format!("{tool}: placeholder tool, not implemented yet")
+    };
+    painter.text(
+        rect.left_top() + vec2(12.0, 10.0),
+        Align2::LEFT_TOP,
+        hint,
+        FontId::proportional(12.0),
+        T.text_dim,
+    );
+}

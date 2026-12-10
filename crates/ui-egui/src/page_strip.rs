@@ -1,0 +1,93 @@
+//! Bottom strip: pages, zoom, grid and snap settings, cursor position.
+use crate::{Tab, theme::DARK as T};
+use egui::{DragValue, RichText};
+use sketchcraft_doc::Page;
+
+/// Screen points per millimetre at 100 % (CSS reference: 96 points per inch). True 1:1 needs the
+/// monitor's physical DPI; shortcut: nominal 96 dpi, upgrade when print/real-size view is specced.
+const POINTS_PER_MM_100: f32 = 96.0 / 25.4;
+const GRID_STEPS_MM: [f32; 7] = [0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 25.0];
+
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
+    let unit = tab.project.unit;
+    ui.horizontal_centered(|ui| {
+        ui.label(RichText::new("Pages").small().color(T.text_dim));
+        for (i, page) in tab.project.pages.iter().enumerate() {
+            if ui.selectable_label(tab.page == i, &page.name).clicked() && tab.page != i {
+                tab.page = i;
+                tab.selection = None;
+                tab.view.fit_pending = true;
+            }
+        }
+        if ui.small_button("+").on_hover_text("Add page").clicked() {
+            tab.project
+                .pages
+                .push(Page::new(format!("Page {}", tab.project.pages.len() + 1)));
+            tab.page = tab.project.pages.len() - 1;
+            tab.selection = None;
+            tab.view.fit_pending = true;
+        }
+        ui.separator();
+
+        let view = &mut tab.view;
+        if ui.small_button("−").on_hover_text("Zoom out").clicked() {
+            view.zoom /= 1.25;
+        }
+        let mut percent = view.zoom / POINTS_PER_MM_100 * 100.0;
+        if ui
+            .add(
+                DragValue::new(&mut percent)
+                    .range(2.0..=10000.0)
+                    .speed(1.0)
+                    .max_decimals(0)
+                    .suffix(" %"),
+            )
+            .changed()
+        {
+            view.zoom = percent / 100.0 * POINTS_PER_MM_100;
+        }
+        if ui.small_button("+").on_hover_text("Zoom in").clicked() {
+            view.zoom *= 1.25;
+        }
+        if ui.small_button("Fit").on_hover_text("Fit page").clicked() {
+            view.fit_pending = true;
+        }
+        if ui.small_button("100 %").clicked() {
+            view.zoom = POINTS_PER_MM_100;
+        }
+        ui.separator();
+
+        ui.toggle_value(&mut view.show_grid, "Grid");
+        egui::ComboBox::from_id_salt("grid_step")
+            .width(80.0)
+            .selected_text(format!(
+                "{} {}",
+                unit.from_mm(f64::from(view.grid_mm)),
+                unit.suffix()
+            ))
+            .show_ui(ui, |ui| {
+                for step in GRID_STEPS_MM {
+                    ui.selectable_value(
+                        &mut view.grid_mm,
+                        step,
+                        format!("{} {}", unit.from_mm(f64::from(step)), unit.suffix()),
+                    );
+                }
+            });
+        ui.toggle_value(&mut view.snap_grid, "Snap grid");
+        ui.toggle_value(&mut view.snap_points, "Snap points")
+            .on_hover_text("Placeholder: snapping to geometry");
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let text = view.cursor_mm.map_or("X –   Y –".to_owned(), |c| {
+                format!(
+                    "X {:.2}   Y {:.2} {}",
+                    unit.from_mm(f64::from(c.x)),
+                    unit.from_mm(f64::from(c.y)),
+                    unit.suffix()
+                )
+            });
+            ui.label(RichText::new(text).monospace().color(T.text_dim));
+        });
+    });
+}

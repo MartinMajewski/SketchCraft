@@ -1,0 +1,16 @@
+[package]
+name = "sketchcraft-ui-egui"
+description = "L5: the egui desktop front end (ribbon, layers, properties, canvas, page strip)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sketchcraft-geom.workspace = true
+sketchcraft-sketch.workspace = true
+sketchcraft-doc.workspace = true
+egui.workspace = true
+eframe.workspace = true
+
+[lints]
+workspace = true

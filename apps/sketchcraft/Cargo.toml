@@ -1,0 +1,13 @@
+[package]
+name = "sketchcraft"
+description = "SketchCraft desktop app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sketchcraft-ui-egui.workspace = true
+eframe.workspace = true
+
+[lints]
+workspace = true

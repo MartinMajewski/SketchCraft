@@ -1,0 +1,12 @@
+[package]
+name = "sketchcraft-sketch"
+description = "L1: sketch entities and constraints; home of the constraint solver."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sketchcraft-geom.workspace = true
+
+[lints]
+workspace = true

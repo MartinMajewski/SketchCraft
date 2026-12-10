@@ -1,0 +1,13 @@
+[package]
+name = "sketchcraft-doc"
+description = "L2: projects, pages, layers and styled items."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sketchcraft-geom.workspace = true
+sketchcraft-sketch.workspace = true
+
+[lints]
+workspace = true
