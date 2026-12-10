@@ -51,6 +51,13 @@ Rules:
 - Smallest complete change; no speculative abstractions. Known limits get `// shortcut: <limit>, <when to upgrade>`.
 - New logic gets a unit test in the same crate (`#[cfg(test)] mod tests`).
 
+## Ribbon commands
+If a spec adds, moves or removes a ribbon command, do these steps:
+1. Find the location with the content rules FR-026 to FR-035 in `specs/002-ribbon-structure/spec.md`. A selection setting goes into the properties panel, not into the ribbon.
+2. Give exactly one location: workspace, tab and category.
+3. Change `crates/ui-egui/src/catalogue.rs` and `specs/002-ribbon-structure/contracts/command-catalogue.md` in the same commit (FR-033).
+4. Run `cargo test -p sketchcraft-ui-egui`. The catalogue tests check the rules that a machine can check.
+
 ## Licence files — keep them current
 | File | Update when |
 |---|---|

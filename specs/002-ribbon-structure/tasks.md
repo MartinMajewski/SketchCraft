@@ -115,7 +115,7 @@
 
 **Independent Test**: The catalogue test (T006) fails when a rule breaks. A contributor finds the rules from `AGENTS.md`.
 
-- [ ] T027 [US6] Add a short section "Ribbon commands" to `AGENTS.md`. Tell contributors to use the rules FR-026 to FR-035 of `specs/002-ribbon-structure/spec.md`, and to change `crates/ui-egui/src/catalogue.rs` and `contracts/command-catalogue.md` in the same commit (FR-033).
+- [X] T027 [US6] Add a short section "Ribbon commands" to `AGENTS.md`. Tell contributors to use the rules FR-026 to FR-035 of `specs/002-ribbon-structure/spec.md`, and to change `crates/ui-egui/src/catalogue.rs` and `contracts/command-catalogue.md` in the same commit (FR-033).
 
 ---
 
