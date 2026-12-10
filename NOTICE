@@ -1,0 +1,22 @@
+SketchCraft
+Copyright (c) 2026 SketchCraft contributors.
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE).
+
+Branding and artwork
+
+SketchCraft has no brand material yet (no logo, app icon or icon artwork). When it gets some, its
+terms go in LICENSE-BRAND and this section names the files it covers. Until then everything in
+this repository is under MIT OR Apache-2.0, apart from third-party material.
+
+Third-party material
+
+Software dependencies are listed in Cargo.lock; their licences are in THIRD-PARTY-LICENSES.txt
+(regenerate with scripts/third-party-licenses.sh). Borrowed ideas, values and templates are
+listed per file in ATTRIBUTION.md, including SolidCraft (https://github.com/tangency-labs/solidcraft,
+MIT OR Apache-2.0) and GitHub Spec Kit (https://github.com/github/spec-kit, MIT).
+
+SketchCraft is an independent project and is not affiliated with, sponsored by or endorsed by
+Autodesk, Serif, Canva or any other CAD or design software vendor. AutoCAD, DWG and Fusion are
+trademarks of Autodesk, Inc.; Affinity is a trademark of Canva / Serif (Europe) Ltd. Product
+names appear only to describe compatibility and file formats from public specifications.

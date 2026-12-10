@@ -1,0 +1,21 @@
+SketchCraft Brand Licence
+
+Status: PLACEHOLDER, NOT IN EFFECT.
+
+SketchCraft has no brand material yet. This file reserves the place for the licence that will
+cover SketchCraft's name, logo, app icon and icon artwork, separately from the code, which is
+under MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
+
+Until this licence is written and its status above says it is in effect:
+- every file in this repository is under MIT OR Apache-2.0, apart from third-party material
+  listed in ATTRIBUTION.md and THIRD-PARTY-LICENSES.txt;
+- the MIT and Apache licences still grant no right to use the SketchCraft name as a trademark
+  (Apache License 2.0, section 6).
+
+To fill in when the first brand asset (logo, app icon, icon set) is added:
+- the copyright holder (maintainers' name);
+- the files it covers (for example assets/branding/, assets/icons/);
+- what anyone may do without asking, and what needs written permission;
+- a contact for permission requests (for example the repository's issue tracker);
+- an SPDX identifier (LicenseRef-SketchCraft-Brand) and the ATTRIBUTION.md rows naming it;
+- the "Branding and artwork" section of NOTICE.

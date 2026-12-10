@@ -18,7 +18,7 @@ No `unwrap`, `expect`, `panic!` or `unsafe` outside tests (enforced by workspace
 New non-trivial logic (solver, parsers, exporters, geometry) ships with a unit test in the same crate. Smallest complete change wins: no speculative abstractions, options or wrappers. A known shortcut carries a `shortcut: <limit>, <when to upgrade>` comment.
 
 ### VI. Clean-Room
-Never copy code, icons, text, file-format internals or UI from commercial products (AutoCAD, Fusion, Affinity, …). Open-source code may be borrowed only under permissive licences (MIT, Apache-2.0, BSD, Zlib) with an entry in `ATTRIBUTION.md`. No GPL/LGPL/AGPL code — do not read it for implementation either (LibreCAD, QCAD, FreeCAD, SolveSpace, Inkscape). DWG/DXF support uses public specifications or permissively licensed libraries only.
+Never copy code, icons, text, file-format internals or UI from commercial products (AutoCAD, Fusion, Affinity, …). Open-source code may be borrowed only under permissive licences (MIT, Apache-2.0, BSD, Zlib) with an entry in `ATTRIBUTION.md`. No GPL/LGPL/AGPL code — do not read it for implementation either (LibreCAD, QCAD, FreeCAD, SolveSpace, Inkscape). DWG/DXF support uses public specifications or permissively licensed libraries only. The licence files (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `LICENSE-BRAND`, `DISCLAIMER.md`, `THIRD-PARTY-LICENSES.txt`, `ATTRIBUTION.md`) stay current; `LICENSE-BRAND` is a placeholder until the first brand asset exists and must be completed with the user before that asset is merged.
 
 ## Technology Constraints
 - Rust stable, edition 2024, Cargo workspace; UI in egui/eframe (same toolkit as SolidCraft).
@@ -30,10 +30,11 @@ Never copy code, icons, text, file-format internals or UI from commercial produc
 1. `cargo fmt --all`
 2. `cargo clippy --workspace --all-targets -- -D warnings`
 3. `cargo test --workspace`
-4. Visible UI changes: attach a screenshot to the PR / commit description.
-5. One feature per branch `NNN-short-name`, matching its `specs/` folder.
+4. `Cargo.lock` changed: `scripts/third-party-licenses.sh --check`
+5. Visible UI changes: attach a screenshot to the PR / commit description.
+6. One feature per branch `NNN-short-name`, matching its `specs/` folder.
 
 ## Governance
 This constitution overrides other practice docs. `/speckit.analyze` and reviews check plans against it; a plan that breaks a principle records why in its *Complexity Tracking* table. Amendments: edit this file, bump the version (MAJOR: principle removed/redefined, MINOR: principle added, PATCH: wording), and note it in the commit message. Runtime guidance for agents lives in `AGENTS.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10
+**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10

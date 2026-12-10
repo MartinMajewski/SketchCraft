@@ -33,14 +33,26 @@ Rules:
 - Model values are f64 millimetres, y up. Convert only at the UI edge (`geom::Unit`).
 - UI colours come from `theme.rs` tokens; no inline `Color32` literals in panels (canvas axis colours excepted).
 - Clean-room: no code/assets/text from commercial CAD; no GPL-family code, not even as reference. Permissive borrowings (e.g. from SolidCraft, MIT/Apache-2.0) get an `ATTRIBUTION.md` row.
+- Licence files must stay current (see table below). Never hand-edit `THIRD-PARTY-LICENSES.txt`.
 - Smallest complete change; no speculative abstractions. Known limits get `// shortcut: <limit>, <when to upgrade>`.
 - New logic gets a unit test in the same crate (`#[cfg(test)] mod tests`).
+
+## Licence files — keep them current
+| File | Update when |
+|---|---|
+| `LICENSE-MIT`, `LICENSE-APACHE` | never, except the copyright holder in `LICENSE-MIT` |
+| `THIRD-PARTY-LICENSES.txt` | `Cargo.lock` changes: run `scripts/third-party-licenses.sh` (it also rejects GPL-only crates) |
+| `ATTRIBUTION.md` | code, values, text, templates, fonts or images are borrowed from elsewhere: add a row |
+| `LICENSE-BRAND` | **placeholder, not in effect.** The first logo, app icon or icon set is added: stop and ask the user to fill it in (holder, covered files, permissions, contact), then update `NOTICE` |
+| `NOTICE` | the licence, brand material, a notable third-party source or a named trademark changes |
+| `DISCLAIMER.md` | a new kind of output people rely on appears (e.g. machine control, G-code, direct laser output) |
 
 ## Before you finish
 ```sh
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+scripts/third-party-licenses.sh --check   # when Cargo.lock changed
 cargo run -p sketchcraft   # visible UI changes: look at it, take a screenshot
 ```
 Commit messages: imperative subject, reference the spec (`001-ui-click-dummy: …`).
