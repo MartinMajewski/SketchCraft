@@ -173,14 +173,16 @@ impl RibbonState {
         }
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "a later story uses it"))]
+    /// The contextual tab shows at the right of the fixed tabs and opens (FR-010).
+    // shortcut: no text edit exists, the text tool spec calls start_context and stop_context.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the text tool spec calls it"))]
     pub fn start_context(&mut self, c: Context) {
         self.context = Some(c);
         self.on_context = true;
     }
 
     /// The contextual tab goes away, and the last fixed tab opens again.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a later story uses it"))]
+    #[cfg_attr(not(test), expect(dead_code, reason = "the text tool spec calls it"))]
     pub fn stop_context(&mut self) {
         self.context = None;
         self.on_context = false;
@@ -370,6 +372,7 @@ impl RibbonState {
                     self.set_tab(i);
                 }
             }
+            // The contextual tab has the `contextual` mark (FR-010).
             if let Some(t) = self.contextual_tab() {
                 let text = RichText::new(t.name).color(T.contextual).strong();
                 if ui.selectable_label(self.on_context, text).clicked() {

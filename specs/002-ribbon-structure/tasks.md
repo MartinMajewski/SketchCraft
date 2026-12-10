@@ -139,7 +139,7 @@
 
 **Independent Test**: The unit test of T007 (start and stop the context) passes. The UI trigger waits for the text tool spec (plan.md, scope boundary 3).
 
-- [ ] T031 [US8] Show the contextual tab at the right of the fixed tabs with the `contextual` token mark in `crates/ui-egui/src/ribbon.rs`, when `RibbonState.context` (data-model.md) is set (FR-010). Add a `// shortcut: no text edit exists, the text tool spec calls start_context` comment.
+- [X] T031 [US8] Show the contextual tab at the right of the fixed tabs with the `contextual` token mark in `crates/ui-egui/src/ribbon.rs`, when `RibbonState.context` (data-model.md) is set (FR-010). Add a `// shortcut: no text edit exists, the text tool spec calls start_context` comment.
 
 ---
 
