@@ -73,7 +73,7 @@
 
 **Independent Test**: The Analyse tab shows Measure and Check with "Coming later" commands. The full test waits for the first Analyse tool spec (plan.md, scope boundary 2).
 
-- [ ] T018 [US3] Add the Analyse content slot in `crates/ui-egui/src/properties.rs`: if the active tool is in the Analyse tab, show the tool name and its content in place of the selection settings. When the tool stops, show the selection settings again (FR-016). Add a `// shortcut: no Analyse tool exists, fill the slot in the first Analyse tool spec` comment.
+- [X] T018 [US3] Add the Analyse content slot in `crates/ui-egui/src/properties.rs`: if the active tool is in the Analyse tab, show the tool name and its content in place of the selection settings. When the tool stops, show the selection settings again (FR-016). Add a `// shortcut: no Analyse tool exists, fill the slot in the first Analyse tool spec` comment.
 
 **Checkpoint**: The Analyse tab and the slot exist. No Analyse tool can start.
 

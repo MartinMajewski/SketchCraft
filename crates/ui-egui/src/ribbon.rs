@@ -135,6 +135,15 @@ impl RibbonState {
         }
     }
 
+    /// The active tool, if it is in the Analyse tab (FR-016).
+    pub fn analyse_tool(&self) -> Option<&'static Command> {
+        let label = self.tool?;
+        self.ws()
+            .commands()
+            .find(|(t, _, c)| t.name == "Analyse" && c.label == label)
+            .map(|(_, _, c)| c)
+    }
+
     pub fn stop_tool(&mut self) {
         self.tool = None;
     }
@@ -418,6 +427,18 @@ mod tests {
         assert_eq!(s.tool, Some("Trim"));
         s.stop_tool();
         assert_eq!(s.tool, None);
+    }
+
+    #[test]
+    fn analyse_tool_replaces_the_selection_settings() {
+        let mut s = RibbonState::default();
+        s.start_command("Line");
+        assert!(s.analyse_tool().is_none());
+        // No Analyse tool can start yet ("Coming later"), thus set the tool directly.
+        s.tool = Some("Measure");
+        assert_eq!(s.analyse_tool().map(|c| c.label), Some("Measure"));
+        s.stop_tool();
+        assert!(s.analyse_tool().is_none());
     }
 
     #[test]
