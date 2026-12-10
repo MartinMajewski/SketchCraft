@@ -125,9 +125,9 @@
 
 **Independent Test**: quickstart.md Q-7.
 
-- [ ] T028 [P] [US7] Make `crates/ui-egui/src/search.rs` with `search(query, workspace)` and the rank of research R-7, with unit tests ("fil" → Fillet in the first three results, "round" → Fillet and Circle, "zzz" → no result, case is ignored). Use `Command.synonyms` (data-model.md). Add `mod search;` to `crates/ui-egui/src/lib.rs`.
-- [ ] T029 [US7] Add the search field at the right end of the tab row in `crates/ui-egui/src/ribbon.rs`. Show the results in a card under it: label, "Tab › Category" and the status. Show "No command found" for no result. `Enter` starts the first enabled result (FR-012).
-- [ ] T030 [US7] Give the focus to the search field with `Cmd/Ctrl+K`, and with `S` when no text field has the focus, in `crates/ui-egui/src/lib.rs`.
+- [X] T028 [P] [US7] Make `crates/ui-egui/src/search.rs` with `search(query, workspace)` and the rank of research R-7, with unit tests ("fil" → Fillet in the first three results, "round" → Fillet and Circle, "zzz" → no result, case is ignored). Use `Command.synonyms` (data-model.md). Add `mod search;` to `crates/ui-egui/src/lib.rs`.
+- [X] T029 [US7] Add the search field at the right end of the tab row in `crates/ui-egui/src/ribbon.rs`. Show the results in a card under it: label, "Tab › Category" and the status. Show "No command found" for no result. `Enter` starts the first enabled result (FR-012).
+- [X] T030 [US7] Give the focus to the search field with `Cmd/Ctrl+K`, and with `S` when no text field has the focus, in `crates/ui-egui/src/lib.rs`.
 
 **Checkpoint**: Q-7 passes.
 

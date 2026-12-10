@@ -1,6 +1,7 @@
 //! The ribbon: the tabs of the current workspace, their categories and the promoted commands.
 //! The commands come from `catalogue.rs`. Placeholder commands only become the active tool.
 use crate::catalogue::{CATALOGUE, Category, Command, Context, Kind, RibbonTab, Status, Workspace};
+use crate::search::search;
 use crate::theme::DARK as T;
 use egui::{RichText, Vec2};
 use serde::{Deserialize, Serialize};
@@ -8,6 +9,8 @@ use std::collections::BTreeMap;
 
 /// The maximum number of promoted commands in a category (FR-006).
 const MAX_PROMOTED: usize = 4;
+/// The maximum number of search results in the result card.
+const MAX_HITS: usize = 8;
 
 /// The ribbon settings that the application keeps after a restart (FR-006, FR-002).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -32,6 +35,10 @@ pub struct RibbonState {
     pub prefs: RibbonPrefs,
     /// A message for the user, for example after a fifth pin.
     pub notice: Option<String>,
+    /// The text in the command search field.
+    pub query: String,
+    /// True when the search field must get the focus in the next frame (FR-012).
+    pub focus_search: bool,
 }
 
 impl Default for RibbonState {
@@ -80,6 +87,8 @@ impl RibbonState {
             tool: None,
             prefs,
             notice: None,
+            query: String::new(),
+            focus_search: false,
         }
     }
 
@@ -278,6 +287,78 @@ impl RibbonState {
         });
     }
 
+    /// The search field and its result card. `Enter` starts the first enabled result (FR-012).
+    fn search_field(&mut self, ui: &mut egui::Ui) {
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut self.query)
+                .hint_text("Search  ⌘K")
+                .desired_width(180.0),
+        );
+        if std::mem::take(&mut self.focus_search) {
+            field.request_focus();
+        }
+        let hits = search(&self.query, self.ws());
+        let (enter, escape) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter),
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+        if field.lost_focus() && escape {
+            self.query.clear();
+            return;
+        }
+        let mut start = None;
+        if field.lost_focus() && enter {
+            start = hits
+                .iter()
+                .find(|h| h.command.status == Status::Placeholder)
+                .map(|h| h.command.label);
+        }
+        // The card stays open while the field has text, so that a click on a result arrives.
+        if !self.query.trim().is_empty() {
+            egui::Area::new(egui::Id::unique("search_results"))
+                .order(egui::Order::Foreground)
+                .pivot(egui::Align2::RIGHT_TOP)
+                .fixed_pos(field.rect.right_bottom() + egui::vec2(0.0, 6.0))
+                .show(ui.ctx(), |ui| {
+                    crate::cards::card_frame().show(ui, |ui| {
+                        ui.set_width(260.0);
+                        if hits.is_empty() {
+                            ui.label(RichText::new("No command found").color(T.text_dim));
+                        }
+                        for h in hits.iter().take(MAX_HITS) {
+                            let later = h.command.status == Status::ComingLater;
+                            let mut label =
+                                RichText::new(format!("{}  {}", h.command.icon, h.command.label));
+                            if later {
+                                label = label.color(T.text_dim);
+                            }
+                            let r = ui.horizontal(|ui| {
+                                let r =
+                                    ui.add_enabled(!later, egui::Button::new(label).frame(false));
+                                let place = format!("{} › {}", h.tab, h.category);
+                                let place = if later {
+                                    format!("{place} · Coming later")
+                                } else {
+                                    place
+                                };
+                                ui.label(RichText::new(place).small().color(T.text_dim));
+                                r
+                            });
+                            if r.inner.clicked() {
+                                start = Some(h.command.label);
+                            }
+                        }
+                    });
+                });
+        }
+        if let Some(label) = start {
+            self.start_command(label);
+            self.query.clear();
+        }
+    }
+
     fn tabs_and_categories(&mut self, ui: &mut egui::Ui) {
         let ws = self.ws();
         ui.horizontal(|ui| {
@@ -298,6 +379,9 @@ impl RibbonState {
             if let Some(n) = &self.notice {
                 ui.label(RichText::new(n).small().color(T.text_dim));
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.search_field(ui);
+            });
         });
         ui.add_space(2.0);
 

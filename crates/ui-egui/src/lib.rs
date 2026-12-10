@@ -7,6 +7,7 @@ mod layers;
 mod page_strip;
 mod properties;
 mod ribbon;
+mod search;
 mod theme;
 
 use egui::{Frame, Margin, Panel, RichText};
@@ -160,6 +161,14 @@ impl eframe::App for SketchApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.ribbon.stop_tool();
+        }
+        // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        if ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
+                || (!typing && i.consume_key(egui::Modifiers::NONE, egui::Key::S))
+        }) {
+            self.ribbon.focus_search = true;
         }
         Panel::top("project_tabs")
             .frame(
