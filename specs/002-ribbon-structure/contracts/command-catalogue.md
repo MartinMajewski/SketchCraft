@@ -1,0 +1,113 @@
+# Contract: Command catalogue (Sketching and Exporting workspaces)
+
+**Source of truth**: `crates/ui-egui/src/catalogue.rs` (research R-2). This table copies it. A change to one MUST change the other in the same commit (FR-033).
+
+**Status values**: `P` = Placeholder (the click-dummy command; a click makes it the active tool). `L` = "Coming later". **Bold** = promoted at the start.
+
+## Sketching › Sketch
+
+| Category | Heading | Command | Kind | Status | Synonyms | Context menu input |
+|---|---|---|---|---|---|---|
+| Draw | — | **Line** | Tool | P | segment | — |
+| Draw | — | **Rectangle** | Tool | P | box, square | — |
+| Draw | — | **Circle** | Tool | P | round | — |
+| Draw | — | **Arc** | Tool | P | curve | — |
+| Draw | — | Polyline | Tool | L | path | — |
+| Draw | — | Polygon | Tool | P | hexagon | — |
+| Draw | — | Ellipse | Tool | L | oval | — |
+| Draw | — | Slot | Tool | L | — | — |
+| Draw | — | Spline | Tool | P | bezier, curve | — |
+| Draw | — | Point | Tool | P | — | — |
+| Draw | — | Text | Tool | P | label, font | — |
+| Draw | — | Helper Geometry | Tool | P | construction, guide | — |
+| Draw | — | Centre Line | Tool | L | axis | — |
+| Draw | Generators | Voronoi | Tool | P | cells | — |
+| Draw | Generators | Gear | Tool | P | cog | — |
+| Draw | Generators | Spiral | Tool | P | — | — |
+| Draw | Generators | Lattice | Tool | P | grid, mesh | — |
+| Draw | Generators | Function Curve | Tool | L | equation, plot | — |
+| Draw | Insert | Reference Image | Tool | L | picture, trace | — |
+| Draw | Insert | Import Drawing | Action | L | svg, dxf | — |
+| Modify | — | **Trim** | Tool | P | cut | line, arc, circle |
+| Modify | — | **Extend** | Tool | P | lengthen | line, arc |
+| Modify | — | **Offset** | Tool | P | parallel copy | line, arc, circle, polygon |
+| Modify | — | **Fillet** | Tool | P | round | — |
+| Modify | — | Chamfer | Tool | P | bevel | — |
+| Modify | — | Split | Tool | L | break | line, arc, circle |
+| Modify | — | Join | Action | L | merge, weld | line, arc |
+| Modify | Boolean | Union | Action | P | add, combine | polygon, circle |
+| Modify | Boolean | Subtract | Action | P | difference, minus | polygon, circle |
+| Modify | Boolean | Intersect | Action | P | common | polygon, circle |
+| Modify | Boolean | Exclude | Action | L | xor | polygon, circle |
+| Modify | Transform | Move | Tool | P | translate | all |
+| Modify | Transform | Rotate | Tool | P | turn | all |
+| Modify | Transform | Scale | Tool | P | resize | all |
+| Modify | Transform | Copy | Tool | L | duplicate | all |
+| Constrain | — | **Dimension** | Tool | L | measure | — |
+| Constrain | — | **Horizontal / Vertical** | Tool | P | level, plumb | line |
+| Constrain | — | **Coincident** | Tool | P | connect | — |
+| Constrain | — | **Perpendicular** | Tool | P | square, normal | line |
+| Constrain | — | Parallel | Tool | P | — | line |
+| Constrain | — | Tangent | Tool | P | touch | arc, circle |
+| Constrain | — | Equal | Tool | P | same | — |
+| Constrain | — | Symmetric | Tool | P | — | — |
+| Constrain | — | Concentric | Tool | L | — | arc, circle |
+| Constrain | — | Midpoint | Tool | L | centre | — |
+| Constrain | — | Fix | Tool | P | lock, anchor | — |
+| Constrain | Dimensions | Distance | Tool | P | length | — |
+| Constrain | Dimensions | Radius / Diameter | Tool | P | — | arc, circle |
+| Constrain | Dimensions | Angle | Tool | P | — | — |
+| Constrain | Dimensions | Reference Dimension | Tool | L | driven | — |
+| Constrain | Automatic | Auto Constrain | Action | L | infer | — |
+| Constrain | Automatic | Remove Constraints | Action | L | clear | all |
+| Align | — | **Mirror** | Tool | P | flip, reflect | all |
+| Align | — | **Linear Pattern** | Tool | P | array, repeat | all |
+| Align | — | **Circular Pattern** | Tool | P | polar array | all |
+| Align | — | **Align** | Tool | P | left, right, centre | all |
+| Align | Patterns | Grid Pattern | Tool | L | rectangular array | all |
+| Align | Patterns | Pattern Along Path | Tool | P | path array | all |
+| Align | Patterns | Spiral Pattern | Tool | L | — | all |
+| Align | Arrange | Distribute | Tool | P | spacing | all |
+| Align | Arrange | Place Next To | Tool | L | neighbour, snap to | all |
+
+## Sketching › Analyse
+
+| Category | Command | Kind | Status | Synonyms |
+|---|---|---|---|---|
+| Measure | **Measure** | Tool | L | distance, ruler |
+| Measure | **Measure Angle** | Tool | L | — |
+| Measure | **Area** | Tool | L | surface |
+| Measure | Perimeter | Tool | L | length |
+| Measure | Ruler | Tool | L | — |
+| Check | **Constraint Status** | Tool | L | dof, solved |
+| Check | **Open Paths** | Tool | L | gap, closed |
+| Check | **Duplicates** | Tool | L | double lines |
+| Check | Overlaps | Tool | L | — |
+| Check | Self-Intersections | Tool | L | crossing |
+| Check | Minimum Feature Size | Tool | L | small, kerf |
+
+## Sketching › Text (contextual, context `TextEdit`)
+
+| Category | Command | Kind | Status |
+|---|---|---|---|
+| Text | **Convert to Paths** | Action | L |
+| Text | **Text on Path** | Tool | L |
+| Text | **Finish Text** | Action | L |
+
+## Exporting › Export (until the Exporting spec exists, FR-005)
+
+| Category | Command | Kind | Status |
+|---|---|---|---|
+| Format | **SVG**, **DXF**, **DWG**, **PDF** | Action | L |
+| Laser | **Kerf Compensation**, **Cut Sequence** | Tool | L |
+
+Note: This tab has one fixed tab with two categories and six commands. It obeys FR-032. The Exporting spec replaces it.
+
+## Shortcuts
+
+No command has a shortcut in this feature. The spec of each command gives its shortcut (FR-007). The ribbon reserves `S`, `Cmd/Ctrl+K` (search) and `Escape` (stop the tool).
+
+## Changes from spec.md
+
+- "Circle" uses the synonym "round", and "Fillet" also uses it. The search rank puts a label match before a synonym match. Thus "round" finds Fillet and Circle.
+- The spec catalogue counts Measure and Check commands without kinds. This table gives all of them the kind `Tool`, because each one shows content in the properties panel (FR-016).
