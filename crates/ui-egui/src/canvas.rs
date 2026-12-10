@@ -1,5 +1,7 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
+use crate::catalogue::{Status, commands_for};
+use crate::ribbon::RibbonState;
 use crate::{Tab, View, theme::DARK as T};
 use egui::{
     Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, pos2,
@@ -184,7 +186,8 @@ fn dimension_label(
     painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
 }
 
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<&str>) {
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState) {
+    let tool = ribbon.tool;
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
@@ -238,8 +241,16 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<&str>) {
             f64::from(6.0 / cam.zoom),
         )
     });
-    if response.clicked() && tool.is_none() {
+    // With no active tool, a click or a right-click selects (FR-013, FR-014).
+    if (response.clicked() || response.secondary_clicked()) && tool.is_none() {
         tab.selection = hovered;
+    }
+    let selected_kind = tab
+        .selection
+        .and_then(|r| page.item(r))
+        .map(|i| i.entity.kind());
+    if tool.is_none() {
+        response.context_menu(|ui| context_menu(ui, ribbon, selected_kind));
     }
     for (l, layer) in page.layers.iter().enumerate().filter(|(_, l)| l.visible) {
         for (i, item) in layer.items.iter().enumerate().filter(|(_, i)| i.visible) {
@@ -283,4 +294,23 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<&str>) {
         FontId::proportional(12.0),
         T.text_dim,
     );
+}
+
+/// The commands for the selected element kind (FR-014). With no selection, the menu closes.
+fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>) {
+    let Some(kind) = kind else {
+        ui.close();
+        return;
+    };
+    ui.label(egui::RichText::new(kind).small().color(T.text_dim));
+    for cmd in commands_for(ribbon.ws(), kind) {
+        let mut text = egui::RichText::new(format!("{}  {}", cmd.icon, cmd.label));
+        if cmd.status == Status::ComingLater {
+            text = text.color(T.text_dim.gamma_multiply(0.6));
+        }
+        if ui.button(text).on_hover_text(cmd.description).clicked() {
+            ribbon.start_command(cmd.label);
+            ui.close();
+        }
+    }
 }

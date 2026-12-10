@@ -145,13 +145,13 @@ const DRAW: Category = Category {
         c("Text", "T", T, P, "Put text on the sketch.").syn(&["label", "font"]),
         c(
             "Helper Geometry",
-            "┄",
+            "⊹",
             T,
             P,
             "Draw a guide that helps the construction and is not exported.",
         )
         .syn(&["construction", "guide"]),
-        c("Centre Line", "┅", T, L, "Draw a centre line for symmetry.").syn(&["axis"]),
+        c("Centre Line", "⊺", T, L, "Draw a centre line for symmetry.").syn(&["axis"]),
         c("Voronoi", "⬢", T, P, "Make Voronoi cells from points.")
             .syn(&["cells"])
             .head("Generators"),
@@ -291,7 +291,7 @@ const MODIFY: Category = Category {
         .syn(&["xor"])
         .head("Boolean")
         .on(SHAPES),
-        c("Move", "✥", T, P, "Move elements to a different position.")
+        c("Move", "⇆", T, P, "Move elements to a different position.")
             .syn(&["translate"])
             .head("Transform")
             .on(ALL),
@@ -431,7 +431,7 @@ const CONSTRAIN: Category = Category {
         .head("Dimensions"),
         c(
             "Auto Constrain",
-            "✦",
+            "⊕",
             A,
             L,
             "Add the constraints that the geometry already obeys.",
@@ -469,7 +469,7 @@ const ALIGN: Category = Category {
             .on(ALL),
         c(
             "Circular Pattern",
-            "✻",
+            "⊛",
             T,
             P,
             "Repeat elements around a centre.",
@@ -516,7 +516,7 @@ const ALIGN: Category = Category {
         .on(ALL),
         c(
             "Distribute",
-            "⬍",
+            "⇅",
             T,
             P,
             "Put equal spaces between elements.",
@@ -526,7 +526,7 @@ const ALIGN: Category = Category {
         .on(ALL),
         c(
             "Place Next To",
-            "⇲",
+            "⇉",
             T,
             L,
             "Put an element against a different element with a gap.",
@@ -711,10 +711,6 @@ impl Workspace {
 }
 
 /// The commands for the context menu of an entity kind (FR-014), in catalogue sequence.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the context menu of US2 uses it")
-)]
 pub fn commands_for(workspace: &'static Workspace, kind: &str) -> Vec<&'static Command> {
     workspace
         .commands()

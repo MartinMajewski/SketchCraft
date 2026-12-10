@@ -346,7 +346,11 @@ impl RibbonState {
             }
             ui.horizontal(|ui| {
                 let is_pinned = pinned.contains(&cmd.label);
-                let pin = RichText::new("📌").color(if is_pinned { T.accent } else { T.text_dim });
+                let pin = if is_pinned {
+                    RichText::new("★").color(T.accent)
+                } else {
+                    RichText::new("☆").color(T.text_dim)
+                };
                 let tip = if is_pinned {
                     "Unpin from the ribbon"
                 } else {

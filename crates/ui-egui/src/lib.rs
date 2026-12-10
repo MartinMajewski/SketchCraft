@@ -188,7 +188,7 @@ impl eframe::App for SketchApp {
             .default_size(280.0)
             .size_range(220.0..=440.0)
             .show(ui, |ui| properties::show(ui, tab));
-        egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(ui, tab, self.ribbon.tool));
+        egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(ui, tab, &mut self.ribbon));
     }
 }
 

@@ -60,8 +60,8 @@
 **Independent Test**: quickstart.md Q-4 and Q-8.
 
 - [X] T015 [US2] Handle `Escape` in `SketchApp::ui` in `crates/ui-egui/src/lib.rs`: call `RibbonState::stop_tool` (FR-009).
-- [ ] T016 [US2] Show "<label>: placeholder tool" for the active tool in the canvas hint line in `crates/ui-egui/src/canvas.rs`. If no tool is active, show the selection hint (FR-015, plan.md scope boundary 1).
-- [ ] T017 [US2] Add the context menu in `crates/ui-egui/src/canvas.rs`. If no tool is active and the right-click is on the selected element, show the result of `catalogue::commands_for` (T006) for the entity kind. A click calls `start_command` (FR-014). Keep the right-drag pan.
+- [X] T016 [US2] Show "<label>: placeholder tool" for the active tool in the canvas hint line in `crates/ui-egui/src/canvas.rs`. If no tool is active, show the selection hint (FR-015, plan.md scope boundary 1).
+- [X] T017 [US2] Add the context menu in `crates/ui-egui/src/canvas.rs`. If no tool is active and the right-click is on the selected element, show the result of `catalogue::commands_for` (T006) for the entity kind. A click calls `start_command` (FR-014). Keep the right-drag pan.
 
 **Checkpoint**: US2 works with US1. Q-4 and Q-8 pass.
 
