@@ -186,7 +186,8 @@ fn dimension_label(
     painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
 }
 
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState) {
+/// `clear` is the canvas space that no card covers. Fit and the hint line use it.
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState, clear: Rect) {
     let tool = ribbon.tool;
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
@@ -197,12 +198,12 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState) {
     let view = &mut tab.view;
 
     if view.fit_pending {
-        fit(view, page.extent(), rect);
+        fit(view, page.extent(), clear);
         view.fit_pending = false;
     }
     handle_input(ui, &response, view);
     let cam = Camera {
-        screen_center: rect.center(),
+        screen_center: clear.center(),
         center: view.center,
         zoom: view.zoom,
     };
@@ -288,7 +289,7 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState) {
         Some(t) => format!("{t}: placeholder tool"),
     };
     painter.text(
-        rect.left_top() + vec2(12.0, 10.0),
+        clear.left_top() + vec2(12.0, 10.0),
         Align2::LEFT_TOP,
         hint,
         FontId::proportional(12.0),

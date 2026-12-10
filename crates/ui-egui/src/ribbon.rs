@@ -252,13 +252,9 @@ const COLLAPSED_WIDTH: f32 = 72.0;
 const CATEGORY_PADDING: f32 = 16.0;
 
 impl RibbonState {
-    /// The workspace button at the far left, then the tabs and the categories (FR-001).
+    /// The tabs and the categories. The workspace button is a separate card (FR-021).
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_top(|ui| {
-            self.workspace_button(ui);
-            ui.separator();
-            ui.vertical(|ui| self.tabs_and_categories(ui));
-        });
+        self.tabs_and_categories(ui);
     }
 
     /// The icon and the name of the current workspace. A click opens the workspace list.

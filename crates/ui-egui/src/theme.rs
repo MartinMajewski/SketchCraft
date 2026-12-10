@@ -19,16 +19,11 @@ pub struct Tokens {
     pub axis: Color32,
     pub selection: Color32,
     pub constraint: Color32,
-    // The floating cards of US5 use these tokens.
     /// The fill of a floating card (ribbon, side panels, page strip, menus).
-    #[expect(dead_code, reason = "the cards of US5 use it")]
     pub card: Color32,
-    #[expect(dead_code, reason = "the cards of US5 use it")]
     pub card_shadow: Color32,
     /// The gap between a card and the window edge, and between two cards, in points.
-    #[expect(dead_code, reason = "the cards of US5 use it")]
     pub card_gap: f32,
-    #[expect(dead_code, reason = "the cards of US5 use it")]
     pub card_radius: u8,
     /// The mark of a contextual ribbon tab.
     pub contextual: Color32,
@@ -61,7 +56,6 @@ pub const DARK: Tokens = Tokens {
 pub fn apply(ctx: &egui::Context, t: &Tokens) {
     let mut v = Visuals::dark();
     v.panel_fill = t.panel;
-    v.window_fill = t.panel_raised;
     v.extreme_bg_color = t.chrome;
     v.faint_bg_color = t.panel_raised;
     v.override_text_color = Some(t.text);
@@ -69,6 +63,11 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
     v.selection.bg_fill = t.accent_soft;
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.window_stroke = Stroke::new(1.0, t.border);
+    // Menus and popups have the card look (FR-025).
+    v.window_fill = t.card;
+    v.menu_corner_radius = CornerRadius::same(t.card_radius);
+    v.window_corner_radius = CornerRadius::same(t.card_radius);
+    v.popup_shadow = crate::cards::shadow(t);
     let r = CornerRadius::same(5);
     for w in [
         &mut v.widgets.noninteractive,

@@ -99,7 +99,7 @@ Rules:
 ## Layout (pure functions)
 
 ### CardRects (`cards.rs`)
-`card_layout(screen: Rect, ribbon_height, strip_height, side_widths, gap) -> CardRects`. The output has the rectangles of the workspace button, the ribbon, the layers card, the properties card and the page strip. Rules (FR-020 to FR-022):
+`card_layout(screen: Rect, ribbon_height, strip_height, workspace_width, side_widths, gap) -> CardRects`. The output has the rectangles of the workspace button, the ribbon, the layers card, the properties card and the page strip. It also has the canvas space between the cards (`clear`). Fit and the hint line use this space. Rules (FR-020 to FR-022):
 - Each rectangle has the distance `gap` to the screen edges and to the adjacent rectangles.
 - A side card has a maximum height = the space between the ribbon card and the page strip card, minus two gaps.
 

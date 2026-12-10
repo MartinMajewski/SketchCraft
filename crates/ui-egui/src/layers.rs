@@ -1,5 +1,5 @@
 //! Left panel: the page's layers and their items, with visibility and lock toggles.
-use crate::{Tab, heading, theme::DARK as T};
+use crate::{Tab, cards::side_header, theme::DARK as T};
 use egui::{RichText, collapsing_header::CollapsingState};
 use sketchcraft_doc::Layer;
 
@@ -24,18 +24,16 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
     let Some(page) = tab.project.pages.get_mut(page_index) else {
         return;
     };
-    ui.horizontal(|ui| {
-        heading(ui, "Layers");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("+").on_hover_text("Add layer").clicked() {
-                page.layers
-                    .push(Layer::new(format!("Layer {}", page.layers.len() + 1)));
-            }
-        });
+    side_header(ui, "Layers", |ui| {
+        if ui.small_button("+").on_hover_text("Add layer").clicked() {
+            page.layers
+                .push(Layer::new(format!("Layer {}", page.layers.len() + 1)));
+        }
     });
-    ui.separator();
+    // The card height agrees with the content. Longer content scrolls (FR-022).
     egui::ScrollArea::vertical()
-        .auto_shrink(false)
+        .auto_shrink([false, true])
+        .max_height(ui.available_height())
         .show(ui, |ui| {
             // Top of the list is the top of the drawing order.
             for (l, layer) in page.layers.iter_mut().enumerate().rev() {

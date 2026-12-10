@@ -98,12 +98,12 @@
 
 **Independent Test**: quickstart.md Q-5, Q-9, Q-10.
 
-- [ ] T021 [P] [US5] Make `crates/ui-egui/src/cards.rs` with `card_layout` (data-model.md "CardRects") and its unit tests: equal gaps to the edges and between the cards, and the maximum side card height. Add `card_frame()` (corner radius, shadow and fill from the T003 tokens) and `side_header(ui, title)` (title and grip mark `⠿`, no function). Add `mod cards;` to `crates/ui-egui/src/lib.rs`.
-- [ ] T022 [US5] Change `SketchApp::ui` in `crates/ui-egui/src/lib.rs`: keep the project tab bar as a `Panel::top`, make the canvas a `CentralPanel`, and show the five cards as `egui::Area`s at the `card_layout` rectangles (FR-019, FR-021).
-- [ ] T023 [P] [US5] Put the layers content into a `ScrollArea` with `max_height` and `auto_shrink(true)`, under `side_header` in `crates/ui-egui/src/layers.rs` (FR-022, FR-023).
-- [ ] T024 [P] [US5] Do the same as T023 for the properties panel in `crates/ui-egui/src/properties.rs`.
-- [ ] T025 [US5] Use `card_frame()` for all menus and popups (category menu, workspace list, search results, context menu) in `crates/ui-egui/src/ribbon.rs` and `crates/ui-egui/src/canvas.rs` (FR-025).
-- [ ] T026 [US5] Make sure that the canvas reads scroll and zoom input only when its response is hovered in `crates/ui-egui/src/canvas.rs` (FR-024, research R-4 risk). Do quickstart Q-5.
+- [X] T021 [P] [US5] Make `crates/ui-egui/src/cards.rs` with `card_layout` (data-model.md "CardRects") and its unit tests: equal gaps to the edges and between the cards, and the maximum side card height. Add `card_frame()` (corner radius, shadow and fill from the T003 tokens) and `side_header(ui, title)` (title and grip mark `⠿`, no function). Add `mod cards;` to `crates/ui-egui/src/lib.rs`.
+- [X] T022 [US5] Change `SketchApp::ui` in `crates/ui-egui/src/lib.rs`: keep the project tab bar as a `Panel::top`, make the canvas a `CentralPanel`, and show the five cards as `egui::Area`s at the `card_layout` rectangles (FR-019, FR-021).
+- [X] T023 [P] [US5] Put the layers content into a `ScrollArea` with `max_height` and `auto_shrink(true)`, under `side_header` in `crates/ui-egui/src/layers.rs` (FR-022, FR-023).
+- [X] T024 [P] [US5] Do the same as T023 for the properties panel in `crates/ui-egui/src/properties.rs`.
+- [X] T025 [US5] Use `card_frame()` for all menus and popups (category menu, workspace list, search results, context menu) in `crates/ui-egui/src/ribbon.rs` and `crates/ui-egui/src/canvas.rs` (FR-025).
+- [X] T026 [US5] Make sure that the canvas reads scroll and zoom input only when its response is hovered in `crates/ui-egui/src/canvas.rs` (FR-024, research R-4 risk). Do quickstart Q-5.
 
 **Checkpoint**: Q-5 and Q-9 pass. No card touches an edge or a different card.
 
