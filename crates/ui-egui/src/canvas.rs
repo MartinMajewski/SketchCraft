@@ -184,7 +184,7 @@ fn dimension_label(
     painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
 }
 
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: &str) {
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<&str>) {
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
@@ -238,7 +238,7 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: &str) {
             f64::from(6.0 / cam.zoom),
         )
     });
-    if response.clicked() && tool == "Select" {
+    if response.clicked() && tool.is_none() {
         tab.selection = hovered;
     }
     for (l, layer) in page.layers.iter().enumerate().filter(|(_, l)| l.visible) {
@@ -272,10 +272,9 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: &str) {
         painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
     }
 
-    let hint = if tool == "Select" {
-        "Select: click an element".to_owned()
-    } else {
-        format!("{tool}: placeholder tool, not implemented yet")
+    let hint = match tool {
+        None => "Click an element to select it.".to_owned(),
+        Some(t) => format!("{t}: placeholder tool"),
     };
     painter.text(
         rect.left_top() + vec2(12.0, 10.0),

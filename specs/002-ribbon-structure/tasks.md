@@ -14,9 +14,9 @@
 
 **Purpose**: Dependencies and licence files.
 
-- [ ] T001 Add the feature `persistence` to `eframe` and add `serde` (feature `derive`) to `[workspace.dependencies]` in `Cargo.toml`. Add `serde.workspace = true` to `crates/ui-egui/Cargo.toml` (research R-3).
-- [ ] T002 Run `cargo build --workspace`. Then run `scripts/third-party-licenses.sh` to update `THIRD-PARTY-LICENSES.txt`. Then run `scripts/third-party-licenses.sh --check`. If the script rejects a crate, stop and tell the user.
-- [ ] T003 [P] Add the tokens `card`, `card_shadow`, `card_gap`, `card_radius` and `contextual` to `Tokens` and `DARK` in `crates/ui-egui/src/theme.rs` (research R-5, contracts/ui-layout.md "Card rules").
+- [X] T001 Add the feature `persistence` to `eframe` and add `serde` (feature `derive`) to `[workspace.dependencies]` in `Cargo.toml`. Add `serde.workspace = true` to `crates/ui-egui/Cargo.toml` (research R-3).
+- [X] T002 Run `cargo build --workspace`. Then run `scripts/third-party-licenses.sh` to update `THIRD-PARTY-LICENSES.txt`. Then run `scripts/third-party-licenses.sh --check`. If the script rejects a crate, stop and tell the user.
+- [X] T003 [P] Add the tokens `card`, `card_shadow`, `card_gap`, `card_radius` and `contextual` to `Tokens` and `DARK` in `crates/ui-egui/src/theme.rs` (research R-5, contracts/ui-layout.md "Card rules").
 
 ---
 
@@ -26,11 +26,11 @@
 
 **⚠️ CAUTION**: Do not start a user story phase before this phase is complete.
 
-- [ ] T004 Make `crates/ui-egui/src/catalogue.rs` with the types `Workspace`, `RibbonTab`, `Category`, `Command`, `Kind`, `Status` and `Context`. Use the fields of data-model.md (`Workspace.name`, `Workspace.icon`, `Workspace.description`, `Workspace.tabs`, `RibbonTab.name`, `RibbonTab.context`, `RibbonTab.categories`, `Category.name`, `Category.commands`, `Category.promoted`, `Command.label`, `Command.icon`, `Command.description`, `Command.kind`, `Command.shortcut`, `Command.synonyms`, `Command.heading`, `Command.status`, `Command.input`). Do not add `Status::Disabled` or `Command.prompt` (data-model.md, "Two items are not in this feature"). Add `mod catalogue;` to `crates/ui-egui/src/lib.rs`.
-- [ ] T005 Fill `CATALOGUE` in `crates/ui-egui/src/catalogue.rs` with all rows of contracts/command-catalogue.md: Sketching (Sketch, Analyse, Text contextual) and Exporting (Export). Give each command a one-sentence STE description. Use the click-dummy glyphs where they exist (research R-9).
-- [ ] T006 Add the rule tests to `crates/ui-egui/src/catalogue.rs` (`mod tests`). Cover each item of data-model.md "Validation rules" (`Command.label` unique and 1 to 3 words, `RibbonTab.categories` 2 to 5, `Category.commands` 1 to 24, `Category.promoted` maximum 4 and present, subheadings above 8 commands, `Command.shortcut` unique, FR-004 sequence, no "Group" label for FR-036 and FR-038). Add `commands_for(workspace, kind)` (data-model.md "Context menu filter", `Command.input`) with a unit test (FR-014).
-- [ ] T007 Make `RibbonState` in `crates/ui-egui/src/ribbon.rs` with the fields of data-model.md (`RibbonState.workspace`, `RibbonState.tab`, `RibbonState.context`, `RibbonState.tool`, `RibbonState.prefs`). Implement the transitions of data-model.md "State transitions" as methods: `start_command`, `stop_tool`, `set_workspace`, `set_tab`, `start_context`, `stop_context`. Add unit tests for each transition. Remove the old `CATEGORIES` constant and the old `Ribbon` type. Keep a minimal `show` that draws only the tab names of the current workspace, so that the application compiles. T010 replaces it.
-- [ ] T008 Change `tool: &str` to `tool: Option<&str>` in `crates/ui-egui/src/canvas.rs` and `crates/ui-egui/src/lib.rs`. `None` is the selection state. The click selects only when `tool` is `None` (research R-9: no `Select` command).
+- [X] T004 Make `crates/ui-egui/src/catalogue.rs` with the types `Workspace`, `RibbonTab`, `Category`, `Command`, `Kind`, `Status` and `Context`. Use the fields of data-model.md (`Workspace.name`, `Workspace.icon`, `Workspace.description`, `Workspace.tabs`, `RibbonTab.name`, `RibbonTab.context`, `RibbonTab.categories`, `Category.name`, `Category.commands`, `Category.promoted`, `Command.label`, `Command.icon`, `Command.description`, `Command.kind`, `Command.shortcut`, `Command.synonyms`, `Command.heading`, `Command.status`, `Command.input`). Do not add `Status::Disabled` or `Command.prompt` (data-model.md, "Two items are not in this feature"). Add `mod catalogue;` to `crates/ui-egui/src/lib.rs`.
+- [X] T005 Fill `CATALOGUE` in `crates/ui-egui/src/catalogue.rs` with all rows of contracts/command-catalogue.md: Sketching (Sketch, Analyse, Text contextual) and Exporting (Export). Give each command a one-sentence STE description. Use the click-dummy glyphs where they exist (research R-9).
+- [X] T006 Add the rule tests to `crates/ui-egui/src/catalogue.rs` (`mod tests`). Cover each item of data-model.md "Validation rules" (`Command.label` unique and 1 to 3 words, `RibbonTab.categories` 2 to 5, `Category.commands` 1 to 24, `Category.promoted` maximum 4 and present, subheadings above 8 commands, `Command.shortcut` unique, FR-004 sequence, no "Group" label for FR-036 and FR-038). Add `commands_for(workspace, kind)` (data-model.md "Context menu filter", `Command.input`) with a unit test (FR-014).
+- [X] T007 Make `RibbonState` in `crates/ui-egui/src/ribbon.rs` with the fields of data-model.md (`RibbonState.workspace`, `RibbonState.tab`, `RibbonState.context`, `RibbonState.tool`, `RibbonState.prefs`). Implement the transitions of data-model.md "State transitions" as methods: `start_command`, `stop_tool`, `set_workspace`, `set_tab`, `start_context`, `stop_context`. Add unit tests for each transition. Remove the old `CATEGORIES` constant and the old `Ribbon` type. Keep a minimal `show` that draws only the tab names of the current workspace, so that the application compiles. T010 replaces it.
+- [X] T008 Change `tool: &str` to `tool: Option<&str>` in `crates/ui-egui/src/canvas.rs` and `crates/ui-egui/src/lib.rs`. `None` is the selection state. The click selects only when `tool` is `None` (research R-9: no `Select` command).
 
 **Checkpoint**: `cargo test -p sketchcraft-ui-egui` passes. The application compiles. The ribbon shows the tab names only.
 
@@ -42,12 +42,12 @@
 
 **Independent Test**: quickstart.md Q-1, Q-2, Q-3. Draw the sample plate with the Sketch tab only: zero tab changes.
 
-- [ ] T009 [US1] Add `RibbonPrefs` to `crates/ui-egui/src/ribbon.rs` with `serde` (`RibbonPrefs.workspace`, `RibbonPrefs.last_tab`, `RibbonPrefs.pins` in data-model.md). Implement `promoted(category)`, `pin`, `unpin` and `reset`. A fifth pin removes the oldest pin and returns a message. Unknown names and labels are ignored. Add unit tests for these rules.
-- [ ] T010 [US1] Draw the tab row and the categories of the current tab in `crates/ui-egui/src/ribbon.rs`. Each category shows its promoted commands (icon and label) and its label with `▾`. Mark the active tool. A click calls `RibbonState::start_command` (FR-007, FR-008, FR-009).
-- [ ] T011 [US1] Add the tooltip of each command in `crates/ui-egui/src/ribbon.rs`: label, description, shortcut, and "Coming later" if applicable. Show `ComingLater` commands with a dimmed look from `theme.rs` (FR-007, FR-008).
-- [ ] T012 [US1] Add the category menu in `crates/ui-egui/src/ribbon.rs`: all commands in sequence, a subheading when `Command.heading` changes, the shortcut, a pin button for each row, and "Reset category" at the end (FR-006, contracts/ui-layout.md).
-- [ ] T013 [US1] Load `RibbonPrefs` with `eframe::get_value` in `SketchApp::new` and save it in `App::save` in `crates/ui-egui/src/lib.rs`. Pass `cc.storage` from `apps/sketchcraft/src/main.rs`. If the value is missing or damaged, use the default (Constitution IV).
-- [ ] T014 [US1] Add `fit_categories` to `crates/ui-egui/src/ribbon.rs` (research R-6) with unit tests. Use it in the ribbon UI: `IconsOnly` hides the labels, `Collapsed` shows one button that opens the category menu (FR-011).
+- [X] T009 [US1] Add `RibbonPrefs` to `crates/ui-egui/src/ribbon.rs` with `serde` (`RibbonPrefs.workspace`, `RibbonPrefs.last_tab`, `RibbonPrefs.pins` in data-model.md). Implement `promoted(category)`, `pin`, `unpin` and `reset`. A fifth pin removes the oldest pin and returns a message. Unknown names and labels are ignored. Add unit tests for these rules.
+- [X] T010 [US1] Draw the tab row and the categories of the current tab in `crates/ui-egui/src/ribbon.rs`. Each category shows its promoted commands (icon and label) and its label with `▾`. Mark the active tool. A click calls `RibbonState::start_command` (FR-007, FR-008, FR-009).
+- [X] T011 [US1] Add the tooltip of each command in `crates/ui-egui/src/ribbon.rs`: label, description, shortcut, and "Coming later" if applicable. Show `ComingLater` commands with a dimmed look from `theme.rs` (FR-007, FR-008).
+- [X] T012 [US1] Add the category menu in `crates/ui-egui/src/ribbon.rs`: all commands in sequence, a subheading when `Command.heading` changes, the shortcut, a pin button for each row, and "Reset category" at the end (FR-006, contracts/ui-layout.md).
+- [X] T013 [US1] Load `RibbonPrefs` with `eframe::get_value` in `SketchApp::new` and save it in `App::save` in `crates/ui-egui/src/lib.rs`. Pass `cc.storage` from `apps/sketchcraft/src/main.rs`. If the value is missing or damaged, use the default (Constitution IV).
+- [X] T014 [US1] Add `fit_categories` to `crates/ui-egui/src/ribbon.rs` (research R-6) with unit tests. Use it in the ribbon UI: `IconsOnly` hides the labels, `Collapsed` shows one button that opens the category menu (FR-011).
 
 **Checkpoint**: US1 works alone. Q-1, Q-2 and Q-3 pass.
 
@@ -59,7 +59,7 @@
 
 **Independent Test**: quickstart.md Q-4 and Q-8.
 
-- [ ] T015 [US2] Handle `Escape` in `SketchApp::ui` in `crates/ui-egui/src/lib.rs`: call `RibbonState::stop_tool` (FR-009).
+- [X] T015 [US2] Handle `Escape` in `SketchApp::ui` in `crates/ui-egui/src/lib.rs`: call `RibbonState::stop_tool` (FR-009).
 - [ ] T016 [US2] Show "<label>: placeholder tool" for the active tool in the canvas hint line in `crates/ui-egui/src/canvas.rs`. If no tool is active, show the selection hint (FR-015, plan.md scope boundary 1).
 - [ ] T017 [US2] Add the context menu in `crates/ui-egui/src/canvas.rs`. If no tool is active and the right-click is on the selected element, show the result of `catalogue::commands_for` (T006) for the entity kind. A click calls `start_command` (FR-014). Keep the right-drag pan.
 

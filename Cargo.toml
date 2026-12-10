@@ -14,7 +14,8 @@ sketchcraft-sketch = { path = "crates/sketch" }
 sketchcraft-doc = { path = "crates/doc" }
 sketchcraft-ui-egui = { path = "crates/ui-egui" }
 egui = "0.37"
-eframe = "0.37"
+eframe = { version = "0.37", features = ["persistence"] }
+serde = { version = "1", features = ["derive"] }
 
 # Never crash (borrowed from SolidCraft's hard rules): no unwrap/expect/panic outside tests.
 [workspace.lints.clippy]

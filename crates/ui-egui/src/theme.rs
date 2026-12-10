@@ -19,6 +19,19 @@ pub struct Tokens {
     pub axis: Color32,
     pub selection: Color32,
     pub constraint: Color32,
+    // The floating cards of US5 use these tokens.
+    /// The fill of a floating card (ribbon, side panels, page strip, menus).
+    #[expect(dead_code, reason = "the cards of US5 use it")]
+    pub card: Color32,
+    #[expect(dead_code, reason = "the cards of US5 use it")]
+    pub card_shadow: Color32,
+    /// The gap between a card and the window edge, and between two cards, in points.
+    #[expect(dead_code, reason = "the cards of US5 use it")]
+    pub card_gap: f32,
+    #[expect(dead_code, reason = "the cards of US5 use it")]
+    pub card_radius: u8,
+    /// The mark of a contextual ribbon tab.
+    pub contextual: Color32,
 }
 
 pub const DARK: Tokens = Tokens {
@@ -38,6 +51,11 @@ pub const DARK: Tokens = Tokens {
     axis: Color32::from_rgb(170, 182, 198),
     selection: Color32::from_rgb(50, 139, 211),
     constraint: Color32::from_rgb(193, 99, 88),
+    card: Color32::from_rgb(30, 33, 38),
+    card_shadow: Color32::from_rgba_premultiplied(0, 0, 0, 110),
+    card_gap: 8.0,
+    card_radius: 10,
+    contextual: Color32::from_rgb(214, 160, 58),
 };
 
 pub fn apply(ctx: &egui::Context, t: &Tokens) {

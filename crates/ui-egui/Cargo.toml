@@ -12,6 +12,7 @@ sketchcraft-sketch.workspace = true
 sketchcraft-doc.workspace = true
 egui.workspace = true
 eframe.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

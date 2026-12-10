@@ -1,6 +1,7 @@
 //! L5: the egui desktop front end. Layout: project tabs, ribbon (top), layers (left),
 //! properties (right), canvas (centre), page strip (bottom).
 mod canvas;
+mod catalogue;
 mod layers;
 mod page_strip;
 mod properties;
@@ -10,6 +11,8 @@ mod theme;
 use egui::{Frame, Margin, Panel, RichText};
 use sketchcraft_doc::{ItemRef, Project};
 use theme::DARK as T;
+
+const PREFS_KEY: &str = "ribbon";
 
 /// Camera and grid settings of one project tab.
 pub struct View {
@@ -62,20 +65,25 @@ impl Tab {
 pub struct SketchApp {
     tabs: Vec<Tab>,
     active: usize,
-    ribbon: ribbon::Ribbon,
+    ribbon: ribbon::RibbonState,
     untitled: u32,
 }
 
 impl SketchApp {
-    pub fn new(ctx: &egui::Context) -> Self {
+    /// `storage` holds the ribbon settings of the last session. If they are missing or damaged,
+    /// the ribbon uses the defaults.
+    pub fn new(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>) -> Self {
         theme::apply(ctx, &T);
+        let prefs = storage
+            .and_then(|s| eframe::get_value(s, PREFS_KEY))
+            .unwrap_or_default();
         Self {
             tabs: vec![
                 Tab::new(Project::sample("Mounting plate")),
                 Tab::new(Project::sample("Logo study")),
             ],
             active: 0,
-            ribbon: ribbon::Ribbon::default(),
+            ribbon: ribbon::RibbonState::from_prefs(prefs),
             untitled: 0,
         }
     }
@@ -141,7 +149,14 @@ impl SketchApp {
 }
 
 impl eframe::App for SketchApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, PREFS_KEY, &self.ribbon.to_prefs());
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.ribbon.stop_tool();
+        }
         let chrome = |fill| {
             Frame::new()
                 .fill(fill)

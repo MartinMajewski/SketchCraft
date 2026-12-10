@@ -1,174 +1,524 @@
-//! The ribbon: workflow categories, each a row of tool groups. Tools are placeholders until
-//! their specs land; picking one only makes it the active tool.
+//! The ribbon: the tabs of the current workspace, their categories and the promoted commands.
+//! The commands come from `catalogue.rs`. Placeholder commands only become the active tool.
+use crate::catalogue::{CATALOGUE, Category, Command, Context, Kind, RibbonTab, Status, Workspace};
 use crate::theme::DARK as T;
 use egui::{RichText, Vec2};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
-type Group = (&'static str, &'static [(&'static str, &'static str)]);
+/// The maximum number of promoted commands in a category (FR-006).
+const MAX_PROMOTED: usize = 4;
 
-const CATEGORIES: &[(&str, &[Group])] = &[
-    (
-        "Sketch",
-        &[
-            (
-                "Draw",
-                &[
-                    ("╱", "Line"),
-                    ("▭", "Rectangle"),
-                    ("○", "Circle"),
-                    ("◠", "Arc"),
-                    ("⬡", "Polygon"),
-                    ("∿", "Spline"),
-                    ("•", "Point"),
-                    ("T", "Text"),
-                ],
-            ),
-            ("Mode", &[("⬚", "Select"), ("┄", "Construction")]),
-        ],
-    ),
-    (
-        "Constrain",
-        &[
-            (
-                "Geometric",
-                &[
-                    ("⊙", "Coincident"),
-                    ("—", "Horizontal"),
-                    ("|", "Vertical"),
-                    ("∥", "Parallel"),
-                    ("⊥", "Perpendicular"),
-                    ("◡", "Tangent"),
-                    ("=", "Equal"),
-                    ("⋈", "Symmetric"),
-                    ("⚓", "Fix"),
-                ],
-            ),
-            (
-                "Dimension",
-                &[("↔", "Distance"), ("R", "Radius"), ("∠", "Angle")],
-            ),
-        ],
-    ),
-    (
-        "Modify",
-        &[
-            (
-                "Edit",
-                &[
-                    ("✂", "Trim"),
-                    ("⇥", "Extend"),
-                    ("⧉", "Offset"),
-                    ("◜", "Fillet"),
-                    ("◸", "Chamfer"),
-                ],
-            ),
-            (
-                "Transform",
-                &[
-                    ("✥", "Move"),
-                    ("↻", "Rotate"),
-                    ("⤢", "Scale"),
-                    ("⇋", "Mirror"),
-                ],
-            ),
-        ],
-    ),
-    (
-        "Pattern",
-        &[
-            (
-                "Array",
-                &[("⋯", "Linear"), ("✻", "Circular"), ("⤳", "Along path")],
-            ),
-            (
-                "Generate",
-                &[
-                    ("⬢", "Voronoi"),
-                    ("⚙", "Gear"),
-                    ("@", "Spiral"),
-                    ("#", "Lattice"),
-                ],
-            ),
-        ],
-    ),
-    (
-        "Arrange",
-        &[
-            (
-                "Boolean",
-                &[("∪", "Union"), ("∖", "Subtract"), ("∩", "Intersect")],
-            ),
-            (
-                "Align",
-                &[
-                    ("⇤", "Left"),
-                    ("⇹", "Center"),
-                    ("⇥", "Right"),
-                    ("⬍", "Distribute"),
-                ],
-            ),
-        ],
-    ),
-    (
-        "Export",
-        &[
-            (
-                "File",
-                &[("S", "SVG"), ("D", "DXF"), ("W", "DWG"), ("P", "PDF")],
-            ),
-            ("Laser", &[("≋", "Kerf"), ("↯", "Cut order")]),
-        ],
-    ),
-];
-
-pub struct Ribbon {
-    category: usize,
-    pub tool: &'static str,
+/// The ribbon settings that the application keeps after a restart (FR-006, FR-002).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RibbonPrefs {
+    pub workspace: String,
+    /// Workspace name → name of the last open fixed tab.
+    pub last_tab: BTreeMap<String, String>,
+    /// "Workspace/Tab/Category" → promoted labels, oldest pin first.
+    pub pins: BTreeMap<String, Vec<String>>,
 }
 
-impl Default for Ribbon {
+pub struct RibbonState {
+    pub workspace: usize,
+    /// The last open fixed tab of each workspace (an index into `Workspace::tabs`).
+    pub tab: Vec<usize>,
+    pub context: Option<Context>,
+    /// True when the contextual tab is open. A click on a fixed tab sets it to false.
+    on_context: bool,
+    /// The active tool. `None` = the selection state.
+    pub tool: Option<&'static str>,
+    pub prefs: RibbonPrefs,
+    /// A message for the user, for example after a fifth pin.
+    pub notice: Option<String>,
+}
+
+impl Default for RibbonState {
     fn default() -> Self {
+        Self::from_prefs(RibbonPrefs::default())
+    }
+}
+
+fn first_fixed(ws: &Workspace) -> usize {
+    ws.tabs
+        .iter()
+        .position(|t| t.context.is_none())
+        .unwrap_or(0)
+}
+
+fn key(ws: &Workspace, tab: &RibbonTab, cat: &Category) -> String {
+    format!("{}/{}/{}", ws.name, tab.name, cat.name)
+}
+
+impl RibbonState {
+    /// Unknown workspace, tab or command names in `prefs` are ignored.
+    pub fn from_prefs(prefs: RibbonPrefs) -> Self {
+        let workspace = CATALOGUE
+            .iter()
+            .position(|w| w.name == prefs.workspace)
+            .unwrap_or(0);
+        let tab = CATALOGUE
+            .iter()
+            .map(|w| {
+                prefs
+                    .last_tab
+                    .get(w.name)
+                    .and_then(|name| {
+                        w.tabs
+                            .iter()
+                            .position(|t| t.context.is_none() && t.name == name)
+                    })
+                    .unwrap_or_else(|| first_fixed(w))
+            })
+            .collect();
         Self {
-            category: 0,
-            tool: "Select",
+            workspace,
+            tab,
+            context: None,
+            on_context: false,
+            tool: None,
+            prefs,
+            notice: None,
+        }
+    }
+
+    /// The value to save. It has the current workspace and the last tab of each workspace.
+    pub fn to_prefs(&self) -> RibbonPrefs {
+        let mut prefs = self.prefs.clone();
+        prefs.workspace = self.ws().name.to_owned();
+        prefs.last_tab = CATALOGUE
+            .iter()
+            .zip(&self.tab)
+            .filter_map(|(w, &i)| Some((w.name.to_owned(), w.tabs.get(i)?.name.to_owned())))
+            .collect();
+        prefs
+    }
+
+    // The catalogue tests make sure that workspace 0 and tab 0 exist.
+    pub fn ws(&self) -> &'static Workspace {
+        CATALOGUE.get(self.workspace).unwrap_or(&CATALOGUE[0])
+    }
+
+    /// The contextual tab of the active context, if the current workspace has one.
+    fn contextual_tab(&self) -> Option<&'static RibbonTab> {
+        let c = self.context?;
+        self.ws().tabs.iter().find(|t| t.context == Some(c))
+    }
+
+    /// The tab that shows its categories.
+    pub fn open_tab(&self) -> &'static RibbonTab {
+        let ws = self.ws();
+        match self.contextual_tab() {
+            Some(t) if self.on_context => t,
+            _ => self
+                .tab
+                .get(self.workspace)
+                .and_then(|&i| ws.tabs.get(i))
+                .unwrap_or(&ws.tabs[0]),
+        }
+    }
+
+    /// A placeholder tool becomes the active tool. A placeholder action only sets a notice,
+    /// because it has no effect yet. A "Coming later" command does nothing.
+    pub fn start_command(&mut self, label: &str) {
+        self.notice = None;
+        let Some(cmd) = self.ws().find(label) else {
+            return;
+        };
+        match (cmd.status, cmd.kind) {
+            (Status::Placeholder, Kind::Tool) => self.tool = Some(cmd.label),
+            (Status::Placeholder, Kind::Action) => {
+                self.notice = Some(format!("{}: placeholder action, no change.", cmd.label));
+            }
+            (Status::ComingLater, _) => {}
+        }
+    }
+
+    pub fn stop_tool(&mut self) {
+        self.tool = None;
+    }
+
+    /// A workspace change stops the active tool. The last tab of the new workspace opens.
+    #[cfg_attr(not(test), expect(dead_code, reason = "a later story uses it"))]
+    pub fn set_workspace(&mut self, i: usize) {
+        if i < CATALOGUE.len() {
+            self.stop_tool();
+            self.workspace = i;
+        }
+    }
+
+    pub fn set_tab(&mut self, i: usize) {
+        let fixed = self.ws().tabs.get(i).is_some_and(|t| t.context.is_none());
+        if let (true, Some(slot)) = (fixed, self.tab.get_mut(self.workspace)) {
+            *slot = i;
+            self.on_context = false;
+        }
+    }
+
+    #[cfg_attr(not(test), expect(dead_code, reason = "a later story uses it"))]
+    pub fn start_context(&mut self, c: Context) {
+        self.context = Some(c);
+        self.on_context = true;
+    }
+
+    /// The contextual tab goes away, and the last fixed tab opens again.
+    #[cfg_attr(not(test), expect(dead_code, reason = "a later story uses it"))]
+    pub fn stop_context(&mut self) {
+        self.context = None;
+        self.on_context = false;
+    }
+
+    /// The promoted commands of a category: the pins of the user, or the catalogue default.
+    pub fn promoted(&self, key: &str, cat: &'static Category) -> Vec<&'static Command> {
+        let find = |l: &str| cat.commands.iter().find(|c| c.label == l);
+        match self.prefs.pins.get(key) {
+            Some(pins) => pins.iter().filter_map(|l| find(l)).collect(),
+            None => cat.promoted.iter().filter_map(|l| find(l)).collect(),
+        }
+    }
+
+    fn pins(&self, key: &str, cat: &'static Category) -> Vec<String> {
+        self.promoted(key, cat)
+            .iter()
+            .map(|c| c.label.to_owned())
+            .collect()
+    }
+
+    /// A fifth pin removes the oldest pin and sets a notice.
+    pub fn pin(&mut self, key: &str, cat: &'static Category, label: &str) {
+        let mut pins = self.pins(key, cat);
+        if pins.iter().any(|p| p == label) || !cat.commands.iter().any(|c| c.label == label) {
+            return;
+        }
+        pins.push(label.to_owned());
+        if pins.len() > MAX_PROMOTED {
+            let old = pins.remove(0);
+            self.notice = Some(format!(
+                "{old} is not pinned now. A category shows 4 commands."
+            ));
+        }
+        self.prefs.pins.insert(key.to_owned(), pins);
+    }
+
+    pub fn unpin(&mut self, key: &str, cat: &'static Category, label: &str) {
+        let mut pins = self.pins(key, cat);
+        pins.retain(|p| p != label);
+        self.prefs.pins.insert(key.to_owned(), pins);
+    }
+
+    pub fn reset(&mut self, key: &str) {
+        self.prefs.pins.remove(key);
+    }
+}
+
+/// How a category shows when the ribbon does not have sufficient width (FR-011).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Full,
+    IconsOnly,
+    /// One button that opens the category menu.
+    Collapsed,
+}
+
+/// First hide the labels of all categories. Then collapse categories from the right.
+pub fn fit_categories(full: &[f32], icons: &[f32], collapsed: f32, available: f32) -> Vec<Mode> {
+    if full.iter().sum::<f32>() <= available {
+        return vec![Mode::Full; full.len()];
+    }
+    let mut modes = vec![Mode::IconsOnly; icons.len()];
+    let mut total: f32 = icons.iter().sum();
+    for i in (0..icons.len()).rev() {
+        if total <= available {
+            break;
+        }
+        total += collapsed - icons[i];
+        modes[i] = Mode::Collapsed;
+    }
+    modes
+}
+
+const BUTTON_FULL: Vec2 = Vec2::new(58.0, 44.0);
+const BUTTON_ICON: Vec2 = Vec2::new(34.0, 44.0);
+const COLLAPSED_WIDTH: f32 = 72.0;
+const CATEGORY_PADDING: f32 = 16.0;
+
+impl RibbonState {
+    pub fn show(&mut self, ui: &mut egui::Ui) {
+        let ws = self.ws();
+        ui.horizontal(|ui| {
+            let open = self.open_tab();
+            for (i, t) in ws.tabs.iter().enumerate() {
+                if t.context.is_none()
+                    && ui.selectable_label(std::ptr::eq(t, open), t.name).clicked()
+                {
+                    self.set_tab(i);
+                }
+            }
+            if let Some(t) = self.contextual_tab() {
+                let text = RichText::new(t.name).color(T.contextual).strong();
+                if ui.selectable_label(self.on_context, text).clicked() {
+                    self.on_context = true;
+                }
+            }
+            if let Some(n) = &self.notice {
+                ui.label(RichText::new(n).small().color(T.text_dim));
+            }
+        });
+        ui.add_space(2.0);
+
+        let tab = self.open_tab();
+        let promoted: Vec<_> = tab
+            .categories
+            .iter()
+            .map(|cat| self.promoted(&key(ws, tab, cat), cat))
+            .collect();
+        let width = |w: f32| -> Vec<f32> {
+            promoted
+                .iter()
+                .map(|p| p.len() as f32 * (w + 6.0) + CATEGORY_PADDING)
+                .collect()
+        };
+        let modes = fit_categories(
+            &width(BUTTON_FULL.x),
+            &width(BUTTON_ICON.x),
+            COLLAPSED_WIDTH,
+            ui.available_width(),
+        );
+        ui.horizontal(|ui| {
+            for (i, ((cat, cmds), mode)) in
+                tab.categories.iter().zip(promoted).zip(modes).enumerate()
+            {
+                if i > 0 {
+                    ui.separator();
+                }
+                let k = key(ws, tab, cat);
+                if mode == Mode::Collapsed {
+                    ui.menu_button(format!("{} ▾", cat.name), |ui| {
+                        self.category_menu(ui, &k, cat)
+                    });
+                    continue;
+                }
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        for cmd in cmds {
+                            self.command_button(ui, cmd, mode == Mode::Full);
+                        }
+                    });
+                    let label = RichText::new(format!("{} ▾", cat.name))
+                        .small()
+                        .color(T.text_dim);
+                    ui.menu_button(label, |ui| self.category_menu(ui, &k, cat));
+                });
+            }
+        });
+    }
+
+    fn command_button(&mut self, ui: &mut egui::Ui, cmd: &'static Command, labels: bool) {
+        let later = cmd.status == Status::ComingLater;
+        let (text, size) = if labels {
+            (format!("{}\n{}", cmd.icon, cmd.label), BUTTON_FULL)
+        } else {
+            (cmd.icon.to_owned(), BUTTON_ICON)
+        };
+        let text = RichText::new(text).size(13.0);
+        let text = if later {
+            text.color(T.text_dim.gamma_multiply(0.6))
+        } else {
+            text
+        };
+        let button = egui::Button::selectable(self.tool == Some(cmd.label), text).min_size(size);
+        if ui.add(button).on_hover_text(tooltip(cmd)).clicked() {
+            self.start_command(cmd.label);
+        }
+    }
+
+    fn category_menu(&mut self, ui: &mut egui::Ui, key: &str, cat: &'static Category) {
+        let pinned: Vec<_> = self.promoted(key, cat).iter().map(|c| c.label).collect();
+        let mut heading = None;
+        for cmd in cat.commands {
+            if cmd.heading != heading {
+                heading = cmd.heading;
+                ui.separator();
+                if let Some(h) = heading {
+                    ui.label(RichText::new(h).small().strong().color(T.text_dim));
+                }
+            }
+            ui.horizontal(|ui| {
+                let is_pinned = pinned.contains(&cmd.label);
+                let pin = RichText::new("📌").color(if is_pinned { T.accent } else { T.text_dim });
+                let tip = if is_pinned {
+                    "Unpin from the ribbon"
+                } else {
+                    "Pin to the ribbon"
+                };
+                if ui
+                    .add(egui::Button::new(pin).frame(false))
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    if is_pinned {
+                        self.unpin(key, cat, cmd.label);
+                    } else {
+                        self.pin(key, cat, cmd.label);
+                    }
+                }
+                let mut text = RichText::new(format!("{}  {}", cmd.icon, cmd.label));
+                if cmd.status == Status::ComingLater {
+                    text = text.color(T.text_dim.gamma_multiply(0.6));
+                }
+                if ui.button(text).on_hover_text(tooltip(cmd)).clicked() {
+                    self.start_command(cmd.label);
+                    ui.close();
+                }
+                if let Some(s) = cmd.shortcut {
+                    ui.label(RichText::new(s).small().color(T.text_dim));
+                }
+            });
+        }
+        ui.separator();
+        if ui.button("Reset category").clicked() {
+            self.reset(key);
         }
     }
 }
 
-impl Ribbon {
-    pub fn show(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            for (i, (name, _)) in CATEGORIES.iter().enumerate() {
-                ui.selectable_value(&mut self.category, i, *name);
-            }
-        });
-        ui.add_space(2.0);
-        let Some((_, groups)) = CATEGORIES.get(self.category) else {
-            return;
+fn tooltip(cmd: &Command) -> String {
+    let mut t = format!("{}\n{}", cmd.label, cmd.description);
+    if let Some(s) = cmd.shortcut {
+        t.push_str(&format!("\nShortcut: {s}"));
+    }
+    if cmd.status == Status::ComingLater {
+        t.push_str("\nComing later");
+    }
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draw() -> (&'static Category, String) {
+        let ws = &CATALOGUE[0];
+        let tab = &ws.tabs[0];
+        let cat = &tab.categories[0];
+        (cat, key(ws, tab, cat))
+    }
+
+    #[test]
+    fn placeholder_starts_and_escape_stops() {
+        let mut s = RibbonState::default();
+        s.start_command("Line");
+        assert_eq!(s.tool, Some("Line"));
+        s.start_command("Trim");
+        assert_eq!(s.tool, Some("Trim"));
+        s.stop_tool();
+        assert_eq!(s.tool, None);
+    }
+
+    #[test]
+    fn coming_later_does_not_start() {
+        let mut s = RibbonState::default();
+        s.start_command("Line");
+        s.start_command("Ellipse");
+        assert_eq!(s.tool, Some("Line"));
+        s.start_command("No Such Command");
+        assert_eq!(s.tool, Some("Line"));
+        s.start_command("Union");
+        assert_eq!(s.tool, Some("Line"));
+        assert!(s.notice.is_some());
+    }
+
+    #[test]
+    fn workspace_change_stops_the_tool_and_keeps_the_last_tab() {
+        let mut s = RibbonState::default();
+        s.set_tab(1);
+        s.start_command("Line");
+        s.set_workspace(1);
+        assert_eq!((s.tool, s.open_tab().name), (None, "Export"));
+        s.set_workspace(0);
+        assert_eq!(s.open_tab().name, "Analyse");
+        s.set_workspace(9);
+        assert_eq!(s.workspace, 0);
+    }
+
+    #[test]
+    fn contextual_tab_opens_and_closes() {
+        let mut s = RibbonState::default();
+        s.set_tab(1);
+        s.start_context(Context::TextEdit);
+        assert_eq!(s.open_tab().name, "Text");
+        s.set_tab(0);
+        assert_eq!(s.open_tab().name, "Sketch");
+        s.stop_context();
+        assert_eq!(s.open_tab().name, "Sketch");
+        s.start_context(Context::TextEdit);
+        s.stop_context();
+        assert_eq!(s.open_tab().name, "Sketch");
+        s.set_tab(2); // The contextual tab is not a fixed tab.
+        assert_eq!(s.tab[0], 0);
+    }
+
+    #[test]
+    fn fifth_pin_removes_the_oldest_pin() {
+        let (cat, k) = draw();
+        let mut s = RibbonState::default();
+        s.pin(&k, cat, "Polygon");
+        let labels: Vec<_> = s.promoted(&k, cat).iter().map(|c| c.label).collect();
+        assert_eq!(labels, ["Rectangle", "Circle", "Arc", "Polygon"]);
+        assert!(s.notice.is_some());
+    }
+
+    #[test]
+    fn unpin_reset_and_unknown_labels() {
+        let (cat, k) = draw();
+        let mut s = RibbonState::default();
+        s.unpin(&k, cat, "Line");
+        assert_eq!(s.promoted(&k, cat).len(), 3);
+        s.pin(&k, cat, "Unknown");
+        assert_eq!(s.promoted(&k, cat).len(), 3);
+        s.reset(&k);
+        assert_eq!(s.promoted(&k, cat).len(), 4);
+        s.prefs
+            .pins
+            .insert(k.clone(), vec!["Line".into(), "Old Name".into()]);
+        assert_eq!(s.promoted(&k, cat).len(), 1);
+    }
+
+    #[test]
+    fn prefs_round_trip_and_unknown_names() {
+        let mut s = RibbonState::default();
+        s.set_tab(1);
+        s.set_workspace(1);
+        let prefs = s.to_prefs();
+        let t = RibbonState::from_prefs(prefs);
+        assert_eq!((t.workspace, t.tab[0]), (1, 1));
+
+        let bad = RibbonPrefs {
+            workspace: "Nothing".into(),
+            last_tab: [("Sketching".into(), "Text".into())].into(),
+            ..Default::default()
         };
-        ui.horizontal(|ui| {
-            for (g, (group, tools)) in groups.iter().enumerate() {
-                if g > 0 {
-                    ui.separator();
-                }
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        for (glyph, label) in tools.iter() {
-                            let selected = self.tool == *label;
-                            let text = RichText::new(format!("{glyph}\n{label}")).size(13.0);
-                            let button = egui::Button::selectable(selected, text)
-                                .min_size(Vec2::new(58.0, 44.0));
-                            if ui
-                                .add(button)
-                                .on_hover_text(format!("{label} (placeholder)"))
-                                .clicked()
-                            {
-                                self.tool = label;
-                            }
-                        }
-                    });
-                    ui.label(RichText::new(*group).small().color(T.text_dim));
-                });
-            }
-        });
+        let t = RibbonState::from_prefs(bad);
+        assert_eq!((t.workspace, t.tab[0]), (0, 0));
+    }
+
+    #[test]
+    fn fit_hides_labels_then_collapses_from_the_right() {
+        let full = [100.0, 100.0, 100.0];
+        let icons = [60.0, 60.0, 60.0];
+        assert_eq!(fit_categories(&full, &icons, 30.0, 300.0), [Mode::Full; 3]);
+        assert_eq!(
+            fit_categories(&full, &icons, 30.0, 200.0),
+            [Mode::IconsOnly; 3]
+        );
+        assert_eq!(
+            fit_categories(&full, &icons, 30.0, 160.0),
+            [Mode::IconsOnly, Mode::IconsOnly, Mode::Collapsed]
+        );
+        assert_eq!(
+            fit_categories(&full, &icons, 30.0, 10.0),
+            [Mode::Collapsed; 3]
+        );
     }
 }
