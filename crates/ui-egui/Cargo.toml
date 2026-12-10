@@ -3,6 +3,7 @@ name = "sketchcraft-ui-egui"
 description = "L5: the egui desktop front end (ribbon, layers, properties, canvas, page strip)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]

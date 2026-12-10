@@ -3,6 +3,7 @@ name = "sketchcraft-doc"
 description = "L2: projects, pages, layers and styled items."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]

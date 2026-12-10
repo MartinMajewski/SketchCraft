@@ -3,6 +3,7 @@ name = "sketchcraft-geom"
 description = "L0: points, rectangles and display units. No UI, no I/O."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [lints]

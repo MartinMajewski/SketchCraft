@@ -3,6 +3,7 @@ name = "sketchcraft-sketch"
 description = "L1: sketch entities and constraints; home of the constraint solver."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
