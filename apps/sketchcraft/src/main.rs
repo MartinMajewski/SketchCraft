@@ -9,6 +9,11 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "SketchCraft",
         options,
-        Box::new(|cc| Ok(Box::new(sketchcraft_ui_egui::SketchApp::new(&cc.egui_ctx)))),
+        Box::new(|cc| {
+            Ok(Box::new(sketchcraft_ui_egui::SketchApp::new(
+                &cc.egui_ctx,
+                cc.storage,
+            )))
+        }),
     )
 }

@@ -24,6 +24,7 @@ Never copy code, icons, text, file-format internals or UI from commercial produc
 - Rust stable, edition 2024, Cargo workspace; UI in egui/eframe (same toolkit as SolidCraft).
 - Every colour the UI draws comes from `crates/ui-egui/src/theme.rs` tokens.
 - Model units: mm, y up. Display units are a per-project setting.
+- Text standard: ASD-STE100 Simplified Technical English for all documentation, specifications, plans, user-interface text, commit messages, code comments and agent answers (rules in `AGENTS.md`). Exceptions: code, names, quotes, licence texts, generated files.
 - Target platforms: macOS, Windows, Linux; keep the core crates wasm-friendly (no threads/fs below L3).
 
 ## Development Workflow & Quality Gates
@@ -37,4 +38,4 @@ Never copy code, icons, text, file-format internals or UI from commercial produc
 ## Governance
 This constitution overrides other practice docs. `/speckit.analyze` and reviews check plans against it; a plan that breaks a principle records why in its *Complexity Tracking* table. Amendments: edit this file, bump the version (MAJOR: principle removed/redefined, MINOR: principle added, PATCH: wording), and note it in the commit message. Runtime guidance for agents lives in `AGENTS.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10
+**Version**: 1.2.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10

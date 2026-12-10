@@ -1,5 +1,6 @@
 //! Right panel: properties of the selection, or of the page when nothing is selected.
-use crate::{Tab, heading, theme::DARK as T};
+use crate::catalogue::Command;
+use crate::{Tab, cards::side_header, heading, theme::DARK as T};
 use egui::{DragValue, Grid, RichText};
 use sketchcraft_geom::{Point, Unit};
 use sketchcraft_sketch::Entity;
@@ -35,10 +36,21 @@ fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.end_row();
 }
 
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
+/// An active Analyse tool shows its content in place of the selection settings (FR-016).
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) {
+    side_header(ui, "Properties", |_| {});
+    if let Some(cmd) = analyse_tool {
+        // shortcut: no Analyse tool exists, fill the slot in the first Analyse tool spec.
+        heading(ui, cmd.label);
+        ui.label(RichText::new(cmd.description).color(T.text_dim));
+        ui.add_space(8.0);
+        ui.label("No findings.");
+        return;
+    }
     let unit = tab.project.unit;
     egui::ScrollArea::vertical()
-        .auto_shrink(false)
+        .auto_shrink([false, true])
+        .max_height(ui.available_height())
         .show(ui, |ui| {
             let Tab {
                 project,

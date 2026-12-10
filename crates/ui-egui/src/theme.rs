@@ -19,6 +19,14 @@ pub struct Tokens {
     pub axis: Color32,
     pub selection: Color32,
     pub constraint: Color32,
+    /// The fill of a floating card (ribbon, side panels, page strip, menus).
+    pub card: Color32,
+    pub card_shadow: Color32,
+    /// The gap between a card and the window edge, and between two cards, in points.
+    pub card_gap: f32,
+    pub card_radius: u8,
+    /// The mark of a contextual ribbon tab.
+    pub contextual: Color32,
 }
 
 pub const DARK: Tokens = Tokens {
@@ -38,12 +46,16 @@ pub const DARK: Tokens = Tokens {
     axis: Color32::from_rgb(170, 182, 198),
     selection: Color32::from_rgb(50, 139, 211),
     constraint: Color32::from_rgb(193, 99, 88),
+    card: Color32::from_rgb(30, 33, 38),
+    card_shadow: Color32::from_rgba_premultiplied(0, 0, 0, 110),
+    card_gap: 8.0,
+    card_radius: 10,
+    contextual: Color32::from_rgb(214, 160, 58),
 };
 
 pub fn apply(ctx: &egui::Context, t: &Tokens) {
     let mut v = Visuals::dark();
     v.panel_fill = t.panel;
-    v.window_fill = t.panel_raised;
     v.extreme_bg_color = t.chrome;
     v.faint_bg_color = t.panel_raised;
     v.override_text_color = Some(t.text);
@@ -51,6 +63,11 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
     v.selection.bg_fill = t.accent_soft;
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.window_stroke = Stroke::new(1.0, t.border);
+    // Menus and popups have the card look (FR-025).
+    v.window_fill = t.card;
+    v.menu_corner_radius = CornerRadius::same(t.card_radius);
+    v.window_corner_radius = CornerRadius::same(t.card_radius);
+    v.popup_shadow = crate::cards::shadow(t);
     let r = CornerRadius::same(5);
     for w in [
         &mut v.widgets.noninteractive,

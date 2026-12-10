@@ -1,15 +1,20 @@
-//! L5: the egui desktop front end. Layout: project tabs, ribbon (top), layers (left),
-//! properties (right), canvas (centre), page strip (bottom).
+//! L5: the egui desktop front end. Layout: the project tab bar, then the canvas with floating
+//! cards: workspace button and ribbon (top), layers (left), properties (right), page strip (bottom).
 mod canvas;
+mod cards;
+mod catalogue;
 mod layers;
 mod page_strip;
 mod properties;
 mod ribbon;
+mod search;
 mod theme;
 
 use egui::{Frame, Margin, Panel, RichText};
 use sketchcraft_doc::{ItemRef, Project};
 use theme::DARK as T;
+
+const PREFS_KEY: &str = "ribbon";
 
 /// Camera and grid settings of one project tab.
 pub struct View {
@@ -62,21 +67,29 @@ impl Tab {
 pub struct SketchApp {
     tabs: Vec<Tab>,
     active: usize,
-    ribbon: ribbon::Ribbon,
+    ribbon: ribbon::RibbonState,
     untitled: u32,
+    /// The ribbon card height of the last frame.
+    ribbon_height: f32,
 }
 
 impl SketchApp {
-    pub fn new(ctx: &egui::Context) -> Self {
+    /// `storage` holds the ribbon settings of the last session. If they are missing or damaged,
+    /// the ribbon uses the defaults.
+    pub fn new(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>) -> Self {
         theme::apply(ctx, &T);
+        let prefs = storage
+            .and_then(|s| eframe::get_value(s, PREFS_KEY))
+            .unwrap_or_default();
         Self {
             tabs: vec![
                 Tab::new(Project::sample("Mounting plate")),
                 Tab::new(Project::sample("Logo study")),
             ],
             active: 0,
-            ribbon: ribbon::Ribbon::default(),
+            ribbon: ribbon::RibbonState::from_prefs(prefs),
             untitled: 0,
+            ribbon_height: 90.0,
         }
     }
 
@@ -141,40 +154,95 @@ impl SketchApp {
 }
 
 impl eframe::App for SketchApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let chrome = |fill| {
-            Frame::new()
-                .fill(fill)
-                .inner_margin(Margin::symmetric(8, 4))
-        };
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, PREFS_KEY, &self.ribbon.to_prefs());
+    }
 
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.ribbon.stop_tool();
+        }
+        // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        if ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
+                || (!typing && i.consume_key(egui::Modifiers::NONE, egui::Key::S))
+        }) {
+            self.ribbon.focus_search = true;
+        }
         Panel::top("project_tabs")
-            .frame(chrome(T.chrome))
+            .frame(
+                Frame::new()
+                    .fill(T.chrome)
+                    .inner_margin(Margin::symmetric(8, 4)),
+            )
             .exact_size(34.0)
             .show(ui, |ui| self.project_tabs(ui));
-        Panel::top("ribbon")
-            .frame(chrome(T.panel))
-            .show(ui, |ui| self.ribbon.show(ui));
 
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        Panel::bottom("page_strip")
-            .frame(chrome(T.chrome))
-            .exact_size(32.0)
-            .show(ui, |ui| page_strip::show(ui, tab));
-        Panel::left("layers")
-            .frame(chrome(T.panel))
-            .default_size(260.0)
-            .size_range(200.0..=420.0)
-            .show(ui, |ui| layers::show(ui, tab));
-        Panel::right("properties")
-            .frame(chrome(T.panel))
-            .default_size(280.0)
-            .size_range(220.0..=440.0)
-            .show(ui, |ui| properties::show(ui, tab));
-        egui::CentralPanel::no_frame().show(ui, |ui| canvas::show(ui, tab, self.ribbon.tool));
+        let ctx = ui.ctx().clone();
+        let c = cards::card_layout(
+            ui.available_rect_before_wrap(),
+            self.ribbon_height,
+            STRIP_HEIGHT,
+            WORKSPACE_WIDTH,
+            SIDE_WIDTHS,
+            T.card_gap,
+        );
+        egui::CentralPanel::no_frame()
+            .show(ui, |ui| canvas::show(ui, tab, &mut self.ribbon, c.clear));
+
+        // The ribbon height comes from the content. The next frame uses it for the layout.
+        let ribbon = card(&ctx, "ribbon", c.ribbon, false, |ui| self.ribbon.show(ui));
+        if (ribbon.height() - self.ribbon_height).abs() > 0.5 {
+            self.ribbon_height = ribbon.height();
+            ctx.request_repaint();
+        }
+        card(&ctx, "workspace", c.workspace, true, |ui| {
+            ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
+        });
+        card(&ctx, "layers", c.layers, false, |ui| layers::show(ui, tab));
+        card(&ctx, "properties", c.properties, false, |ui| {
+            properties::show(ui, tab, self.ribbon.analyse_tool())
+        });
+        card(&ctx, "page_strip", c.strip, true, |ui| {
+            page_strip::show(ui, tab)
+        });
     }
+}
+
+const STRIP_HEIGHT: f32 = 36.0;
+const WORKSPACE_WIDTH: f32 = 110.0;
+const SIDE_WIDTHS: [f32; 2] = [260.0, 280.0];
+
+/// One card at the position and the width of `outer`. If `fixed_height` is false, the content
+/// sets the height, with the height of `outer` as the maximum. The result is the outer rectangle.
+fn card(
+    ctx: &egui::Context,
+    id: &str,
+    outer: egui::Rect,
+    fixed_height: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) -> egui::Rect {
+    let inner = outer.shrink(f32::from(cards::CARD_MARGIN));
+    egui::Area::new(egui::Id::unique(id))
+        .fixed_pos(outer.min)
+        .constrain(false)
+        .show(ctx, |ui| {
+            cards::card_frame().show(ui, |ui| {
+                ui.set_width(inner.width());
+                if fixed_height {
+                    ui.set_height(inner.height());
+                } else {
+                    ui.set_max_height(inner.height());
+                }
+                add(ui);
+            })
+        })
+        .response
+        .rect
 }
 
 /// Small section heading used by the side panels.
