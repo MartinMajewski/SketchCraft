@@ -39,6 +39,8 @@ pub struct RibbonState {
     pub query: String,
     /// True when the search field must get the focus in the next frame (FR-012).
     pub focus_search: bool,
+    /// The top of a category menu: the ribbon card bottom of the last frame, with a margin.
+    pub menu_top: f32,
 }
 
 impl Default for RibbonState {
@@ -89,6 +91,7 @@ impl RibbonState {
             notice: None,
             query: String::new(),
             focus_search: false,
+            menu_top: 0.0,
         }
     }
 
@@ -293,7 +296,13 @@ impl RibbonState {
     fn search_field(&mut self, ui: &mut egui::Ui) {
         let field = ui.add(
             egui::TextEdit::singleline(&mut self.query)
-                .hint_text("Search  ⌘K")
+                .hint_text(format!(
+                    "Search  {}",
+                    ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(
+                        egui::Modifiers::COMMAND,
+                        egui::Key::K
+                    ))
+                ))
                 .desired_width(180.0),
         );
         if std::mem::take(&mut self.focus_search) {
@@ -454,7 +463,15 @@ impl RibbonState {
         }
     }
 
+    /// A long menu scrolls, so that it opens under the ribbon in a small window.
     fn category_menu(&mut self, ui: &mut egui::Ui, key: &str, cat: &'static Category) {
+        let max_height = ui.ctx().content_rect().bottom() - self.menu_top;
+        egui::ScrollArea::vertical()
+            .max_height(max_height.max(120.0))
+            .show(ui, |ui| self.category_menu_rows(ui, key, cat));
+    }
+
+    fn category_menu_rows(&mut self, ui: &mut egui::Ui, key: &str, cat: &'static Category) {
         let pinned: Vec<_> = self.promoted(key, cat).iter().map(|c| c.label).collect();
         let mut heading = None;
         for cmd in cat.commands {

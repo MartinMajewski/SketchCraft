@@ -28,6 +28,9 @@ pub struct View {
     pub snap_points: bool,
     /// Set to fit the page on the next frame.
     pub fit_pending: bool,
+    /// The canvas size, centre and zoom of the last fit. If the user did not pan or zoom after
+    /// it, a new canvas size fits the page again.
+    pub fitted: Option<(egui::Vec2, egui::Pos2, f32)>,
     pub cursor_mm: Option<egui::Pos2>,
 }
 
@@ -41,6 +44,7 @@ impl Default for View {
             snap_grid: true,
             snap_points: true,
             fit_pending: true,
+            fitted: None,
             cursor_mm: None,
         }
     }
@@ -200,6 +204,9 @@ impl eframe::App for SketchApp {
             self.ribbon_height = ribbon.height();
             ctx.request_repaint();
         }
+        // The menu needs space for its own frame and a gap under it.
+        self.ribbon.menu_top =
+            ribbon.bottom() + 3.0 * T.card_gap + 2.0 * f32::from(cards::CARD_MARGIN);
         card(&ctx, "workspace", c.workspace, true, |ui| {
             ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
         });

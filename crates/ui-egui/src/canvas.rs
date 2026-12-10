@@ -44,6 +44,12 @@ fn fit(view: &mut View, extent: sketchcraft_geom::Rect, rect: Rect) {
     view.center = pos2(c.x as f32, c.y as f32);
 }
 
+/// True if the canvas size changed after a fit, and the user did not pan or zoom after it.
+fn refit_needed(view: &View, size: egui::Vec2) -> bool {
+    view.fitted
+        .is_some_and(|(s, c, z)| s != size && c == view.center && z == view.zoom)
+}
+
 fn handle_input(ui: &egui::Ui, response: &egui::Response, view: &mut View) {
     if response.dragged_by(PointerButton::Middle) || response.dragged_by(PointerButton::Secondary) {
         let d = response.drag_delta() / view.zoom;
@@ -197,9 +203,10 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState, clear: R
     };
     let view = &mut tab.view;
 
-    if view.fit_pending {
+    if view.fit_pending || refit_needed(view, clear.size()) {
         fit(view, page.extent(), clear);
         view.fit_pending = false;
+        view.fitted = Some((clear.size(), view.center, view.zoom));
     }
     handle_input(ui, &response, view);
     let cam = Camera {
@@ -313,5 +320,26 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
             ribbon.start_command(cmd.label);
             ui.close();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resize_fits_again_only_after_no_pan_or_zoom() {
+        let mut view = View {
+            fitted: Some((vec2(800.0, 500.0), pos2(1.0, 2.0), 2.0)),
+            center: pos2(1.0, 2.0),
+            zoom: 2.0,
+            ..View::default()
+        };
+        assert!(!refit_needed(&view, vec2(800.0, 500.0)));
+        assert!(refit_needed(&view, vec2(600.0, 400.0)));
+        view.zoom = 3.0;
+        assert!(!refit_needed(&view, vec2(600.0, 400.0)));
+        view.fitted = None;
+        assert!(!refit_needed(&view, vec2(600.0, 400.0)));
     }
 }
