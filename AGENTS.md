@@ -7,6 +7,20 @@ SketchCraft is a precise, constraint-driven 2D vector sketching app in Rust (egu
 2. Read `docs/architecture.md` for the crate layers and UI layout.
 3. Look in `specs/` for the feature you are asked about. If none exists, start the workflow below.
 
+## Writing standard: ASD-STE100 — mandatory from session start
+Write all answers, explanations, documentation, specifications, plans, commit messages and code comments in ASD-STE100 Simplified Technical English. Apply it from the first answer of each session.
+- Use approved words with their approved meaning. Use technical names and technical verbs of this project (for example: constraint, primitive, sketch, layer, export).
+- Use one term for one thing. Do not use synonyms.
+- Write one instruction or one topic in each sentence.
+- Procedural sentences: maximum 20 words. Descriptive sentences: maximum 25 words. Paragraphs: maximum 6 sentences.
+- Use the active voice. Write instructions in the imperative form.
+- Put a condition before the instruction: "If the test fails, do …".
+- Use the articles "the", "a" and "an". Do not omit them.
+- Use simple tenses (present, past, future). Do not use "-ing" forms, except in technical names.
+- Use vertical lists for steps and for more than three items.
+- Start a warning or caution with a clear instruction.
+- Exceptions: code, command names, file names, quotes of user text, licence texts and generated files.
+
 ## Feature workflow (GitHub Spec Kit) — mandatory
 Commands are Markdown prompts in `.agents/commands/` (also reachable as `/speckit.*` slash commands in Claude Code via the `.claude/commands` symlink). If your agent has no slash commands, open the file and follow it with the user's text as `$ARGUMENTS`. Helper scripts are in `.specify/scripts/bash/`, templates in `.specify/templates/`.
 
