@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft (revision 2)
+**Status**: Draft (revision 3)
 
 **Input**: User description: "Menu: At the top-most position introducing a menu containing "SolidCraft" (About, Settings, Update, Quit), "Project" (New, Open, Open Recent, Project Settings, Close Project), View (TBA), Window (TBA), Help (TBA)."
 
@@ -42,10 +42,11 @@ The user opens the SketchCraft menu. The user reads the application information,
 
 **Acceptance Scenarios**:
 
-1. **Given** the application is open, **When** the user selects SketchCraft > About, **Then** a window shows the application name, the version, the licence and a link to the licence files.
-2. **Given** the About window is open, **When** the user clicks Close or pushes Esc, **Then** the About window closes.
-3. **Given** the application is open, **When** the user selects SketchCraft > Quit, or pushes the Quit shortcut, **Then** the application stops.
-4. **Given** the SketchCraft menu is open, **When** the user looks at Settings and Update, **Then** each command shows its state (see FR-007).
+1. **Given** the application is open, **When** the user looks at the top-most row, **Then** the first menu title is the "◆ SketchCraft" logo, and the project tab bar is the full-width second row.
+2. **Given** the application is open, **When** the user selects SketchCraft > About, **Then** a window shows the application name, the version, the licence and a link to the licence files.
+3. **Given** the About window is open, **When** the user clicks Close or pushes Esc, **Then** the About window closes.
+4. **Given** the application is open, **When** the user selects SketchCraft > Quit, or pushes the Quit shortcut, **Then** the application stops.
+5. **Given** the SketchCraft menu is open, **When** the user looks at Settings and Update, **Then** each command shows its state (see FR-007).
 
 ---
 
@@ -76,7 +77,8 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 
 ### Functional Requirements
 
-- **FR-001**: The window MUST show a menu bar at the top-most position, above the project tab bar.
+- **FR-001**: The window MUST show a menu bar at the top-most position. The project tab bar MUST move to the second row, below the menu bar, with the full window width.
+- **FR-001a**: The title of the SketchCraft menu MUST show the current SketchCraft logo, the "◆ SketchCraft" mark in the accent colour. The project tab bar MUST NOT show this mark. (User decision.)
 - **FR-002**: The menu bar MUST show these menus in this sequence: SketchCraft, Project, View, Window, Help.
 - **FR-003**: The SketchCraft menu MUST contain these commands in this sequence: About, a separator, Settings, Update, a separator, Quit.
 - **FR-004**: The Project menu MUST contain these commands in this sequence: New, Open, Open Recent, a separator, Project Settings, a separator, Close Project.
@@ -112,8 +114,8 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 
 ## Assumptions
 
-- The user wrote "SolidCraft" for the first menu. This specification uses the name of this application, "SketchCraft". SolidCraft is a different application.
-- The "◆ SketchCraft" label in the project tab bar stays. A later specification can remove it.
+- The first menu is the SketchCraft menu. The user wrote "SolidCraft" by mistake. (User confirmed.)
+- The logo is the current text mark "◆ SketchCraft". It is not a new brand asset. When original logo artwork exists, it replaces the text mark (see LICENSE-BRAND).
 - No project has unsaved changes yet, because this application cannot save. Thus Close Project and Quit do not ask for a confirmation. The save specification adds the confirmation.
 - Update does not connect to a network in this feature. A later specification defines the update source.
 - Settings opens the application settings. Project Settings opens the settings of the active project (for example, the display unit). Both get their content in later specifications.
