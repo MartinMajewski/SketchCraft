@@ -19,7 +19,7 @@ cargo run -p sketchcraft
 | M-4 | Select Project > New two times. Push `Cmd/Ctrl+N` one time. | Three new "Untitled" tabs. The last one is active. | FR-008 |
 | M-5 | Push `Cmd/Ctrl+W` until one project is left, then one more time. | Each push closes the active project. The last push gives a new empty project. | FR-009 |
 | M-6 | Select a "Coming later" entry. Push `Cmd/Ctrl+O` and `Cmd/Ctrl+,`. | Nothing occurs. | FR-007, FR-013 |
-| M-7 | Select ◆ SketchCraft > About SketchCraft. Push Esc. Open it again, click Close. | The window shows the name, the version, "MIT or Apache-2.0" and NOTICE. Esc and Close close it. | FR-011 |
+| M-7 | Select ◆ SketchCraft > About. Push Esc. Open it again, click Close. | The window shows the name, the version, "MIT or Apache-2.0" and NOTICE. Esc and Close close it. | FR-011 |
 | M-8 | Start a ribbon tool. Open a menu. Push Esc. | The menu closes. The tool stays active. | Edge case |
 | M-9 | Select an element, open a menu, click on empty canvas. | The menu closes. The selection does not change. | Edge case |
 | M-10 | Pin a ribbon command. Select Quit. Start the app again. | The app stops. The pin is still there. | FR-010 |

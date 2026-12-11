@@ -8,12 +8,12 @@ This contract is the source for `MENUS` in `crates/ui-egui/src/menu_bar.rs`. Cha
 
 | Entry | State | Shortcut |
 |---|---|---|
-| About SketchCraft | enabled | — |
+| About | enabled | — |
 | *separator* | | |
 | Settings | Later | `Cmd/Ctrl+,` (shows when enabled) |
 | Update | Later | — |
 | *separator* | | |
-| Quit SketchCraft | enabled | `Cmd/Ctrl+Q` |
+| Quit | enabled | `Cmd/Ctrl+Q` |
 
 ## Project
 
