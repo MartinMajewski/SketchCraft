@@ -1,7 +1,6 @@
 //! Bottom strip: pages, zoom, grid and snap settings, cursor position.
 use crate::{Tab, theme::DARK as T};
 use egui::{DragValue, RichText};
-use sketchcraft_doc::Page;
 
 /// Screen points per millimetre at 100 % (CSS reference: 96 points per inch). True 1:1 needs the
 /// monitor's physical DPI; shortcut: nominal 96 dpi, upgrade when print/real-size view is specced.
@@ -12,20 +11,18 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
     let unit = tab.project.unit;
     ui.horizontal_centered(|ui| {
         ui.label(RichText::new("Pages").small().color(T.text_dim));
+        let mut show = None;
         for (i, page) in tab.project.pages.iter().enumerate() {
             if ui.selectable_label(tab.page == i, &page.name).clicked() && tab.page != i {
-                tab.page = i;
-                tab.selection = None;
-                tab.view.fit_pending = true;
+                show = Some(i);
             }
         }
+        if let Some(i) = show {
+            tab.show_page(i);
+        }
         if ui.small_button("+").on_hover_text("Add page").clicked() {
-            tab.project
-                .pages
-                .push(Page::new(format!("Page {}", tab.project.pages.len() + 1)));
-            tab.page = tab.project.pages.len() - 1;
-            tab.selection = None;
-            tab.view.fit_pending = true;
+            let i = tab.project.add_page();
+            tab.show_page(i);
         }
         ui.separator();
 

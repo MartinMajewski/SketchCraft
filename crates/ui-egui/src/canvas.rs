@@ -7,7 +7,7 @@ use egui::{
     Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, pos2,
     vec2,
 };
-use sketchcraft_doc::Item;
+use sketchcraft_doc::Style;
 use sketchcraft_geom::Point;
 use sketchcraft_sketch::Entity;
 
@@ -104,8 +104,13 @@ fn draw_grid(painter: &egui::Painter, cam: &Camera, view: &View, sheet: Rect, cl
     }
 }
 
-fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Option<Color32>) {
-    let s = &item.style;
+fn draw_item(
+    painter: &egui::Painter,
+    cam: &Camera,
+    entity: &Entity,
+    s: &Style,
+    highlight: Option<Color32>,
+) {
     let to_c = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
     let width = (s.stroke_mm * cam.zoom).max(1.0);
     let strokes = highlight
@@ -113,7 +118,7 @@ fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Opti
         .into_iter()
         .chain([Stroke::new(width, to_c(s.stroke))]);
     for stroke in strokes {
-        match item.entity {
+        match *entity {
             Entity::Circle { center, radius } => {
                 let (c, r) = (cam.to_screen(center), radius as f32 * cam.zoom);
                 if let Some(fill) = s.fill {
@@ -137,13 +142,12 @@ fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Opti
                 painter.circle_filled(cam.to_screen(p), 2.5 + stroke.width / 2.0, stroke.color);
             }
             _ => {
-                let pts: Vec<Pos2> = item
-                    .entity
+                let pts: Vec<Pos2> = entity
                     .polyline(96)
                     .into_iter()
                     .map(|p| cam.to_screen(p))
                     .collect();
-                if let (Some(fill), Entity::Polygon { .. }) = (s.fill, &item.entity) {
+                if let (Some(fill), Entity::Polygon { .. }) = (s.fill, entity) {
                     painter.add(Shape::convex_polygon(pts.clone(), to_c(fill), Stroke::NONE));
                 }
                 if s.construction {
@@ -160,11 +164,11 @@ fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Opti
 fn dimension_label(
     painter: &egui::Painter,
     cam: &Camera,
-    item: &Item,
+    entity: &Entity,
     unit: sketchcraft_geom::Unit,
 ) {
     let f = |mm: f64| format!("{:.2} {}", unit.from_mm(mm), unit.suffix());
-    let (anchor, text) = match item.entity {
+    let (anchor, text) = match *entity {
         Entity::Line { a, b } => (
             Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
             f(a.distance(b)),
@@ -258,30 +262,50 @@ pub fn show(
     });
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
     // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
-    if (response.clicked() || response.secondary_clicked()) && tool.is_none() && !menu_open {
-        tab.selection = hovered;
+    // A right-click on a selected element keeps the selection for its context menu.
+    if tool.is_none() && !menu_open {
+        let shift = ui.input(|i| i.modifiers.shift);
+        if response.clicked() {
+            crate::select(&mut tab.selection, hovered, shift);
+        } else if response.secondary_clicked()
+            && !hovered.is_some_and(|h| tab.selection.contains(&h))
+        {
+            crate::select(&mut tab.selection, hovered, false);
+        }
     }
     let selected_kind = tab
         .selection
-        .and_then(|r| page.item(r))
-        .map(|i| i.entity.kind());
+        .first()
+        .and_then(|&r| page.element(r))
+        .map(|(_, e)| e.shape.kind());
     if tool.is_none() {
         response.context_menu(|ui| context_menu(ui, ribbon, selected_kind));
     }
-    for (l, layer) in page.layers.iter().enumerate().filter(|(_, l)| l.visible) {
-        for (i, item) in layer.items.iter().enumerate().filter(|(_, i)| i.visible) {
-            let highlight = if tab.selection == Some((l, i)) {
+    for v in page.layers().into_iter().filter(|v| v.visible) {
+        let sketch = &v.layer.sketch;
+        for e in sketch.elements.iter().filter(|e| e.visible) {
+            let Some(entity) = sketch.resolve(e) else {
+                continue;
+            };
+            let r = sketchcraft_doc::ElementRef {
+                layer: v.layer.id,
+                element: e.id,
+            };
+            let highlight = if tab.selection.contains(&r) {
                 Some(T.selection)
-            } else if hovered == Some((l, i)) {
+            } else if hovered == Some(r) {
                 Some(T.axis)
             } else {
                 None
             };
-            draw_item(&painter, &cam, item, highlight);
+            draw_item(&painter, &cam, &entity, &e.style, highlight);
         }
     }
-    if let Some(item) = tab.selection.and_then(|r| page.item(r)) {
-        dimension_label(&painter, &cam, item, tab.project.unit);
+    if let [r] = tab.selection[..]
+        && let Some((layer, e)) = page.element(r)
+        && let Some(entity) = layer.sketch.resolve(e)
+    {
+        dimension_label(&painter, &cam, &entity, tab.project.unit);
     }
 
     // Snapped cursor marker; its coordinates show in the page strip.

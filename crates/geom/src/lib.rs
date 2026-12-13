@@ -1,6 +1,6 @@
 //! L0: plain 2D geometry and display units. The model is always in millimetres, y up.
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Point {
     pub x: f64,
     pub y: f64,
@@ -66,7 +66,7 @@ impl Rect {
 }
 
 /// Units the user sees. Storage stays in millimetres.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Unit {
     #[default]
     Mm,

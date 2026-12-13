@@ -12,7 +12,8 @@ mod search;
 mod theme;
 
 use egui::{Frame, Margin, Panel, RichText};
-use sketchcraft_doc::{ItemRef, Project};
+use sketchcraft_doc::{ElementRef, Id, Project};
+use std::collections::BTreeMap;
 use theme::DARK as T;
 
 const PREFS_KEY: &str = "ribbon";
@@ -54,7 +55,10 @@ impl Default for View {
 pub struct Tab {
     pub project: Project,
     pub page: usize,
-    pub selection: Option<ItemRef>,
+    /// The selected elements of the current page.
+    pub selection: Vec<ElementRef>,
+    /// The active layer of each page: page id → layer id. UI state, not saved (research D14).
+    pub active_layers: BTreeMap<Id, Id>,
     pub view: View,
 }
 
@@ -63,9 +67,42 @@ impl Tab {
         Self {
             project,
             page: 0,
-            selection: None,
+            selection: Vec::new(),
+            active_layers: BTreeMap::new(),
             view: View::default(),
         }
+    }
+
+    /// The layer of the active sketch of the current page. The default is the first layer.
+    pub fn active_layer(&self) -> Option<Id> {
+        let page = self.project.pages.get(self.page)?;
+        self.active_layers
+            .get(&page.id)
+            .copied()
+            .filter(|&id| page.layer(id).is_some())
+            .or_else(|| page.layers().first().map(|v| v.layer.id))
+    }
+
+    /// Shows a different page, with no selection.
+    pub fn show_page(&mut self, index: usize) {
+        self.page = index;
+        self.selection.clear();
+        self.view.fit_pending = true;
+    }
+}
+
+/// A click on `r` replaces the selection. With `add` (Shift), it adds or removes `r`.
+pub(crate) fn select(selection: &mut Vec<ElementRef>, r: Option<ElementRef>, add: bool) {
+    match (r, add) {
+        (Some(r), true) => {
+            if let Some(i) = selection.iter().position(|&s| s == r) {
+                selection.remove(i);
+            } else {
+                selection.push(r);
+            }
+        }
+        (None, true) => {}
+        (r, false) => *selection = r.into_iter().collect(),
     }
 }
 
@@ -306,4 +343,27 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
             .color(T.text_dim),
     );
     ui.add_space(2.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shift_click_adds_and_removes() {
+        let r = |n| ElementRef {
+            layer: Id(1),
+            element: Id(n),
+        };
+        let mut sel = Vec::new();
+        select(&mut sel, Some(r(1)), false);
+        select(&mut sel, Some(r(2)), true);
+        assert_eq!(sel, vec![r(1), r(2)]);
+        select(&mut sel, Some(r(1)), true);
+        assert_eq!(sel, vec![r(2)]);
+        select(&mut sel, None, true);
+        assert_eq!(sel, vec![r(2)]);
+        select(&mut sel, None, false);
+        assert!(sel.is_empty());
+    }
 }

@@ -1,0 +1,564 @@
+//! The sketch model: ids, shared points, elements, constraints and projections
+//! (`specs/004-datamodel-and-file-operations/data-model.md`, L1).
+use crate::{Constraint, ConstraintKind, Entity, SketchError, check_refs};
+use serde::{Deserialize, Serialize};
+use sketchcraft_geom::Point;
+
+/// The identity of a part. Unique in one project, and it does not change (spec FR-004).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Id(pub u64);
+
+/// The id source of a project. Ids never repeat.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ids {
+    pub next: u64,
+}
+
+impl Default for Ids {
+    fn default() -> Self {
+        Self { next: 1 }
+    }
+}
+
+impl Ids {
+    pub fn fresh(&mut self) -> Id {
+        let id = Id(self.next);
+        self.next += 1;
+        id
+    }
+}
+
+/// Colours are unmultiplied sRGBA so the model needs no UI crate.
+pub type Rgba = [u8; 4];
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Style {
+    pub stroke_mm: f32,
+    pub stroke: Rgba,
+    pub fill: Option<Rgba>,
+    /// Construction geometry helps constrain but is not exported.
+    pub construction: bool,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            stroke_mm: 0.35,
+            stroke: [30, 34, 40, 255],
+            fill: None,
+            construction: false,
+        }
+    }
+}
+
+/// A position that elements and constraints of one sketch share.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SketchPoint {
+    pub id: Id,
+    pub pos: Point,
+    /// `Some(projection id)`: projected, read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Id>,
+}
+
+/// The geometry of an element, by point references.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Shape {
+    Point {
+        p: Id,
+    },
+    Line {
+        a: Id,
+        b: Id,
+    },
+    Circle {
+        center: Id,
+        radius: f64,
+    },
+    /// Counter-clockwise from `start` to `end`. The radius is |start − centre|; `end` gives only
+    /// the end angle (research D4).
+    Arc {
+        center: Id,
+        start: Id,
+        end: Id,
+    },
+    /// Regular polygon inscribed in a circle. Its corners are not shared points.
+    Polygon {
+        center: Id,
+        radius: f64,
+        sides: u32,
+        rotation_deg: f64,
+    },
+}
+
+impl Shape {
+    /// The points that the shape refers to.
+    pub fn points(&self) -> Vec<Id> {
+        match *self {
+            Shape::Point { p } => vec![p],
+            Shape::Line { a, b } => vec![a, b],
+            Shape::Circle { center, .. } | Shape::Polygon { center, .. } => vec![center],
+            Shape::Arc { center, start, end } => vec![center, start, end],
+        }
+    }
+
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Shape::Point { .. } => "Point",
+            Shape::Line { .. } => "Line",
+            Shape::Circle { .. } => "Circle",
+            Shape::Arc { .. } => "Arc",
+            Shape::Polygon { .. } => "Polygon",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Element {
+    pub id: Id,
+    pub name: String,
+    pub shape: Shape,
+    pub style: Style,
+    pub visible: bool,
+    pub locked: bool,
+    /// `Some(projection id)`: projected, read-only, not selectable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Id>,
+}
+
+/// A reference from a constraint or a projection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ref {
+    Point(Id),
+    Element(Id),
+}
+
+/// Read-only geometry in this sketch that copies a point or a line of a different sketch.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Projection {
+    pub id: Id,
+    pub source_layer: Id,
+    pub source: Ref,
+    /// The source is gone. The geometry keeps its last position.
+    pub lost: bool,
+}
+
+/// The geometry of one layer. All lists are in drawing order.
+/// shortcut: linear search by id, add an id index when a page holds more than 100 000 elements.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Sketch {
+    pub points: Vec<SketchPoint>,
+    pub elements: Vec<Element>,
+    pub constraints: Vec<Constraint>,
+    pub projections: Vec<Projection>,
+}
+
+fn finite(p: Point) -> Result<(), SketchError> {
+    if p.x.is_finite() && p.y.is_finite() {
+        Ok(())
+    } else {
+        Err(SketchError::BadValue("A position must be a number."))
+    }
+}
+
+impl Sketch {
+    pub fn point(&self, id: Id) -> Option<&SketchPoint> {
+        self.points.iter().find(|p| p.id == id)
+    }
+
+    pub fn element(&self, id: Id) -> Option<&Element> {
+        self.elements.iter().find(|e| e.id == id)
+    }
+
+    /// For name, style and states. Change the shape only with [`Sketch::set_shape`].
+    pub fn element_mut(&mut self, id: Id) -> Option<&mut Element> {
+        self.elements.iter_mut().find(|e| e.id == id)
+    }
+
+    pub fn constraint(&self, id: Id) -> Option<&Constraint> {
+        self.constraints.iter().find(|c| c.id == id)
+    }
+
+    /// The element with the positions of its points (research D3).
+    pub fn resolve(&self, e: &Element) -> Option<Entity> {
+        let p = |id| self.point(id).map(|p| p.pos);
+        Some(match e.shape {
+            Shape::Point { p: id } => Entity::Point(p(id)?),
+            Shape::Line { a, b } => Entity::Line { a: p(a)?, b: p(b)? },
+            Shape::Circle { center, radius } => Entity::Circle {
+                center: p(center)?,
+                radius,
+            },
+            Shape::Arc { center, start, end } => {
+                let (c, s, t) = (p(center)?, p(start)?, p(end)?);
+                let angle = |q: Point| (q.y - c.y).atan2(q.x - c.x).to_degrees();
+                let start_deg = angle(s);
+                let mut sweep_deg = (angle(t) - start_deg).rem_euclid(360.0);
+                if sweep_deg < 1e-9 {
+                    sweep_deg = 360.0;
+                }
+                Entity::Arc {
+                    center: c,
+                    radius: c.distance(s),
+                    start_deg,
+                    sweep_deg,
+                }
+            }
+            Shape::Polygon {
+                center,
+                radius,
+                sides,
+                rotation_deg,
+            } => Entity::Polygon {
+                center: p(center)?,
+                radius,
+                sides,
+                rotation_deg,
+            },
+        })
+    }
+
+    /// The shape rules (data-model.md, `Shape`).
+    fn check_shape(&self, shape: &Shape) -> Result<(), SketchError> {
+        let points = shape.points();
+        for (i, &id) in points.iter().enumerate() {
+            if self.point(id).is_none() {
+                return Err(SketchError::UnknownRef(Ref::Point(id)));
+            }
+            if points[..i].contains(&id) {
+                return Err(SketchError::BadValue(
+                    "An element cannot use the same point two times.",
+                ));
+            }
+        }
+        match *shape {
+            Shape::Circle { radius, .. } | Shape::Polygon { radius, .. }
+                if !radius.is_finite() || radius <= 0.0 =>
+            {
+                Err(SketchError::BadValue(
+                    "A radius must be a number of more than 0 mm.",
+                ))
+            }
+            Shape::Polygon { sides, .. } if sides < 3 => Err(SketchError::BadValue(
+                "A polygon must have 3 or more sides.",
+            )),
+            Shape::Polygon { rotation_deg, .. } if !rotation_deg.is_finite() => {
+                Err(SketchError::BadValue("A rotation must be a number."))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Adds a free point. An element or a constraint can then use it.
+    pub fn add_point(&mut self, ids: &mut Ids, pos: Point) -> Result<Id, SketchError> {
+        finite(pos)?;
+        let id = ids.fresh();
+        self.points.push(SketchPoint {
+            id,
+            pos,
+            link: None,
+        });
+        Ok(id)
+    }
+
+    pub fn add_element(
+        &mut self,
+        ids: &mut Ids,
+        name: impl Into<String>,
+        shape: Shape,
+    ) -> Result<Id, SketchError> {
+        self.check_shape(&shape)?;
+        let id = ids.fresh();
+        self.elements.push(Element {
+            id,
+            name: name.into(),
+            shape,
+            style: Style::default(),
+            visible: true,
+            locked: false,
+            link: None,
+        });
+        Ok(id)
+    }
+
+    pub fn add_constraint(
+        &mut self,
+        ids: &mut Ids,
+        kind: ConstraintKind,
+        refs: Vec<Ref>,
+    ) -> Result<Id, SketchError> {
+        kind.check_value()?;
+        check_refs(&kind, &refs, self)?;
+        let id = ids.fresh();
+        self.constraints.push(Constraint { id, kind, refs });
+        Ok(id)
+    }
+
+    /// Moves a shared point: all elements that use it change. It does not obey the constraints
+    /// (the solver comes later). Projected points are refused.
+    pub fn move_point(&mut self, id: Id, pos: Point) -> Result<(), SketchError> {
+        finite(pos)?;
+        let p = self
+            .points
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or(SketchError::NotFound(id))?;
+        if p.link.is_some() {
+            return Err(SketchError::ReadOnly(id));
+        }
+        p.pos = pos;
+        Ok(())
+    }
+
+    /// Changes the shape of an element (radius, sides, rotation, or other points), with the shape
+    /// rules. Projected elements are refused.
+    pub fn set_shape(&mut self, id: Id, shape: Shape) -> Result<(), SketchError> {
+        self.check_shape(&shape)?;
+        let e = self.element_mut(id).ok_or(SketchError::NotFound(id))?;
+        if e.link.is_some() {
+            return Err(SketchError::ReadOnly(id));
+        }
+        e.shape = shape;
+        Ok(())
+    }
+
+    /// Deletes an element, the constraints that refer to it, then those of its points that
+    /// nothing else uses, with their constraints (spec FR-009, FR-016).
+    pub fn delete_element(&mut self, id: Id) -> Result<(), SketchError> {
+        let e = self.element(id).ok_or(SketchError::NotFound(id))?;
+        if e.link.is_some() {
+            return Err(SketchError::ReadOnly(id));
+        }
+        let candidates = e.shape.points();
+        self.elements.retain(|e| e.id != id);
+        self.constraints
+            .retain(|c| !c.refs.contains(&Ref::Element(id)));
+        let used = |s: &Sketch, p: Id| s.elements.iter().any(|e| e.shape.points().contains(&p));
+        let gone: Vec<Id> = candidates.into_iter().filter(|&p| !used(self, p)).collect();
+        self.points.retain(|p| !gone.contains(&p.id));
+        self.constraints.retain(|c| {
+            !c.refs
+                .iter()
+                .any(|r| matches!(r, Ref::Point(p) if gone.contains(p)))
+        });
+        Ok(())
+    }
+
+    pub fn delete_constraint(&mut self, id: Id) -> Result<(), SketchError> {
+        let before = self.constraints.len();
+        self.constraints.retain(|c| c.id != id);
+        if self.constraints.len() == before {
+            return Err(SketchError::NotFound(id));
+        }
+        Ok(())
+    }
+
+    /// The elements and the constraints that refer directly to `r` (spec FR-017).
+    pub fn users(&self, r: Ref) -> (Vec<Id>, Vec<Id>) {
+        let elements = match r {
+            Ref::Point(p) => self
+                .elements
+                .iter()
+                .filter(|e| e.shape.points().contains(&p))
+                .map(|e| e.id)
+                .collect(),
+            Ref::Element(_) => Vec::new(),
+        };
+        let constraints = self
+            .constraints
+            .iter()
+            .filter(|c| c.refs.contains(&r))
+            .map(|c| c.id)
+            .collect();
+        (elements, constraints)
+    }
+
+    /// The constraints of an element: those that refer to it or to one of its points.
+    pub fn constraints_of(&self, id: Id) -> Vec<&Constraint> {
+        let points = self
+            .element(id)
+            .map(|e| e.shape.points())
+            .unwrap_or_default();
+        self.constraints
+            .iter()
+            .filter(|c| {
+                c.refs.iter().any(|r| match *r {
+                    Ref::Element(e) => e == id,
+                    Ref::Point(p) => points.contains(&p),
+                })
+            })
+            .collect()
+    }
+
+    /// A name for a reference, for the user: the element name, or "<element> start" for a point.
+    pub fn ref_name(&self, r: Ref) -> String {
+        match r {
+            Ref::Element(id) => self
+                .element(id)
+                .map_or_else(|| format!("#{}", id.0), |e| e.name.clone()),
+            Ref::Point(p) => self
+                .elements
+                .iter()
+                .find_map(|e| {
+                    let role = match e.shape {
+                        Shape::Line { a, .. } if a == p => "start",
+                        Shape::Line { b, .. } if b == p => "end",
+                        Shape::Arc { start, .. } if start == p => "start",
+                        Shape::Arc { end, .. } if end == p => "end",
+                        Shape::Point { p: q } if q == p => return Some(e.name.clone()),
+                        Shape::Circle { center, .. }
+                        | Shape::Arc { center, .. }
+                        | Shape::Polygon { center, .. }
+                            if center == p =>
+                        {
+                            "centre"
+                        }
+                        _ => return None,
+                    };
+                    Some(format!("{} {role}", e.name))
+                })
+                .unwrap_or_else(|| format!("Point #{}", p.0)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A square of four lines that share their corners.
+    fn square() -> (Sketch, Ids, [Id; 4], [Id; 4]) {
+        let mut ids = Ids::default();
+        let mut s = Sketch::default();
+        let p = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
+            .map(|(x, y)| s.add_point(&mut ids, Point::new(x, y)).unwrap());
+        let l = [0, 1, 2, 3].map(|i| {
+            s.add_element(
+                &mut ids,
+                format!("L{i}"),
+                Shape::Line {
+                    a: p[i],
+                    b: p[(i + 1) % 4],
+                },
+            )
+            .unwrap()
+        });
+        (s, ids, p, l)
+    }
+
+    #[test]
+    fn resolve_each_shape() {
+        let mut ids = Ids::default();
+        let mut s = Sketch::default();
+        let c = s.add_point(&mut ids, Point::new(0.0, 0.0)).unwrap();
+        let a = s.add_point(&mut ids, Point::new(5.0, 0.0)).unwrap();
+        let b = s.add_point(&mut ids, Point::new(0.0, 5.0)).unwrap();
+        let arc = s
+            .add_element(
+                &mut ids,
+                "arc",
+                Shape::Arc {
+                    center: c,
+                    start: a,
+                    end: b,
+                },
+            )
+            .unwrap();
+        let e = s.element(arc).unwrap().clone();
+        assert_eq!(
+            s.resolve(&e),
+            Some(Entity::Arc {
+                center: Point::new(0.0, 0.0),
+                radius: 5.0,
+                start_deg: 0.0,
+                sweep_deg: 90.0
+            })
+        );
+        // Clockwise points give the long way round: counter-clockwise from start to end.
+        let back = s
+            .add_element(
+                &mut ids,
+                "back",
+                Shape::Arc {
+                    center: c,
+                    start: b,
+                    end: a,
+                },
+            )
+            .unwrap();
+        let e = s.element(back).unwrap().clone();
+        assert!(
+            matches!(s.resolve(&e), Some(Entity::Arc { sweep_deg, .. }) if (sweep_deg - 270.0).abs() < 1e-9)
+        );
+        let line = s.add_element(&mut ids, "l", Shape::Line { a, b }).unwrap();
+        let e = s.element(line).unwrap().clone();
+        assert_eq!(
+            s.resolve(&e),
+            Some(Entity::Line {
+                a: Point::new(5.0, 0.0),
+                b: Point::new(0.0, 5.0)
+            })
+        );
+        let poly = s
+            .add_element(
+                &mut ids,
+                "p",
+                Shape::Polygon {
+                    center: c,
+                    radius: 3.0,
+                    sides: 6,
+                    rotation_deg: 0.0,
+                },
+            )
+            .unwrap();
+        let e = s.element(poly).unwrap().clone();
+        assert!(matches!(
+            s.resolve(&e),
+            Some(Entity::Polygon { sides: 6, .. })
+        ));
+    }
+
+    #[test]
+    fn bad_values_are_refused_and_change_nothing() {
+        let (mut s, mut ids, p, _) = square();
+        let before = s.clone();
+        let bad = [
+            Shape::Circle {
+                center: p[0],
+                radius: 0.0,
+            },
+            Shape::Circle {
+                center: p[0],
+                radius: f64::NAN,
+            },
+            Shape::Polygon {
+                center: p[0],
+                radius: 1.0,
+                sides: 2,
+                rotation_deg: 0.0,
+            },
+            Shape::Line { a: p[0], b: p[0] },
+            Shape::Line {
+                a: p[0],
+                b: Id(999),
+            },
+        ];
+        for shape in bad {
+            assert!(s.add_element(&mut ids, "x", shape).is_err());
+        }
+        assert!(
+            s.add_point(&mut ids, Point::new(f64::INFINITY, 0.0))
+                .is_err()
+        );
+        assert!(s.move_point(p[0], Point::new(f64::NAN, 0.0)).is_err());
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn ids_do_not_repeat() {
+        let mut ids = Ids::default();
+        let a = ids.fresh();
+        assert_ne!(a, ids.fresh());
+    }
+}

@@ -1,0 +1,262 @@
+//! Sample content: a mounting plate and a symmetric logo (data-model.md, "Sample content").
+use crate::{Layer, LayerNode, Page, Project};
+use sketchcraft_geom::{Point, Unit};
+use sketchcraft_sketch::{ConstraintKind as K, Id, Ids, Ref, Shape, SketchError};
+
+const CONSTRUCTION: [u8; 4] = [214, 132, 32, 255];
+
+/// Adds points and returns their ids.
+fn points<const N: usize>(
+    layer: &mut Layer,
+    ids: &mut Ids,
+    at: [(f64, f64); N],
+) -> Result<[Id; N], SketchError> {
+    let mut out = [Id(0); N];
+    for (o, (x, y)) in out.iter_mut().zip(at) {
+        *o = layer.sketch.add_point(ids, Point::new(x, y))?;
+    }
+    Ok(out)
+}
+
+fn outline(ids: &mut Ids) -> Result<Layer, SketchError> {
+    let mut l = Layer::new(ids, "Outline");
+    let [a, b, c, d, e, fc] = points(
+        &mut l,
+        ids,
+        [
+            (48.5, 45.0),
+            (248.5, 45.0),
+            (248.5, 145.0),
+            (228.5, 165.0),
+            (48.5, 165.0),
+            (228.5, 145.0),
+        ],
+    )?;
+    let s = &mut l.sketch;
+    let bottom = s.add_element(ids, "Bottom edge", Shape::Line { a, b })?;
+    let right = s.add_element(ids, "Right edge", Shape::Line { a: b, b: c })?;
+    let fillet = s.add_element(
+        ids,
+        "Corner fillet",
+        Shape::Arc {
+            center: fc,
+            start: c,
+            end: d,
+        },
+    )?;
+    let top = s.add_element(ids, "Top edge", Shape::Line { a: d, b: e })?;
+    let left = s.add_element(ids, "Left edge", Shape::Line { a: e, b: a })?;
+    let el = Ref::Element;
+    for (kind, refs) in [
+        (K::Horizontal, vec![el(bottom)]),
+        (K::Distance(200.0), vec![Ref::Point(a), Ref::Point(b)]),
+        (K::Vertical, vec![el(right)]),
+        (K::Perpendicular, vec![el(right), el(bottom)]),
+        (K::Tangent, vec![el(right), el(fillet)]),
+        (K::Tangent, vec![el(top), el(fillet)]),
+        (K::Radius(20.0), vec![el(fillet)]),
+        (K::Horizontal, vec![el(top)]),
+        (K::Parallel, vec![el(top), el(bottom)]),
+        (K::Vertical, vec![el(left)]),
+        (K::Fixed, vec![el(left)]),
+    ] {
+        s.add_constraint(ids, kind, refs)?;
+    }
+    Ok(l)
+}
+
+fn holes(ids: &mut Ids) -> Result<Layer, SketchError> {
+    let mut l = Layer::new(ids, "Holes");
+    let centres = points(
+        &mut l,
+        ids,
+        [(63.5, 60.0), (233.5, 60.0), (63.5, 150.0), (148.5, 105.0)],
+    )?;
+    let s = &mut l.sketch;
+    let mut h = [Id(0); 4];
+    for (i, (name, radius)) in [
+        ("Hole A", 4.0),
+        ("Hole B", 4.0),
+        ("Hole C", 4.0),
+        ("Center bore", 22.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        h[i] = s.add_element(
+            ids,
+            name,
+            Shape::Circle {
+                center: centres[i],
+                radius,
+            },
+        )?;
+    }
+    let el = Ref::Element;
+    for (kind, refs) in [
+        (K::Radius(4.0), vec![el(h[0])]),
+        (K::Equal, vec![el(h[0]), el(h[1])]),
+        (K::Equal, vec![el(h[0]), el(h[2])]),
+        (K::Radius(22.0), vec![el(h[3])]),
+    ] {
+        s.add_constraint(ids, kind, refs)?;
+    }
+    Ok(l)
+}
+
+fn construction(ids: &mut Ids) -> Result<Layer, SketchError> {
+    let mut l = Layer::new(ids, "Construction");
+    l.locked = true;
+    let [a, b, c, d] = points(
+        &mut l,
+        ids,
+        [(38.5, 105.0), (258.5, 105.0), (148.5, 35.0), (148.5, 175.0)],
+    )?;
+    for (name, a, b) in [("Center line X", a, b), ("Center line Y", c, d)] {
+        let id = l.sketch.add_element(ids, name, Shape::Line { a, b })?;
+        if let Some(e) = l.sketch.element_mut(id) {
+            e.style.construction = true;
+            e.style.stroke = CONSTRUCTION;
+            e.style.stroke_mm = 0.2;
+        }
+    }
+    Ok(l)
+}
+
+fn mark(ids: &mut Ids) -> Result<Layer, SketchError> {
+    let mut l = Layer::new(ids, "Mark");
+    let s = &mut l.sketch;
+    let (cx, cy) = (105.0, 105.0);
+    let mut petals = Vec::new();
+    for k in 0..6 {
+        let t = f64::from(k) * 60.0_f64.to_radians();
+        let centre = s.add_point(ids, Point::new(cx + 30.0 * t.cos(), cy + 30.0 * t.sin()))?;
+        petals.push(s.add_element(
+            ids,
+            format!("Petal {}", k + 1),
+            Shape::Circle {
+                center: centre,
+                radius: 30.0,
+            },
+        )?);
+    }
+    let c = s.add_point(ids, Point::new(cx, cy))?;
+    let hexagon = s.add_element(
+        ids,
+        "Hexagon",
+        Shape::Polygon {
+            center: c,
+            radius: 70.0,
+            sides: 6,
+            rotation_deg: 30.0,
+        },
+    )?;
+    let ring = s.add_element(
+        ids,
+        "Ring",
+        Shape::Circle {
+            center: c,
+            radius: 80.0,
+        },
+    )?;
+    if let Some(e) = s.element_mut(hexagon) {
+        e.style.stroke = [35, 110, 173, 255];
+    }
+    if let Some(e) = s.element_mut(ring) {
+        e.style.stroke_mm = 1.0;
+    }
+    for &p in &petals[1..] {
+        s.add_constraint(
+            ids,
+            K::Equal,
+            vec![Ref::Element(petals[0]), Ref::Element(p)],
+        )?;
+    }
+    s.add_constraint(ids, K::Radius(80.0), vec![Ref::Element(ring)])?;
+    Ok(l)
+}
+
+impl Project {
+    /// The sample project. If the sample cannot be built, an empty project replaces it.
+    pub fn sample(name: impl Into<String>) -> Self {
+        let name = name.into();
+        Self::try_sample(name.clone()).unwrap_or_else(|_| Project::new(name))
+    }
+
+    fn try_sample(name: String) -> Result<Self, SketchError> {
+        let mut ids = Ids::default();
+        let plate = Page {
+            id: ids.fresh(),
+            name: "Mounting plate".into(),
+            width_mm: 297.0,
+            height_mm: 210.0,
+            layers: vec![
+                LayerNode::Layer(outline(&mut ids)?),
+                LayerNode::Layer(holes(&mut ids)?),
+                LayerNode::Layer(construction(&mut ids)?),
+            ],
+        };
+        let logo = Page {
+            id: ids.fresh(),
+            name: "Logo".into(),
+            width_mm: 210.0,
+            height_mm: 210.0,
+            layers: vec![LayerNode::Layer(mark(&mut ids)?)],
+        };
+        Ok(Self {
+            name,
+            unit: Unit::Mm,
+            ids,
+            pages: vec![plate, logo],
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ElementRef;
+
+    fn by_name(page: &Page, name: &str) -> ElementRef {
+        page.layers()
+            .iter()
+            .find_map(|v| {
+                v.layer
+                    .sketch
+                    .elements
+                    .iter()
+                    .find(|e| e.name == name)
+                    .map(|e| ElementRef {
+                        layer: v.layer.id,
+                        element: e.id,
+                    })
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn sample_builds() {
+        assert!(Project::try_sample("t".into()).is_ok());
+    }
+
+    #[test]
+    fn pick_skips_locked_and_hidden() {
+        let mut page = Project::sample("t").pages.remove(0);
+        // On the construction centre line, but that layer is locked: the centre bore wins.
+        let bore = by_name(&page, "Center bore");
+        assert_eq!(page.pick(Point::new(126.5, 105.0), 1.0), Some(bore));
+        page.layer_mut(bore.layer).unwrap().visible = false;
+        assert_eq!(page.pick(Point::new(126.5, 105.0), 1.0), None);
+        assert_eq!(
+            page.pick(Point::new(148.5, 45.0), 1.0),
+            Some(by_name(&page, "Bottom edge"))
+        );
+    }
+
+    #[test]
+    fn extent_is_the_sheet_for_the_samples() {
+        let p = Project::sample("t");
+        assert_eq!(p.pages[0].extent().width(), 297.0);
+        assert_eq!(p.pages[1].extent().width(), 210.0);
+    }
+}
