@@ -31,5 +31,6 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers stay open: FR-001 (sketch scope), FR-003 (polygon), FR-017 (save and open). The user must answer them before `/speckit.plan`.
+- Revision 2: the user answered the revision 1 questions (one sketch for each layer, save and open in scope). The polygon stays one element (default, no answer).
+- Three [NEEDS CLARIFICATION] markers stay open: FR-002 (layer graph), FR-017 (projection across pages), FR-036 (copy of older files). The user must answer them before `/speckit.plan`.
 - A data model feature names model terms (point, element, constraint, millimetres). These are domain terms of the product, not implementation details.
