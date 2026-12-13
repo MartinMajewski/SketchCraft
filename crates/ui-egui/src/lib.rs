@@ -1,9 +1,10 @@
-//! L5: the egui desktop front end. Layout: the project tab bar, then the canvas with floating
+//! L5: the egui desktop front end. Layout: the menu bar, the project tab bar, then the canvas with floating
 //! cards: workspace button and ribbon (top), layers (left), properties (right), page strip (bottom).
 mod canvas;
 mod cards;
 mod catalogue;
 mod layers;
+mod menu_bar;
 mod page_strip;
 mod properties;
 mod ribbon;
@@ -75,6 +76,7 @@ pub struct SketchApp {
     untitled: u32,
     /// The ribbon card height of the last frame.
     ribbon_height: f32,
+    about_open: bool,
 }
 
 impl SketchApp {
@@ -94,13 +96,12 @@ impl SketchApp {
             ribbon: ribbon::RibbonState::from_prefs(prefs),
             untitled: 0,
             ribbon_height: 90.0,
+            about_open: false,
         }
     }
 
     fn project_tabs(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
-            ui.label(RichText::new("◆ SketchCraft").strong().color(T.accent));
-            ui.add_space(12.0);
             let mut close = None;
             for (i, tab) in self.tabs.iter().enumerate() {
                 let selected = i == self.active;
@@ -135,25 +136,44 @@ impl SketchApp {
                     });
             }
             if ui.button("+").on_hover_text("New project").clicked() {
-                self.untitled += 1;
-                self.tabs.push(Tab::new(Project::new(format!(
-                    "Untitled {}",
-                    self.untitled
-                ))));
-                self.active = self.tabs.len() - 1;
+                self.new_project();
             }
             if let Some(i) = close {
-                self.tabs.remove(i);
-                if self.tabs.is_empty() {
-                    self.untitled += 1;
-                    self.tabs.push(Tab::new(Project::new(format!(
-                        "Untitled {}",
-                        self.untitled
-                    ))));
-                }
-                self.active = self.active.min(self.tabs.len() - 1);
+                self.close_project(i);
             }
         });
+    }
+
+    /// Opens an empty project in a new tab and makes it active (FR-008).
+    fn new_project(&mut self) {
+        self.untitled += 1;
+        self.tabs.push(Tab::new(Project::new(format!(
+            "Untitled {}",
+            self.untitled
+        ))));
+        self.active = self.tabs.len() - 1;
+    }
+
+    /// Closes the project in tab `i`. If no tab is left, an empty project replaces it (FR-009).
+    fn close_project(&mut self, i: usize) {
+        if i < self.tabs.len() {
+            self.tabs.remove(i);
+        }
+        if self.tabs.is_empty() {
+            self.new_project();
+        }
+        self.active = self.active.min(self.tabs.len() - 1);
+    }
+
+    fn apply(&mut self, action: menu_bar::MenuAction, ctx: &egui::Context) {
+        use menu_bar::MenuAction::*;
+        match action {
+            About => self.about_open = true,
+            NewProject => self.new_project(),
+            CloseProject => self.close_project(self.active),
+            // eframe saves the preferences when the window closes (FR-010).
+            Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        }
     }
 }
 
@@ -163,7 +183,16 @@ impl eframe::App for SketchApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        let ctx = ui.ctx().clone();
+        // The state at the frame start tells if a click or Esc was for a menu or About (R4).
+        let menu_open = egui::Popup::is_any_open(&ctx) || self.about_open;
+        if !self.about_open
+            && let Some(action) = menu_bar::shortcuts(&ctx)
+        {
+            egui::Popup::close_all(&ctx);
+            self.apply(action, &ctx);
+        }
+        if !menu_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.ribbon.stop_tool();
         }
         // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
@@ -174,6 +203,18 @@ impl eframe::App for SketchApp {
         }) {
             self.ribbon.focus_search = true;
         }
+        let mut action = None;
+        Panel::top("menu_bar")
+            .frame(
+                Frame::new()
+                    .fill(T.chrome)
+                    .inner_margin(Margin::symmetric(8, 0)),
+            )
+            .exact_size(MENU_HEIGHT)
+            .show(ui, |ui| action = menu_bar::show(ui));
+        if let Some(action) = action {
+            self.apply(action, &ctx);
+        }
         Panel::top("project_tabs")
             .frame(
                 Frame::new()
@@ -183,10 +224,10 @@ impl eframe::App for SketchApp {
             .exact_size(34.0)
             .show(ui, |ui| self.project_tabs(ui));
 
+        menu_bar::about(&ctx, &mut self.about_open);
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
-        let ctx = ui.ctx().clone();
         let c = cards::card_layout(
             ui.available_rect_before_wrap(),
             self.ribbon_height,
@@ -195,8 +236,9 @@ impl eframe::App for SketchApp {
             SIDE_WIDTHS,
             T.card_gap,
         );
-        egui::CentralPanel::no_frame()
-            .show(ui, |ui| canvas::show(ui, tab, &mut self.ribbon, c.clear));
+        egui::CentralPanel::no_frame().show(ui, |ui| {
+            canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open)
+        });
 
         // The ribbon height comes from the content. The next frame uses it for the layout.
         let ribbon = card(&ctx, "ribbon", c.ribbon, false, |ui| self.ribbon.show(ui));
@@ -220,6 +262,8 @@ impl eframe::App for SketchApp {
     }
 }
 
+/// The menu bar row. SC-004 allows a maximum of 28 points.
+const MENU_HEIGHT: f32 = 24.0;
 const STRIP_HEIGHT: f32 = 36.0;
 const WORKSPACE_WIDTH: f32 = 110.0;
 const SIDE_WIDTHS: [f32; 2] = [260.0, 280.0];

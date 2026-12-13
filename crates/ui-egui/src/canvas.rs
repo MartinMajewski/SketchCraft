@@ -192,8 +192,15 @@ fn dimension_label(
     painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
 }
 
-/// `clear` is the canvas space that no card covers. Fit and the hint line use it.
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState, clear: Rect) {
+/// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
+/// a menu or the About window was open at the frame start: the click was for it, not for the canvas.
+pub fn show(
+    ui: &mut egui::Ui,
+    tab: &mut Tab,
+    ribbon: &mut RibbonState,
+    clear: Rect,
+    menu_open: bool,
+) {
     let tool = ribbon.tool;
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
@@ -250,7 +257,8 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, ribbon: &mut RibbonState, clear: R
         )
     });
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
-    if (response.clicked() || response.secondary_clicked()) && tool.is_none() {
+    // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
+    if (response.clicked() || response.secondary_clicked()) && tool.is_none() && !menu_open {
         tab.selection = hovered;
     }
     let selected_kind = tab
