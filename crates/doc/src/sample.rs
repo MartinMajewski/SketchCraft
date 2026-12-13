@@ -259,4 +259,20 @@ mod tests {
         assert_eq!(p.pages[0].extent().width(), 297.0);
         assert_eq!(p.pages[1].extent().width(), 210.0);
     }
+
+    #[test]
+    fn plate_outline_is_closed() {
+        let p = Project::sample("t");
+        let outline = &p.pages[0].layers()[0].layer.sketch;
+        assert_eq!(outline.elements.len(), 5);
+        for e in &outline.elements {
+            for pt in e.shape.points() {
+                if matches!(e.shape, Shape::Arc { center, .. } if center == pt) {
+                    continue;
+                }
+                let (users, _) = outline.users(Ref::Point(pt));
+                assert_eq!(users.len(), 2, "corner of {} is not shared", e.name);
+            }
+        }
+    }
 }

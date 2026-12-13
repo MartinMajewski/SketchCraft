@@ -59,9 +59,9 @@
 
 **Independent Test**: Move the corner point between the Bottom edge and the Right edge by 10 mm. Both edges end at the new position.
 
-- [ ] T013 [US1] In `crates/sketch/src/model.rs`, finish `move_point` (refuses projected points, data-model.md `SketchPoint.link`), add `delete_element` (removes the element, the constraints that refer to it, then the points that nothing uses, FR-009, FR-016), `delete_constraint` and `users(Ref)` (FR-017). Refuse elements with `link` (data-model.md `Element.link`).
-- [ ] T014 [P] [US1] Add tests in `crates/sketch/src/model.rs`: a corner move changes both lines; `users` of a shared point gives both elements; delete of one edge keeps the shared points that other elements use and removes the others; a refused delete leaves the sketch equal.
-- [ ] T015 [P] [US1] Add a test in `crates/doc/src/sample.rs`: the outline of the Mounting plate sample is closed (each corner point is used by exactly two elements).
+- [X] T013 [US1] In `crates/sketch/src/model.rs`, finish `move_point` (refuses projected points, data-model.md `SketchPoint.link`), add `delete_element` (removes the element, the constraints that refer to it, then the points that nothing uses, FR-009, FR-016), `delete_constraint` and `users(Ref)` (FR-017). Refuse elements with `link` (data-model.md `Element.link`).
+- [X] T014 [P] [US1] Add tests in `crates/sketch/src/model.rs`: a corner move changes both lines; `users` of a shared point gives both elements; delete of one edge keeps the shared points that other elements use and removes the others; a refused delete leaves the sketch equal.
+- [X] T015 [P] [US1] Add a test in `crates/doc/src/sample.rs`: the outline of the Mounting plate sample is closed (each corner point is used by exactly two elements).
 - [ ] T016 [US1] Run the app. Do manual check 2 of quickstart.md.
 
 **Checkpoint**: US1 complete. Commit.

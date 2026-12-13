@@ -561,4 +561,84 @@ mod tests {
         let a = ids.fresh();
         assert_ne!(a, ids.fresh());
     }
+
+    #[test]
+    fn corner_move_changes_both_lines() {
+        let (mut s, _, p, l) = square();
+        s.move_point(p[1], Point::new(20.0, 0.0)).unwrap();
+        let end = |id| match s.resolve(s.element(id).unwrap()) {
+            Some(Entity::Line { a, b }) => (a, b),
+            _ => unreachable!(),
+        };
+        assert_eq!(end(l[0]).1, Point::new(20.0, 0.0));
+        assert_eq!(end(l[1]).0, Point::new(20.0, 0.0));
+    }
+
+    #[test]
+    fn users_of_a_shared_point() {
+        let (mut s, mut ids, p, l) = square();
+        let c = s
+            .add_constraint(&mut ids, ConstraintKind::Fixed, vec![Ref::Point(p[0])])
+            .unwrap();
+        let (elements, constraints) = s.users(Ref::Point(p[0]));
+        assert_eq!(elements, vec![l[0], l[3]]);
+        assert_eq!(constraints, vec![c]);
+    }
+
+    #[test]
+    fn delete_keeps_shared_points_and_removes_unused_ones() {
+        let (mut s, mut ids, p, l) = square();
+        // A lone line: its points go away with it.
+        let q = [
+            s.add_point(&mut ids, Point::new(50.0, 0.0)).unwrap(),
+            s.add_point(&mut ids, Point::new(60.0, 0.0)).unwrap(),
+        ];
+        let lone = s
+            .add_element(&mut ids, "lone", Shape::Line { a: q[0], b: q[1] })
+            .unwrap();
+        let on_lone = s
+            .add_constraint(
+                &mut ids,
+                ConstraintKind::Distance(10.0),
+                vec![Ref::Point(q[0]), Ref::Point(q[1])],
+            )
+            .unwrap();
+        let on_l0 = s
+            .add_constraint(
+                &mut ids,
+                ConstraintKind::Horizontal,
+                vec![Ref::Element(l[0])],
+            )
+            .unwrap();
+        s.delete_element(lone).unwrap();
+        assert!(s.point(q[0]).is_none() && s.point(q[1]).is_none());
+        assert!(s.constraint(on_lone).is_none());
+        // One edge of the square: its corners stay, because the next edges use them.
+        s.delete_element(l[0]).unwrap();
+        assert!(s.point(p[0]).is_some() && s.point(p[1]).is_some());
+        assert!(s.constraint(on_l0).is_none());
+        assert_eq!(s.elements.len(), 3);
+    }
+
+    #[test]
+    fn refused_delete_and_move_leave_the_sketch_equal() {
+        let (mut s, _, p, l) = square();
+        s.points[0].link = Some(Id(500));
+        s.elements[1].link = Some(Id(500));
+        let before = s.clone();
+        assert_eq!(
+            s.move_point(p[0], Point::new(1.0, 1.0)),
+            Err(SketchError::ReadOnly(p[0]))
+        );
+        assert_eq!(s.delete_element(l[1]), Err(SketchError::ReadOnly(l[1])));
+        assert_eq!(
+            s.delete_element(Id(999)),
+            Err(SketchError::NotFound(Id(999)))
+        );
+        assert_eq!(
+            s.delete_constraint(Id(999)),
+            Err(SketchError::NotFound(Id(999)))
+        );
+        assert_eq!(s, before);
+    }
 }
