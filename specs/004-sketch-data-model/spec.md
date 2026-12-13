@@ -4,15 +4,15 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft (revision 2)
+**Status**: Draft (revision 3)
 
-**Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported."
+**Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported." Revision 3: layer graph confirmed. No projection across pages; in its place, a copy of sketch geometry with the clipboard and an Insert tool. An older file is written over after a warning.
 
 ## Context
 
 The click-dummy (spec 001) stores each element with its own copy of its points. Two lines that meet at a corner have two separate corner points. A constraint is only a label on one element. It does not tell which elements it binds. The application cannot save a project.
 
-This feature replaces the click-dummy model with the first real data model, and adds the project file. A project holds pages. Each page holds a layer graph. Each layer holds one sketch. A sketch holds points, elements and constraints. A sketch can show geometry of a different sketch as projected geometry. The project file holds a format version. The application opens older versions and refuses newer versions.
+This feature replaces the click-dummy model with the first real data model, and adds the project file. A project holds pages. Each page holds a layer graph. Each layer holds one sketch. A sketch holds points, elements and constraints. A sketch can show geometry of a different sketch as projected geometry. A projection stays on one page. To use geometry on a different page, the user copies it. The project file holds a format version. The application opens older versions and refuses newer versions.
 
 `research.md` compares this model with SolidCraft, Fusion, FreeCAD and AutoCAD.
 
@@ -71,7 +71,33 @@ The user projects points and lines of the sketch of layer A into the sketch of l
 
 ---
 
-### User Story 4 - Save, open and close a project (Priority: P1)
+### User Story 4 - Copy sketch geometry to a different page (Priority: P2)
+
+Projection works only on one page. To use geometry on a different page, the user copies it. There are two methods:
+
+1. The user selects sketch geometry, right-clicks it and selects Copy Sketch Geometry. On the target page, the user right-clicks the page and selects Paste Sketch Geometry Here.
+2. On the target page, the user starts the tool Insert from Other Page and Sketch (Sketch tab, Insert category). The properties panel shows the tool. The user clicks Choose Page and Sketch, goes to a page and clicks a sketch in the layer graph. The tool stays open. The name of the sketch shows next to the button, and the button label changes to Take This Sketch. A click on it goes back to the target sketch and inserts the geometry.
+
+In both methods, the copy is independent of its source. It keeps the position and the size that it had in the source sketch. If it is outside the target page, it stays there, and the user moves it with the Modify tools.
+
+**Why this priority**: Pages often share geometry (for example, a part outline and its engraving). Projection does not go across pages, so the user needs a copy.
+
+**Independent Test**: On the Mounting plate page, select the four edges and the fillet, and copy them. On the Logo page, select the Mark layer and paste. Make sure that the Mark sketch now holds five new elements at the same coordinates as the source, with their shared corners and the constraints between them. Then do the same with the Insert tool and the full Outline sketch.
+
+**Acceptance Scenarios**:
+
+1. **Given** selected geometry, **When** the user right-clicks it and selects Copy Sketch Geometry, **Then** the application keeps a copy of it, and the project does not change.
+2. **Given** a copy, **When** the user right-clicks a page and selects Paste Sketch Geometry Here, **Then** the active sketch of this page gets the geometry at its source coordinates, and the pasted geometry becomes the selection.
+3. **Given** copied geometry with constraints, **When** the user pastes it, **Then** each constraint that binds only copied geometry comes along. Each other constraint stays behind.
+4. **Given** pasted geometry, **When** the source geometry changes, **Then** the pasted geometry does not change.
+5. **Given** the Insert tool is active and the user chose a sketch on a different page, **When** the user clicks Take This Sketch, **Then** the application shows the target page and the target sketch again, and the target sketch gets all geometry of the chosen sketch at its source coordinates.
+6. **Given** the Insert tool is active, **When** the user goes to a different page, **Then** the tool stays active, and the properties panel still shows it.
+7. **Given** the Insert tool is active, **When** the user pushes Esc, **Then** the tool stops, the application shows the target page and the target sketch again, and the project does not change.
+8. **Given** the Insert tool is active, **When** the user chooses the target sketch itself, **Then** the button stays Choose Page and Sketch, and the tool tells the user to choose a different sketch.
+
+---
+
+### User Story 5 - Save, open and close a project (Priority: P1)
 
 The user saves a project to a file, closes it, and opens the file again. The pages, layers, sketches, constraints and projections are the same as before.
 
@@ -90,7 +116,7 @@ The user saves a project to a file, closes it, and opens the file again. The pag
 
 ---
 
-### User Story 5 - Older and newer file versions (Priority: P2)
+### User Story 6 - Older and newer file versions (Priority: P2)
 
 The application opens files of all older format versions. It migrates them to the current format version. The next save writes the current format version. The application refuses a file of a newer format version.
 
@@ -101,7 +127,7 @@ The application opens files of all older format versions. It migrates them to th
 **Acceptance Scenarios**:
 
 1. **Given** a file of an older format version, **When** the user opens it, **Then** the project opens, and the application tells the user that the next save writes the current format version.
-2. **Given** a migrated project, **When** the user saves it, **Then** the file holds the current format version.
+2. **Given** a migrated project, **When** the user saves it for the first time, **Then** the application warns that older SketchCraft versions cannot open the file after the save. **When** the user accepts, **Then** the file holds the current format version. **When** the user cancels, **Then** the file does not change.
 3. **Given** a file of a newer format version, **When** the user opens it, **Then** the application refuses it. The message gives the file version, the highest version that this application can open, and tells the user to update SketchCraft.
 4. **Given** a file of the current format version, **When** the user opens it, **Then** no migration occurs.
 
@@ -116,6 +142,10 @@ The application opens files of all older format versions. It migrates them to th
 - If a line has two equal end points, the sketch accepts it. Drawing tools and the solver decide what to do with it.
 - If the save fails (for example, the disk is full), the old file stays as it was, and the project stays marked as not saved.
 - If the user opens a file of an older format version and saves it, older SketchCraft versions that only know that older format cannot open the file again.
+- If the user pastes into a locked layer, the paste fails, and the project does not change.
+- If the copied geometry contains projected geometry, the projected geometry does not come along. Constraints that bind it stay behind.
+- If the user pastes the same copy two times, the active sketch gets two independent copies with different identities.
+- If the source sketch of the Insert tool is deleted before the user clicks Take This Sketch, the button changes back to Choose Page and Sketch.
 - If a migration step fails, the file does not open. The application shows the format version and the reason. The file on the disk does not change.
 
 ## Requirements *(mandatory)*
@@ -125,7 +155,8 @@ The application opens files of all older format versions. It migrates them to th
 **Structure**
 
 - **FR-001**: A project MUST hold one or more pages.
-- **FR-002**: Each page MUST hold one layer graph. The layer graph holds the layers of the page in a tree (layers and layer groups, in sequence). The projections between the sketches of the page are its directed links. [NEEDS CLARIFICATION: is "layer graph" this tree plus the projection links, or something different?]
+- **FR-002**: Each page MUST hold one layer graph. The layer graph holds the layers of the page in a tree (layers and layer groups, in sequence). The projections between the sketches of the page are its directed links. (User decision.)
+- **FR-002a**: Each page MUST have one active sketch: the sketch of the layer that the user selected last in the layers panel. A new page starts with the sketch of its first layer.
 - **FR-003**: Each layer MUST hold exactly one sketch.
 - **FR-004**: Each page, layer, point, element, constraint and projection MUST have an identity that does not change for its full life, also through save and open. Delete, reorder and layer changes MUST NOT change the identity of other parts.
 
@@ -162,7 +193,7 @@ The application opens files of all older format versions. It migrates them to th
 
 **Projected geometry**
 
-- **FR-017**: The user MUST be able to project points and lines of one sketch into a different sketch of the same page. [NEEDS CLARIFICATION: same page only, or also from sketches on other pages of the project?]
+- **FR-017**: The user MUST be able to project points and lines of one sketch into a different sketch of the same page. A projection MUST NOT go across pages. (User decision.)
 - **FR-018**: A projection MUST remember its source sketch and its source point or line, and MUST hold a copy of the last source geometry.
 - **FR-019**: Projected geometry MUST NOT be edited, moved or deleted on its own in the target sketch. Only removal of the full projection removes it.
 - **FR-020**: Projected geometry MUST count as fixed for the constraints of the target sketch.
@@ -170,6 +201,21 @@ The application opens files of all older format versions. It migrates them to th
 - **FR-022**: If the source geometry goes away, the projection MUST keep its last geometry and MUST show as lost. Its constraints MUST stay.
 - **FR-023**: The application MUST refuse a projection that makes a cycle between sketches.
 - **FR-024**: A sketch MUST NOT project from itself.
+
+**Copy between sketches**
+
+- **FR-024a**: When geometry is selected, the canvas context menu MUST show Copy Sketch Geometry. `Cmd/Ctrl+C` MUST do the same.
+- **FR-024b**: A right-click on the page MUST show Paste Sketch Geometry Here when a copy exists. `Cmd/Ctrl+V` MUST do the same. The paste goes into the active sketch of the current page.
+- **FR-024c**: A copy MUST hold the selected elements, the points that they refer to, and each constraint that binds only copied geometry. It MUST NOT hold projected geometry.
+- **FR-024d**: A paste and an insert MUST keep the source coordinates. Geometry outside the page MUST stay where it lands.
+- **FR-024e**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
+- **FR-024f**: A copy MUST stay available until the next copy or until the application stops. It MUST work between pages and between open projects.
+- **FR-024g**: The ribbon MUST get the tool Insert from Other Page and Sketch, at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
+- **FR-024h**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch.
+- **FR-024i**: While the Insert tool is active, the properties panel MUST show the tool: the button Choose Page and Sketch and the name of the chosen sketch. After a valid choice, the button label MUST change to Take This Sketch.
+- **FR-024j**: While the Insert tool waits for a choice, the user MUST be able to go to other pages, and a click on a layer in the layers panel MUST choose its sketch. The tool MUST stay active.
+- **FR-024k**: Take This Sketch MUST go back to the page and the sketch that were active when the tool started, insert a copy of all geometry of the chosen sketch (FR-024c to FR-024e), and stop the tool. The inserted geometry becomes the selection.
+- **FR-024l**: The application MUST refuse a paste or an insert into a locked layer, and MUST give the reason.
 
 **Project file**
 
@@ -187,7 +233,7 @@ The application opens files of all older format versions. It migrates them to th
 - **FR-033**: When the application opens a file of an older format version, it MUST apply all migration steps in sequence, from the file version to the current format version.
 - **FR-034**: A save MUST always write the current format version.
 - **FR-035**: The application MUST refuse a file with a format version that is higher than its current format version. The message MUST give both version numbers.
-- **FR-036**: Before the first save over a file of an older format version, the application MUST keep a copy of the old file next to it. [NEEDS CLARIFICATION: keep a copy, or only warn the user and then write over the file?]
+- **FR-036**: Before the first save over a file of an older format version, the application MUST warn that older SketchCraft versions cannot open the file after the save. The user accepts or cancels. The application MUST NOT keep a copy of the old file. (User decision.)
 - **FR-037**: Each migration step MUST have a test with a sample file of its older format version. The sample files MUST stay in the repository for all later versions.
 - **FR-038**: The first format version of this feature is version 1. The click-dummy had no file, so no older version exists yet.
 
@@ -208,6 +254,7 @@ The application opens files of all older format versions. It migrates them to th
 - **Element**: A drawn part of a sketch: point, line, circle, arc or regular polygon. It has a name, a style and states (construction, visible, locked).
 - **Constraint**: A rule between points and elements of one sketch, with an optional value.
 - **Projection**: Read-only geometry in a target sketch that copies a point or a line of a source sketch, and follows it.
+- **Sketch geometry copy**: Elements, points and constraints that the user copied. It holds no link to its source.
 - **Format version**: A number in the project file that tells which migration steps the file needs.
 - **Migration step**: A change of a file from one format version to the next version.
 
@@ -222,6 +269,7 @@ The application opens files of all older format versions. It migrates them to th
 - **SC-005**: A project with 10 000 elements saves and opens in less than 1 second.
 - **SC-006**: 100% of the sample files of older format versions open, and save as the current format version.
 - **SC-007**: 100% of the files with a newer format version are refused, and no open project changes.
+- **SC-009**: A copy from one page to a different page takes a maximum of 4 clicks with the context menu, and a maximum of 5 clicks with the Insert tool.
 - **SC-008**: When a source line moves, its projections show the new position in the same frame.
 
 ## Assumptions
@@ -232,6 +280,9 @@ The application opens files of all older format versions. It migrates them to th
 - Open Recent keeps "No recent projects" (spec 003, FR-005). A later specification fills the recent list.
 - Only points and lines can be projected in this version, as the user asked. Circles and arcs come later.
 - "Break link" (projected geometry becomes normal geometry) is not in this version.
+- The copy stays inside the application. It does not go to the system clipboard. Other applications cannot paste it.
+- Spec 002 (FR-027) puts copy and paste also into the application menu. The menu bar has no Edit menu yet. A later specification adds the Edit menu. In this feature, copy and paste use the context menu and the shortcuts.
+- The Modify tools (move, scale, rotate) are still "Coming later". Until they work, the user cannot move pasted geometry that lands outside the page.
 - Ellipses, splines, text and images are not in this version.
 - The file is one file on the local disk. No cloud storage, no shared editing.
 - Over-constraint and conflict detection belong to the solver specification.

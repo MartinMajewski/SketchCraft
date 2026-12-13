@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,5 +32,5 @@
 ## Notes
 
 - Revision 2: the user answered the revision 1 questions (one sketch for each layer, save and open in scope). The polygon stays one element (default, no answer).
-- Three [NEEDS CLARIFICATION] markers stay open: FR-002 (layer graph), FR-017 (projection across pages), FR-036 (copy of older files). The user must answer them before `/speckit.plan`.
+- Revision 3: the user answered the revision 2 questions. FR-002 layer graph confirmed. FR-017 no projection across pages; copy and the Insert tool (User Story 4) in its place. FR-036 warn, then write over. No [NEEDS CLARIFICATION] markers remain.
 - A data model feature names model terms (point, element, constraint, millimetres). These are domain terms of the product, not implementation details.
