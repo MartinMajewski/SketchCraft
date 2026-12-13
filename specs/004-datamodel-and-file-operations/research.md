@@ -1,4 +1,4 @@
-# Research: Sketch data model (prior art)
+# Research: Data model and file operations (prior art)
 
 **Feature**: [spec.md](spec.md) | **Date**: 2026-12-13
 

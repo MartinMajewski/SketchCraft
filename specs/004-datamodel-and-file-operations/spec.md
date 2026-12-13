@@ -1,12 +1,12 @@
-# Feature Specification: Sketch data model
+# Feature Specification: Data model and file operations
 
-**Feature Branch**: `feature/datamodel` (user decision; the constitution recommends `NNN-short-name`)
+**Feature Branch**: `004-datamodel-and-file-operations`
 
 **Created**: 2026-12-13
 
-**Status**: Draft (revision 3)
+**Status**: Draft (revision 4)
 
-**Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported." Revision 3: layer graph confirmed. No projection across pages; in its place, a copy of sketch geometry with the clipboard and an Insert tool. An older file is written over after a warning.
+**Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported." Revision 3: layer graph confirmed. No projection across pages; in its place, a copy of sketch geometry with the clipboard and an Insert tool. An older file is written over after a warning. Revision 4: delete a page; short label for the Insert tool; Move, Scale and Rotate can stay "Coming later".
 
 ## Context
 
@@ -97,7 +97,26 @@ In both methods, the copy is independent of its source. It keeps the position an
 
 ---
 
-### User Story 5 - Save, open and close a project (Priority: P1)
+### User Story 5 - Delete a page (Priority: P2)
+
+The user can add pages, but cannot delete them. The user right-clicks a page tab in the page strip and selects Delete This Page. Or the user selects Project > Delete Current Page. A warning window opens. The user clicks Delete or Cancel.
+
+**Why this priority**: Without delete, a wrong or old page stays in the project for ever, and it goes into each saved file.
+
+**Independent Test**: Add a page. Right-click its page tab, select Delete This Page, and click Delete. Make sure that the page is gone. Then select Project > Delete Current Page and click Cancel. Make sure that no page is gone.
+
+**Acceptance Scenarios**:
+
+1. **Given** a project with two or more pages, **When** the user right-clicks a page tab, **Then** a context menu shows Delete This Page.
+2. **Given** the user selected Delete This Page or Delete Current Page, **When** the warning window opens, **Then** it gives the page name, tells the user that the page and all its layers and sketches go away, and shows the buttons Cancel and Delete.
+3. **Given** the warning window is open, **When** the user clicks Delete, **Then** the page goes away, and the next page becomes the current page. If no next page exists, the previous page becomes the current page.
+4. **Given** the warning window is open, **When** the user clicks Cancel or pushes Esc, **Then** the window closes, and the project does not change.
+5. **Given** a project with only one page, **When** the user opens the page tab context menu or the Project menu, **Then** Delete This Page and Delete Current Page are disabled.
+6. **Given** the user deleted a page, **When** the user looks at the project tab, **Then** the project shows as changed (not saved).
+
+---
+
+### User Story 6 - Save, open and close a project (Priority: P1)
 
 The user saves a project to a file, closes it, and opens the file again. The pages, layers, sketches, constraints and projections are the same as before.
 
@@ -116,7 +135,7 @@ The user saves a project to a file, closes it, and opens the file again. The pag
 
 ---
 
-### User Story 6 - Older and newer file versions (Priority: P2)
+### User Story 7 - Older and newer file versions (Priority: P2)
 
 The application opens files of all older format versions. It migrates them to the current format version. The next save writes the current format version. The application refuses a file of a newer format version.
 
@@ -146,6 +165,9 @@ The application opens files of all older format versions. It migrates them to th
 - If the copied geometry contains projected geometry, the projected geometry does not come along. Constraints that bind it stay behind.
 - If the user pastes the same copy two times, the active sketch gets two independent copies with different identities.
 - If the source sketch of the Insert tool is deleted before the user clicks Take This Sketch, the button changes back to Choose Page and Sketch.
+- If the user deletes the page of the source sketch while the Insert tool is active, the tool behaves as for a deleted source sketch.
+- If the user deletes the page that holds the target sketch of the Insert tool, the Insert tool stops.
+- A copy in the clipboard stays usable after its source page is deleted.
 - If a migration step fails, the file does not open. The application shows the format version and the reason. The file on the disk does not change.
 
 ## Requirements *(mandatory)*
@@ -210,12 +232,20 @@ The application opens files of all older format versions. It migrates them to th
 - **FR-024d**: A paste and an insert MUST keep the source coordinates. Geometry outside the page MUST stay where it lands.
 - **FR-024e**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
 - **FR-024f**: A copy MUST stay available until the next copy or until the application stops. It MUST work between pages and between open projects.
-- **FR-024g**: The ribbon MUST get the tool Insert from Other Page and Sketch, at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
+- **FR-024g**: The ribbon MUST get the tool with the label Insert from Sketch and the tooltip Insert from Other Page and Sketch (user decision), at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
 - **FR-024h**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch.
 - **FR-024i**: While the Insert tool is active, the properties panel MUST show the tool: the button Choose Page and Sketch and the name of the chosen sketch. After a valid choice, the button label MUST change to Take This Sketch.
 - **FR-024j**: While the Insert tool waits for a choice, the user MUST be able to go to other pages, and a click on a layer in the layers panel MUST choose its sketch. The tool MUST stay active.
 - **FR-024k**: Take This Sketch MUST go back to the page and the sketch that were active when the tool started, insert a copy of all geometry of the chosen sketch (FR-024c to FR-024e), and stop the tool. The inserted geometry becomes the selection.
 - **FR-024l**: The application MUST refuse a paste or an insert into a locked layer, and MUST give the reason.
+
+**Delete a page**
+
+- **FR-024m**: A right-click on a page tab in the page strip MUST open a context menu with Delete This Page. It deletes the page of this tab.
+- **FR-024n**: The Project menu MUST get Delete Current Page in its own section, between two separators. It deletes the current page. It has no shortcut. This changes spec 003 (FR-004) and its menu contract.
+- **FR-024o**: Both commands MUST open a modal warning window with the page name and the buttons Cancel and Delete. Esc MUST do the same as Cancel. Only Delete deletes the page.
+- **FR-024p**: Both commands MUST be disabled when the project has only one page. A project MUST always have one or more pages.
+- **FR-024q**: A delete MUST remove the page with its layer graph, layers and sketches, and MUST mark the project as changed.
 
 **Project file**
 
@@ -270,6 +300,7 @@ The application opens files of all older format versions. It migrates them to th
 - **SC-006**: 100% of the sample files of older format versions open, and save as the current format version.
 - **SC-007**: 100% of the files with a newer format version are refused, and no open project changes.
 - **SC-009**: A copy from one page to a different page takes a maximum of 4 clicks with the context menu, and a maximum of 5 clicks with the Insert tool.
+- **SC-010**: The user deletes a page with a maximum of 3 clicks.
 - **SC-008**: When a source line moves, its projections show the new position in the same frame.
 
 ## Assumptions
@@ -282,7 +313,8 @@ The application opens files of all older format versions. It migrates them to th
 - "Break link" (projected geometry becomes normal geometry) is not in this version.
 - The copy stays inside the application. It does not go to the system clipboard. Other applications cannot paste it.
 - Spec 002 (FR-027) puts copy and paste also into the application menu. The menu bar has no Edit menu yet. A later specification adds the Edit menu. In this feature, copy and paste use the context menu and the shortcuts.
-- The Modify tools (move, scale, rotate) are still "Coming later". Until they work, the user cannot move pasted geometry that lands outside the page.
+- The Modify tools (move, scale, rotate) stay "Coming later" in this feature (user decision). Until they work, the user cannot move pasted geometry that lands outside the page.
+- Undo does not exist yet, so a page delete cannot be undone. The warning window tells the user this.
 - Ellipses, splines, text and images are not in this version.
 - The file is one file on the local disk. No cloud storage, no shared editing.
 - Over-constraint and conflict detection belong to the solver specification.

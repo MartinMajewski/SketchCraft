@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Sketch data model
+# Specification Quality Checklist: Data model and file operations
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-13
@@ -33,4 +33,5 @@
 
 - Revision 2: the user answered the revision 1 questions (one sketch for each layer, save and open in scope). The polygon stays one element (default, no answer).
 - Revision 3: the user answered the revision 2 questions. FR-002 layer graph confirmed. FR-017 no projection across pages; copy and the Insert tool (User Story 4) in its place. FR-036 warn, then write over. No [NEEDS CLARIFICATION] markers remain.
+- Revision 4: branch and folder renamed to `004-datamodel-and-file-operations`. Page delete added (User Story 5). Insert tool label shortened. No new open questions.
 - A data model feature names model terms (point, element, constraint, millimetres). These are domain terms of the product, not implementation details.
