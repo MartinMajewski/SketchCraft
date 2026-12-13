@@ -82,7 +82,7 @@ docs/architecture.md   # UI layout diagram: the menu bar row
 3. **New and Close Project share code with the tab bar.** Move the bodies of the "+" and "×" handlers into `SketchApp::new_project()` and `SketchApp::close_project(i)` (FR-008, FR-009).
 4. **Quit sends `ViewportCommand::Close`.** eframe then calls `save()` and stops, as for a window close (FR-010, research R2).
 5. **About is an `egui::Modal`.** It closes with its Close button, with Esc, or with a click outside (FR-011).
-6. **Popup guard.** At the start of `ui()`, read `Popup::is_any_open` or `about_open`. If one is true, the canvas ignores clicks, Esc does not stop the tool, and the menu shortcuts do nothing (spec edge cases, research R4). This also fixes the same problem for the ribbon menus. No tool acts on a click yet. Thus the guard blocks only the selection: `shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec`.
+6. **Popup guard.** At the start of `ui()`, read `Popup::is_any_open` or `about_open`. If one is true, the canvas ignores clicks, and Esc does not stop the tool (spec edge cases, research R4). The menu shortcuts operate while a menu is open, and `Popup::close_all` closes the menu. They do nothing only while `about_open` is true. This also fixes the same problem for the ribbon menus. No tool acts on a click yet. Thus the guard blocks only the selection: `shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec`.
 7. **Disabled entries.** A "Coming later" entry is a disabled button with the hover text "Coming later". Its shortcut is not consumed (FR-013).
 
 ## Complexity Tracking

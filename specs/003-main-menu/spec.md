@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft (revision 4)
+**Status**: Draft (revision 5)
 
 **Input**: User description: "Menu: At the top-most position introducing a menu containing "SolidCraft" (About, Settings, Update, Quit), "Project" (New, Open, Open Recent, Project Settings, Close Project), View (TBA), Window (TBA), Help (TBA)."
 
@@ -69,6 +69,7 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 
 - If a menu is open and the user clicks on the canvas, the menu closes. The click does not select an element and does not start a tool action.
 - If a menu is open and the user pushes Esc, the menu closes. The active tool does not stop with this Esc.
+- If a menu is open and the user pushes a menu shortcut, the shortcut operates, and the menu closes. (User decision.)
 - If a text field has the focus and the user pushes a menu shortcut, the menu shortcut operates. Exception: a shortcut that is also a text edit shortcut stays with the text field.
 - If the window has the minimum size (960 × 600 points), all five menu titles are visible. The card layout rules of spec 002 (SC-006) stay true.
 - If the user selects a "Coming later" command, nothing occurs.

@@ -34,7 +34,7 @@ All data is constant UI data in `crates/ui-egui/src/menu_bar.rs`. No change to t
 
 | Field | Type | Use |
 |---|---|---|
-| `about_open` | `bool` | The About modal is visible. Not saved. While it is true, the popup guard is on (plan.md decision 6). |
+| `about_open` | `bool` | The About modal is visible. Not saved. While it is true, the popup guard is on, and the menu shortcuts do nothing (plan.md decision 6). |
 
 ## Unit-test rules (in `menu_bar.rs`)
 

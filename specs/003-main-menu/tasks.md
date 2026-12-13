@@ -36,8 +36,8 @@
 
 - [ ] T006 [US1] In `crates/ui-egui/src/lib.rs`, move the body of the "+" handler into `SketchApp::new_project(&mut self)` and the body of the close handler into `SketchApp::close_project(&mut self, i: usize)`. Make `project_tabs` call them (FR-008, FR-009). Keep the rule: if no tab is left, a new empty project replaces it.
 - [ ] T007 [US1] Add `fn apply(&mut self, action: MenuAction, ctx: &egui::Context)` to `SketchApp` in `crates/ui-egui/src/lib.rs`. Apply `MenuAction::NewProject` with `new_project()` and `MenuAction::CloseProject` with `close_project(self.active)` (data-model.md, `MenuAction`). Call `apply` with the result of `menu_bar::show`.
-- [ ] T008 [US1] Add `pub fn shortcuts(ctx: &egui::Context) -> Option<MenuAction>` to `crates/ui-egui/src/menu_bar.rs`. Use `consume_shortcut` only for `Entry::Command` entries with an action and a shortcut (data-model.md, `Entry.action`, `Entry.shortcut`; FR-013, research R3). In `crates/ui-egui/src/lib.rs`, call it at the start of `ui()`, before the panels, only if `menu_open` is false, and give the result to `apply`.
-- [ ] T009 [US1] Run `cargo run -p sketchcraft`. Do the checks M-4, M-5, M-6 and M-13 of quickstart.md. If a check fails, fix the code before the next task.
+- [ ] T008 [US1] Add `pub fn shortcuts(ctx: &egui::Context) -> Option<MenuAction>` to `crates/ui-egui/src/menu_bar.rs`. Use `consume_shortcut` only for `Entry::Command` entries with an action and a shortcut (data-model.md, `Entry.action`, `Entry.shortcut`; FR-013, research R3). In `crates/ui-egui/src/lib.rs`, call it at the start of `ui()`, before the panels, only if `about_open` is false. If it gives an action, call `egui::Popup::close_all(ctx)` and give the action to `apply` (spec edge cases, plan.md decision 6).
+- [ ] T009 [US1] Run `cargo run -p sketchcraft`. Do the checks M-4, M-5, M-6, M-13 and M-15 of quickstart.md. If a check fails, fix the code before the next task.
 
 **Checkpoint**: The Project menu operates. Commit: `003-main-menu: … (US1)`.
 

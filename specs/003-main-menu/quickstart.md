@@ -27,3 +27,4 @@ cargo run -p sketchcraft
 | M-12 | Make screenshots at 1440 × 900 and 960 × 600. | All five titles are visible. The menu bar is not higher than 28 points. No card touches the menu bar or the tab bar. | SC-003, SC-004 |
 | M-13 | Click into the ribbon search field. Push `Cmd/Ctrl+N`. | A new "Untitled" tab opens. | Edge case (text field) |
 | M-14 | Start a ribbon tool. Open About. Push `Cmd/Ctrl+W`, then Esc. | `Cmd/Ctrl+W` does nothing. Esc closes About. The tool stays active. | Edge case (About) |
+| M-15 | Open the Project menu. Push `Cmd/Ctrl+N`. | A new "Untitled" tab opens. The menu closes. | Edge case (menu open) |
