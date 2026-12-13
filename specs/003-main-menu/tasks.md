@@ -51,7 +51,7 @@
 
 - [X] T010 [US2] Add `pub fn about(ctx: &egui::Context, open: &mut bool)` to `crates/ui-egui/src/menu_bar.rs`. Use `egui::Modal` (research R5). Show "SketchCraft", the version `env!("CARGO_PKG_VERSION")`, "Licence: MIT or Apache-2.0", "See the NOTICE file." and a Close button. If the user clicks Close or `should_close()` is true, set `*open = false` (FR-011).
 - [X] T011 [US2] In `crates/ui-egui/src/lib.rs`, in `apply`, set `about_open` (data-model.md, `SketchApp.about_open`) for `MenuAction::About`, and send `egui::ViewportCommand::Close` for `MenuAction::Quit` (FR-010, research R2). Call `menu_bar::about` at the end of `ui()`.
-- [ ] T012 [US2] Run `cargo run -p sketchcraft`. Do the checks M-1, M-7, M-10, M-11 and M-14 of quickstart.md. If M-11 shows a different result from M-10, stop and tell the user.
+- [X] T012 [US2] Run `cargo run -p sketchcraft`. Do the checks M-1, M-7, M-10, M-11 and M-14 of quickstart.md. If M-11 shows a different result from M-10, stop and tell the user.
 
 **Checkpoint**: About and Quit operate. Commit: `003-main-menu: … (US2)`.
 
