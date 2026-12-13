@@ -141,7 +141,7 @@ Operations:
 - `layer_mut(id)`, `add_layer`, `delete_layer(id)`: delete marks projections from it as lost (spec edge case).
 - `pick(p, tol) -> Option<ElementRef>`: as today, plus: projected elements are not picked (FR-059).
 - `extent() -> Rect`: as today.
-- `project(ids, target_layer, source_layer, source: Ref) -> Result<Id>`: refuses the same layer (FR-024), a target that is locked, a cycle (FR-023), a source that is not a point or a line.
+- `project(ids, target_layer, source_layer, source: Ref) -> Result<Id>`: refuses the same layer (FR-025), a target that is locked, a cycle (FR-024), a source that is not a point or a line.
 - `remove_projection(target_layer, id)`: removes the projection, its points and element, and the constraints that bind them (US3 scenario 7).
 - `refresh_projections()`: copies source positions, sets `lost` (FR-022, FR-023).
 
