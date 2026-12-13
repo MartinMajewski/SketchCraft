@@ -10,9 +10,11 @@ rust-version.workspace = true
 sketchcraft-geom.workspace = true
 sketchcraft-sketch.workspace = true
 sketchcraft-doc.workspace = true
+sketchcraft-io.workspace = true
 egui.workspace = true
 eframe.workspace = true
 serde.workspace = true
+rfd.workspace = true
 
 [lints]
 workspace = true

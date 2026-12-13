@@ -20,9 +20,9 @@
 
 **Purpose**: The new L3 crate and the dependencies.
 
-- [ ] T001 Make the crate `crates/io` (`sketchcraft-io`, description "L3: project file, format versions and clipboard text.") with `Cargo.toml` in the style of `crates/doc/Cargo.toml`, `[lints] workspace = true`, and an empty `src/lib.rs` with a `//! L3:` doc line. Add `sketchcraft-io = { path = "crates/io" }` and `serde_json = "1"` to `[workspace.dependencies]` in `Cargo.toml`.
-- [ ] T002 Add `serde.workspace = true` to `crates/geom/Cargo.toml`, `crates/sketch/Cargo.toml` and `crates/doc/Cargo.toml`. Add `sketchcraft-doc`, `sketchcraft-sketch`, `serde` and `serde_json` to `crates/io/Cargo.toml`. Add `sketchcraft-io.workspace = true` and `rfd = "0.18"` (research D12) to `crates/ui-egui/Cargo.toml`.
-- [ ] T003 Run `cargo build --workspace`, then `scripts/third-party-licenses.sh` to make `THIRD-PARTY-LICENSES.txt` again. If the script refuses a crate, stop and tell the user. Do not edit `THIRD-PARTY-LICENSES.txt` by hand.
+- [X] T001 Make the crate `crates/io` (`sketchcraft-io`, description "L3: project file, format versions and clipboard text.") with `Cargo.toml` in the style of `crates/doc/Cargo.toml`, `[lints] workspace = true`, and an empty `src/lib.rs` with a `//! L3:` doc line. Add `sketchcraft-io = { path = "crates/io" }` and `serde_json = "1"` to `[workspace.dependencies]` in `Cargo.toml`.
+- [X] T002 Add `serde.workspace = true` to `crates/geom/Cargo.toml`, `crates/sketch/Cargo.toml` and `crates/doc/Cargo.toml`. Add `sketchcraft-doc`, `sketchcraft-sketch`, `serde` and `serde_json` to `crates/io/Cargo.toml`. Add `sketchcraft-io.workspace = true` and `rfd = "0.18"` (research D12) to `crates/ui-egui/Cargo.toml`.
+- [X] T003 Run `cargo build --workspace`, then `scripts/third-party-licenses.sh` to make `THIRD-PARTY-LICENSES.txt` again. If the script refuses a crate, stop and tell the user. Do not edit `THIRD-PARTY-LICENSES.txt` by hand.
 
 **Checkpoint**: The workspace builds with the new crate. Commit.
 

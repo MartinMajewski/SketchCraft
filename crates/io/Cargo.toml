@@ -1,0 +1,16 @@
+[package]
+name = "sketchcraft-io"
+description = "L3: project file, format versions and clipboard text."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sketchcraft-doc.workspace = true
+sketchcraft-sketch.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
