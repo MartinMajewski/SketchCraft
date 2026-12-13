@@ -178,23 +178,23 @@ The application opens files of all older format versions. It migrates them to th
 
 - **FR-001**: A project MUST hold one or more pages.
 - **FR-002**: Each page MUST hold one layer graph. The layer graph holds the layers of the page in a tree (layers and layer groups, in sequence). The projections between the sketches of the page are its directed links. (User decision.)
-- **FR-002a**: Each page MUST have one active sketch: the sketch of the layer that the user selected last in the layers panel. A new page starts with the sketch of its first layer.
-- **FR-003**: Each layer MUST hold exactly one sketch.
-- **FR-004**: Each page, layer, point, element, constraint and projection MUST have an identity that does not change for its full life, also through save and open. Delete, reorder and layer changes MUST NOT change the identity of other parts.
+- **FR-003**: Each page MUST have one active sketch: the sketch of the layer that the user selected last in the layers panel. A new page starts with the sketch of its first layer.
+- **FR-004**: Each layer MUST hold exactly one sketch.
+- **FR-005**: Each page, layer, point, element, constraint and projection MUST have an identity that does not change for its full life, also through save and open. Delete, reorder and layer changes MUST NOT change the identity of other parts.
 
 **Sketch**
 
-- **FR-005**: A sketch MUST support these elements: point, line, circle, arc and regular polygon. A regular polygon is one element (centre, radius, number of sides, rotation), as today.
-- **FR-006**: A line MUST refer to its two end points. An arc MUST refer to its centre point and its two end points. A circle and a regular polygon MUST refer to their centre point. Two or more elements of one sketch MAY refer to the same point.
-- **FR-007**: Each element MUST keep its name, its style, its construction state, its visible state and its locked state, as today.
-- **FR-008**: A point that only exists as part of other elements MUST go away when no element and no constraint refers to it.
-- **FR-009**: All lengths MUST be stored in millimetres, y up, with no rounding. All angles MUST be stored in degrees.
+- **FR-006**: A sketch MUST support these elements: point, line, circle, arc and regular polygon. A regular polygon is one element (centre, radius, number of sides, rotation), as today.
+- **FR-007**: A line MUST refer to its two end points. An arc MUST refer to its centre point and its two end points. A circle and a regular polygon MUST refer to their centre point. Two or more elements of one sketch MAY refer to the same point.
+- **FR-008**: Each element MUST keep its name, its style, its construction state, its visible state and its locked state, as today.
+- **FR-009**: A point that only exists as part of other elements MUST go away when no element and no constraint refers to it.
+- **FR-010**: All lengths MUST be stored in millimetres, y up, with no rounding. All angles MUST be stored in degrees.
 
 **Constraints**
 
-- **FR-010**: A constraint MUST refer only to points and elements of its own sketch, which includes the projected geometry in this sketch.
-- **FR-011**: A constraint with a value (Distance, Radius, Angle) MUST hold this value in millimetres or in degrees.
-- **FR-012**: Each constraint kind MUST accept only these references:
+- **FR-011**: A constraint MUST refer only to points and elements of its own sketch, which includes the projected geometry in this sketch.
+- **FR-012**: A constraint with a value (Distance, Radius, Angle) MUST hold this value in millimetres or in degrees.
+- **FR-013**: Each constraint kind MUST accept only these references:
 
   | Constraint | References |
   |---|---|
@@ -208,70 +208,70 @@ The application opens files of all older format versions. It migrates them to th
   | Distance | 2 points, or 1 point and 1 line |
   | Radius | 1 circle or arc |
 
-- **FR-013**: The sketch MUST reject these changes: a reference to a point or an element that is not in the sketch, references that do not agree with FR-012, a radius of 0 mm or less, a Distance value less than 0 mm, a polygon with less than 3 sides, and a value that is not a finite number.
-- **FR-014**: A rejected change MUST leave the project the same as before, and MUST give the reason.
-- **FR-015**: If an element is deleted, all constraints that refer to it, or to a point that goes away with it, MUST go away too.
-- **FR-016**: The user MUST be able to ask for all elements and all constraints that refer to a given point or element.
+- **FR-014**: The sketch MUST reject these changes: a reference to a point or an element that is not in the sketch, references that do not agree with FR-013, a radius of 0 mm or less, a Distance value less than 0 mm, a polygon with less than 3 sides, and a value that is not a finite number.
+- **FR-015**: A rejected change MUST leave the project the same as before, and MUST give the reason.
+- **FR-016**: If an element is deleted, all constraints that refer to it, or to a point that goes away with it, MUST go away too.
+- **FR-017**: The user MUST be able to ask for all elements and all constraints that refer to a given point or element.
 
 **Projected geometry**
 
-- **FR-017**: The user MUST be able to project points and lines of one sketch into a different sketch of the same page. A projection MUST NOT go across pages. (User decision.)
-- **FR-018**: A projection MUST remember its source sketch and its source point or line, and MUST hold a copy of the last source geometry.
-- **FR-019**: Projected geometry MUST NOT be edited, moved or deleted on its own in the target sketch. Only removal of the full projection removes it.
-- **FR-020**: Projected geometry MUST count as fixed for the constraints of the target sketch.
-- **FR-021**: When the source geometry changes, all projections of it MUST update before the next display of the project.
-- **FR-022**: If the source geometry goes away, the projection MUST keep its last geometry and MUST show as lost. Its constraints MUST stay.
-- **FR-023**: The application MUST refuse a projection that makes a cycle between sketches.
-- **FR-024**: A sketch MUST NOT project from itself.
+- **FR-018**: The user MUST be able to project points and lines of one sketch into a different sketch of the same page. A projection MUST NOT go across pages. (User decision.)
+- **FR-019**: A projection MUST remember its source sketch and its source point or line, and MUST hold a copy of the last source geometry.
+- **FR-020**: Projected geometry MUST NOT be edited, moved or deleted on its own in the target sketch. Only removal of the full projection removes it.
+- **FR-021**: Projected geometry MUST count as fixed for the constraints of the target sketch.
+- **FR-022**: When the source geometry changes, all projections of it MUST update before the next display of the project.
+- **FR-023**: If the source geometry goes away, the projection MUST keep its last geometry and MUST show as lost. Its constraints MUST stay.
+- **FR-024**: The application MUST refuse a projection that makes a cycle between sketches.
+- **FR-025**: A sketch MUST NOT project from itself.
 
 **Copy between sketches**
 
-- **FR-024a**: When geometry is selected, the canvas context menu MUST show Copy Sketch Geometry. `Cmd/Ctrl+C` MUST do the same.
-- **FR-024b**: A right-click on the page MUST show Paste Sketch Geometry Here when a copy exists. `Cmd/Ctrl+V` MUST do the same. The paste goes into the active sketch of the current page.
-- **FR-024c**: A copy MUST hold the selected elements, the points that they refer to, and each constraint that binds only copied geometry. It MUST NOT hold projected geometry.
-- **FR-024d**: A paste and an insert MUST keep the source coordinates. Geometry outside the page MUST stay where it lands.
-- **FR-024e**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
-- **FR-024f**: A copy MUST stay available until the next copy or until the application stops. It MUST work between pages and between open projects.
-- **FR-024g**: The ribbon MUST get the tool with the label Insert from Sketch and the tooltip Insert from Other Page and Sketch (user decision), at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
-- **FR-024h**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch.
-- **FR-024i**: While the Insert tool is active, the properties panel MUST show the tool: the button Choose Page and Sketch and the name of the chosen sketch. After a valid choice, the button label MUST change to Take This Sketch.
-- **FR-024j**: While the Insert tool waits for a choice, the user MUST be able to go to other pages, and a click on a layer in the layers panel MUST choose its sketch. The tool MUST stay active.
-- **FR-024k**: Take This Sketch MUST go back to the page and the sketch that were active when the tool started, insert a copy of all geometry of the chosen sketch (FR-024c to FR-024e), and stop the tool. The inserted geometry becomes the selection.
-- **FR-024l**: The application MUST refuse a paste or an insert into a locked layer, and MUST give the reason.
+- **FR-026**: When geometry is selected, the canvas context menu MUST show Copy Sketch Geometry. `Cmd/Ctrl+C` MUST do the same.
+- **FR-027**: A right-click on the page MUST show Paste Sketch Geometry Here when a copy exists. `Cmd/Ctrl+V` MUST do the same. The paste goes into the active sketch of the current page.
+- **FR-028**: A copy MUST hold the selected elements, the points that they refer to, and each constraint that binds only copied geometry. It MUST NOT hold projected geometry.
+- **FR-029**: A paste and an insert MUST keep the source coordinates. Geometry outside the page MUST stay where it lands.
+- **FR-030**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
+- **FR-031**: A copy MUST stay available until the next copy or until the application stops. It MUST work between pages and between open projects.
+- **FR-032**: The ribbon MUST get the tool with the label Insert from Sketch and the tooltip Insert from Other Page and Sketch (user decision), at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
+- **FR-033**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch.
+- **FR-034**: While the Insert tool is active, the properties panel MUST show the tool: the button Choose Page and Sketch and the name of the chosen sketch. After a valid choice, the button label MUST change to Take This Sketch.
+- **FR-035**: While the Insert tool waits for a choice, the user MUST be able to go to other pages, and a click on a layer in the layers panel MUST choose its sketch. The tool MUST stay active.
+- **FR-036**: Take This Sketch MUST go back to the page and the sketch that were active when the tool started, insert a copy of all geometry of the chosen sketch (FR-028 to FR-030), and stop the tool. The inserted geometry becomes the selection.
+- **FR-037**: The application MUST refuse a paste or an insert into a locked layer, and MUST give the reason.
 
 **Delete a page**
 
-- **FR-024m**: A right-click on a page tab in the page strip MUST open a context menu with Delete This Page. It deletes the page of this tab.
-- **FR-024n**: The Project menu MUST get Delete Current Page in its own section, between two separators. It deletes the current page. It has no shortcut. This changes spec 003 (FR-004) and its menu contract.
-- **FR-024o**: Both commands MUST open a modal warning window with the page name and the buttons Cancel and Delete. Esc MUST do the same as Cancel. Only Delete deletes the page.
-- **FR-024p**: Both commands MUST be disabled when the project has only one page. A project MUST always have one or more pages.
-- **FR-024q**: A delete MUST remove the page with its layer graph, layers and sketches, and MUST mark the project as changed.
+- **FR-038**: A right-click on a page tab in the page strip MUST open a context menu with Delete This Page. It deletes the page of this tab.
+- **FR-039**: The Project menu MUST get Delete Current Page in its own section, between two separators. It deletes the current page. It has no shortcut. This changes spec 003 (FR-004) and its menu contract.
+- **FR-040**: Both commands MUST open a modal warning window with the page name and the buttons Cancel and Delete. Esc MUST do the same as Cancel. Only Delete deletes the page.
+- **FR-041**: Both commands MUST be disabled when the project has only one page. A project MUST always have one or more pages.
+- **FR-042**: A delete MUST remove the page with its layer graph, layers and sketches, and MUST mark the project as changed.
 
 **Project file**
 
-- **FR-025**: The Project menu MUST enable Open (`Cmd/Ctrl+O`) and MUST add Save (`Cmd/Ctrl+S`) and Save As (`Cmd/Ctrl+Shift+S`). This changes spec 003 (FR-004, FR-007) and its menu contract.
-- **FR-026**: The project file MUST hold the full project: pages, layer graphs, layers, sketches, points, elements, styles, constraints, projections and the display unit.
-- **FR-027**: Save then open MUST give a project that is equal to the saved project.
-- **FR-028**: A save MUST NOT damage the old file if the save fails.
-- **FR-029**: The application MUST mark a project with changes that are not saved. Close Project and Quit MUST ask to save, to discard or to cancel when a project has such changes. This changes spec 003 (Assumptions).
-- **FR-030**: The application MUST treat each file as hostile input. A damaged or wrong file MUST NOT stop the application and MUST NOT change an open project.
+- **FR-043**: The Project menu MUST enable Open (`Cmd/Ctrl+O`) and MUST add Save (`Cmd/Ctrl+S`) and Save As (`Cmd/Ctrl+Shift+S`). This changes spec 003 (FR-004, FR-007) and its menu contract.
+- **FR-044**: The project file MUST hold the full project: pages, layer graphs, layers, sketches, points, elements, styles, constraints, projections and the display unit.
+- **FR-045**: Save then open MUST give a project that is equal to the saved project.
+- **FR-046**: A save MUST NOT damage the old file if the save fails.
+- **FR-047**: The application MUST mark a project with changes that are not saved. Close Project and Quit MUST ask to save, to discard or to cancel when a project has such changes. This changes spec 003 (Assumptions).
+- **FR-048**: The application MUST treat each file as hostile input. A damaged or wrong file MUST NOT stop the application and MUST NOT change an open project.
 
 **Format version and migration**
 
-- **FR-031**: The project file MUST hold one format version number. The format version is independent of the application version.
-- **FR-032**: The application MUST know its current format version and MUST hold one migration step for each change from one format version to the next.
-- **FR-033**: When the application opens a file of an older format version, it MUST apply all migration steps in sequence, from the file version to the current format version.
-- **FR-034**: A save MUST always write the current format version.
-- **FR-035**: The application MUST refuse a file with a format version that is higher than its current format version. The message MUST give both version numbers.
-- **FR-036**: Before the first save over a file of an older format version, the application MUST warn that older SketchCraft versions cannot open the file after the save. The user accepts or cancels. The application MUST NOT keep a copy of the old file. (User decision.)
-- **FR-037**: Each migration step MUST have a test with a sample file of its older format version. The sample files MUST stay in the repository for all later versions.
-- **FR-038**: The first format version of this feature is version 1. The click-dummy had no file, so no older version exists yet.
+- **FR-049**: The project file MUST hold one format version number. The format version is independent of the application version.
+- **FR-050**: The application MUST know its current format version and MUST hold one migration step for each change from one format version to the next.
+- **FR-051**: When the application opens a file of an older format version, it MUST apply all migration steps in sequence, from the file version to the current format version.
+- **FR-052**: A save MUST always write the current format version.
+- **FR-053**: The application MUST refuse a file with a format version that is higher than its current format version. The message MUST give both version numbers.
+- **FR-054**: Before the first save over a file of an older format version, the application MUST warn that older SketchCraft versions cannot open the file after the save. The user accepts or cancels. The application MUST NOT keep a copy of the old file. (User decision.)
+- **FR-055**: Each migration step MUST have a test with a sample file of its older format version. The sample files MUST stay in the repository for all later versions.
+- **FR-056**: The first format version of this feature is version 1. The click-dummy had no file, so no older version exists yet.
 
 **Current user interface**
 
-- **FR-039**: The sample projects MUST use the new model: one sketch for each layer, the mounting plate outline closed with shared corner points, and each sample constraint bound to the correct elements.
-- **FR-040**: The canvas, the layers panel and the properties panel MUST show the same content as before. The properties panel MUST also name the other elements that each constraint binds. Projected geometry MUST show in its own colour.
-- **FR-041**: Picking and the page extent MUST give the same results as before. Projected geometry MUST NOT be selectable as an element of the target layer.
+- **FR-057**: The sample projects MUST use the new model: one sketch for each layer, the mounting plate outline closed with shared corner points, and each sample constraint bound to the correct elements.
+- **FR-058**: The canvas, the layers panel and the properties panel MUST show the same content as before. The properties panel MUST also name the other elements that each constraint binds. Projected geometry MUST show in its own colour.
+- **FR-059**: Picking and the page extent MUST give the same results as before. Projected geometry MUST NOT be selectable as an element of the target layer.
 
 ### Key Entities
 
@@ -299,9 +299,9 @@ The application opens files of all older format versions. It migrates them to th
 - **SC-005**: A project with 10 000 elements saves and opens in less than 1 second.
 - **SC-006**: 100% of the sample files of older format versions open, and save as the current format version.
 - **SC-007**: 100% of the files with a newer format version are refused, and no open project changes.
-- **SC-009**: A copy from one page to a different page takes a maximum of 4 clicks with the context menu, and a maximum of 5 clicks with the Insert tool.
-- **SC-010**: The user deletes a page with a maximum of 3 clicks.
-- **SC-008**: When a source line moves, its projections show the new position in the same frame.
+- **SC-008**: A copy from one page to a different page takes a maximum of 4 clicks with the context menu, and a maximum of 5 clicks with the Insert tool.
+- **SC-009**: The user deletes a page with a maximum of 3 clicks.
+- **SC-010**: When a source line moves, its projections show the new position in the same frame.
 
 ## Assumptions
 

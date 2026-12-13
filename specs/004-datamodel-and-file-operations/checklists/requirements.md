@@ -32,6 +32,7 @@
 ## Notes
 
 - Revision 2: the user answered the revision 1 questions (one sketch for each layer, save and open in scope). The polygon stays one element (default, no answer).
-- Revision 3: the user answered the revision 2 questions. FR-002 layer graph confirmed. FR-017 no projection across pages; copy and the Insert tool (User Story 4) in its place. FR-036 warn, then write over. No [NEEDS CLARIFICATION] markers remain.
+- Revision 3: the user answered the revision 2 questions. FR-002 layer graph confirmed. FR-018 no projection across pages; copy and the Insert tool (User Story 4) in its place. FR-054 warn, then write over. No [NEEDS CLARIFICATION] markers remain.
 - Revision 4: branch and folder renamed to `004-datamodel-and-file-operations`. Page delete added (User Story 5). Insert tool label shortened. No new open questions.
+- Revision 4: requirements and success criteria renumbered in one sequence (FR-001 to FR-059). Notes above use the new numbers.
 - A data model feature names model terms (point, element, constraint, millimetres). These are domain terms of the product, not implementation details.
