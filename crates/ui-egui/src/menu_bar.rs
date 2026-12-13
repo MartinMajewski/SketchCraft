@@ -1,0 +1,281 @@
+//! The main menu bar: application and project commands (spec 003).
+//! This is the source of `specs/003-main-menu/contracts/menu-bar.md`. Change both in the same
+//! commit. Sketch and export commands go into the ribbon, not here (FR-017).
+use crate::theme::DARK as T;
+use egui::{Button, Key, KeyboardShortcut, Modifiers, RichText};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuAction {
+    About,
+    NewProject,
+    CloseProject,
+    Quit,
+}
+
+pub enum Entry {
+    /// `action: None` = "Coming later": disabled, and the shortcut does nothing (FR-007, FR-013).
+    Command {
+        label: &'static str,
+        action: Option<MenuAction>,
+        shortcut: Option<KeyboardShortcut>,
+    },
+    Submenu {
+        label: &'static str,
+        entries: &'static [Entry],
+    },
+    Separator,
+}
+
+pub struct Menu {
+    pub title: &'static str,
+    pub entries: &'static [Entry],
+}
+
+const LATER: &str = "Coming later";
+
+const fn cmd(label: &'static str, action: Option<MenuAction>, key: Option<Key>) -> Entry {
+    let shortcut = match key {
+        Some(k) => Some(KeyboardShortcut::new(Modifiers::COMMAND, k)),
+        None => None,
+    };
+    Entry::Command {
+        label,
+        action,
+        shortcut,
+    }
+}
+
+use Entry::Separator as SEP;
+use MenuAction::*;
+
+pub const MENUS: &[Menu] = &[
+    Menu {
+        title: "◆ SketchCraft",
+        entries: &[
+            cmd("About", Some(About), None),
+            SEP,
+            cmd("Settings", None, Some(Key::Comma)),
+            cmd("Update", None, None),
+            SEP,
+            cmd("Quit", Some(Quit), Some(Key::Q)),
+        ],
+    },
+    Menu {
+        title: "Project",
+        entries: &[
+            cmd("New", Some(NewProject), Some(Key::N)),
+            cmd("Open…", None, Some(Key::O)),
+            Entry::Submenu {
+                label: "Open Recent",
+                entries: &[cmd("No recent projects", None, None)],
+            },
+            SEP,
+            cmd("Project Settings", None, None),
+            SEP,
+            cmd("Close Project", Some(CloseProject), Some(Key::W)),
+        ],
+    },
+    Menu {
+        title: "View",
+        entries: &[cmd(LATER, None, None)],
+    },
+    Menu {
+        title: "Window",
+        entries: &[cmd(LATER, None, None)],
+    },
+    Menu {
+        title: "Help",
+        entries: &[cmd(LATER, None, None)],
+    },
+];
+
+/// The menu bar. The result is the command that the user selected in this frame.
+pub fn show(ui: &mut egui::Ui) -> Option<MenuAction> {
+    let mut action = None;
+    egui::MenuBar::new().ui(ui, |ui| {
+        for (i, menu) in MENUS.iter().enumerate() {
+            // The first title is the logo (FR-001a).
+            let title = if i == 0 {
+                RichText::new(menu.title).strong().color(T.accent)
+            } else {
+                RichText::new(menu.title)
+            };
+            ui.menu_button(title, |ui| add_entries(ui, menu.entries, &mut action));
+        }
+    });
+    action
+}
+
+fn add_entries(ui: &mut egui::Ui, entries: &[Entry], action: &mut Option<MenuAction>) {
+    for entry in entries {
+        match entry {
+            Entry::Separator => {
+                ui.separator();
+            }
+            Entry::Submenu { label, entries } => {
+                ui.menu_button(*label, |ui| add_entries(ui, entries, action));
+            }
+            Entry::Command {
+                label,
+                action: Some(a),
+                shortcut,
+            } => {
+                let mut button = Button::new(*label);
+                if let Some(s) = shortcut {
+                    button = button.shortcut_text(ui.ctx().format_shortcut(s));
+                }
+                if ui.add(button).clicked() {
+                    *action = Some(*a);
+                    ui.close();
+                }
+            }
+            Entry::Command { label, .. } => {
+                ui.add_enabled(false, Button::new(*label))
+                    .on_disabled_hover_text(LATER);
+            }
+        }
+    }
+}
+
+/// All commands of `entries` and their submenus, with their action and shortcut.
+fn commands(
+    entries: &[Entry],
+    out: &mut Vec<(&'static str, Option<MenuAction>, Option<KeyboardShortcut>)>,
+) {
+    for entry in entries {
+        match entry {
+            Entry::Command {
+                label,
+                action,
+                shortcut,
+            } => out.push((label, *action, *shortcut)),
+            Entry::Submenu { entries, .. } => commands(entries, out),
+            Entry::Separator => {}
+        }
+    }
+}
+
+/// Consumes the shortcut of one enabled command and gives its action (FR-012, FR-013).
+pub fn shortcuts(ctx: &egui::Context) -> Option<MenuAction> {
+    let mut all = Vec::new();
+    for menu in MENUS {
+        commands(menu.entries, &mut all);
+    }
+    ctx.input_mut(|i| {
+        all.iter()
+            .find_map(|(_, action, shortcut)| match (action, shortcut) {
+                (Some(a), Some(s)) if i.consume_shortcut(s) => Some(*a),
+                _ => None,
+            })
+    })
+}
+
+/// The About window (FR-011). Close, Esc or a click outside closes it.
+pub fn about(ctx: &egui::Context, open: &mut bool) {
+    if !*open {
+        return;
+    }
+    let response = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
+        ui.label(RichText::new("◆ SketchCraft").heading().color(T.accent));
+        ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+        ui.label("Licence: MIT or Apache-2.0");
+        ui.label("See the NOTICE file.");
+        ui.add_space(8.0);
+        ui.button("Close").clicked()
+    });
+    if response.inner || response.should_close() {
+        *open = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One line per menu: the title, then the entries. `-` is a separator, `>` a submenu.
+    fn outline(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|e| match e {
+                Entry::Command { label, .. } => (*label).to_owned(),
+                Entry::Submenu { label, entries } => {
+                    format!("{label} > {}", outline(entries).join(", "))
+                }
+                Entry::Separator => "-".to_owned(),
+            })
+            .collect()
+    }
+
+    fn all_commands() -> Vec<(&'static str, Option<MenuAction>, Option<KeyboardShortcut>)> {
+        let mut all = Vec::new();
+        for menu in MENUS {
+            commands(menu.entries, &mut all);
+        }
+        all
+    }
+
+    #[test]
+    fn menus_agree_with_the_contract() {
+        let got: Vec<String> = MENUS
+            .iter()
+            .map(|m| format!("{}: {}", m.title, outline(m.entries).join(" | ")))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "◆ SketchCraft: About | - | Settings | Update | - | Quit",
+                "Project: New | Open… | Open Recent > No recent projects | - | Project Settings | - | Close Project",
+                "View: Coming later",
+                "Window: Coming later",
+                "Help: Coming later",
+            ]
+        );
+    }
+
+    #[test]
+    fn only_four_commands_have_an_action() {
+        let enabled: Vec<_> = all_commands()
+            .into_iter()
+            .filter_map(|(label, action, _)| action.map(|a| (label, a)))
+            .collect();
+        assert_eq!(
+            enabled,
+            [
+                ("About", About),
+                ("Quit", Quit),
+                ("New", NewProject),
+                ("Close Project", CloseProject)
+            ]
+        );
+    }
+
+    #[test]
+    fn shortcuts_are_unique_and_not_reserved() {
+        let keys: Vec<_> = all_commands().into_iter().filter_map(|c| c.2).collect();
+        for (i, k) in keys.iter().enumerate() {
+            assert!(!keys[..i].contains(k), "duplicate shortcut {k:?}");
+            // Reserved by the search and the ribbon (FR-014).
+            assert_ne!(k.logical_key, Key::S);
+            assert_ne!(k.logical_key, Key::K);
+            assert_ne!(k.logical_key, Key::Escape);
+        }
+        assert_eq!(keys.len(), 5);
+    }
+
+    #[test]
+    fn no_empty_menu_and_no_separator_at_an_end() {
+        fn check(entries: &[Entry]) {
+            assert!(!entries.is_empty());
+            assert!(!matches!(entries.first(), Some(Entry::Separator)));
+            assert!(!matches!(entries.last(), Some(Entry::Separator)));
+            for e in entries {
+                if let Entry::Submenu { entries, .. } = e {
+                    check(entries);
+                }
+            }
+        }
+        for menu in MENUS {
+            check(menu.entries);
+        }
+    }
+}
