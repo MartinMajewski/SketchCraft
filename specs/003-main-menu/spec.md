@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft (revision 3)
+**Status**: Draft (revision 4)
 
 **Input**: User description: "Menu: At the top-most position introducing a menu containing "SolidCraft" (About, Settings, Update, Quit), "Project" (New, Open, Open Recent, Project Settings, Close Project), View (TBA), Window (TBA), Help (TBA)."
 
@@ -43,7 +43,7 @@ The user opens the SketchCraft menu. The user reads the application information,
 **Acceptance Scenarios**:
 
 1. **Given** the application is open, **When** the user looks at the top-most row, **Then** the first menu title is the "◆ SketchCraft" logo, and the project tab bar is the full-width second row.
-2. **Given** the application is open, **When** the user selects SketchCraft > About, **Then** a window shows the application name, the version, the licence and a link to the licence files.
+2. **Given** the application is open, **When** the user selects SketchCraft > About, **Then** a window shows the application name, the version, the licence and a reference to the NOTICE file.
 3. **Given** the About window is open, **When** the user clicks Close or pushes Esc, **Then** the About window closes.
 4. **Given** the application is open, **When** the user selects SketchCraft > Quit, or pushes the Quit shortcut, **Then** the application stops.
 5. **Given** the SketchCraft menu is open, **When** the user looks at Settings and Update, **Then** each command shows its state (see FR-007).
@@ -72,6 +72,7 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 - If a text field has the focus and the user pushes a menu shortcut, the menu shortcut operates. Exception: a shortcut that is also a text edit shortcut stays with the text field.
 - If the window has the minimum size (960 × 600 points), all five menu titles are visible. The card layout rules of spec 002 (SC-006) stay true.
 - If the user selects a "Coming later" command, nothing occurs.
+- If the About window is open and the user pushes Esc, the About window closes. The active tool does not stop with this Esc. A menu shortcut does nothing while the About window is open.
 
 ## Requirements *(mandatory)*
 
@@ -84,7 +85,7 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 - **FR-004**: The Project menu MUST contain these commands in this sequence: New, Open, Open Recent, a separator, Project Settings, a separator, Close Project.
 - **FR-005**: Open Recent MUST be a submenu. While no saved project exists, it MUST show one disabled entry "No recent projects".
 - **FR-006**: View, Window and Help MUST each contain one disabled entry "Coming later".
-- **FR-007**: A command without a function in this feature MUST show as disabled with the text "Coming later". These commands are Settings, Update, Open, Open Recent and Project Settings. A later specification delivers the project file with save, open and the recent list. (User decision.)
+- **FR-007**: A command without a function in this feature MUST show as disabled with the text "Coming later". These commands are Settings, Update, Open and Project Settings. Open Recent is a submenu (FR-005). A later specification delivers the project file with save, open and the recent list. (User decision.)
 - **FR-008**: New MUST do the same function as the "+" button in the project tab bar.
 - **FR-009**: Close Project MUST do the same function as the "×" button of the active project tab.
 - **FR-010**: Quit MUST stop the application. The application MUST save the ribbon preferences before it stops, as it does when the user closes the window.

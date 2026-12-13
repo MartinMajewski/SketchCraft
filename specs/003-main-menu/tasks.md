@@ -19,10 +19,10 @@
 **⚠️ CAUTION**: Do not start a user story phase before this phase is complete.
 
 - [ ] T001 Make `crates/ui-egui/src/menu_bar.rs` with the types `Menu`, `Entry` and `MenuAction` of data-model.md (`Menu.title`, `Menu.entries`, `Entry::Command` with `label`, `action`, `shortcut`, `Entry::Submenu`, `Entry::Separator`, `MenuAction`). Fill the constant `MENUS` with all rows of contracts/menu-bar.md, in the same sequence. Use `egui::KeyboardShortcut` with `Modifiers::COMMAND` for the shortcuts. Add `mod menu_bar;` to `crates/ui-egui/src/lib.rs`.
-- [ ] T002 Add `#[cfg(test)] mod tests` to `crates/ui-egui/src/menu_bar.rs` with the five unit-test rules of data-model.md: the titles and labels agree with contracts/menu-bar.md, only About, New, Close Project and Quit have an action, no duplicate shortcut, no shortcut on `S`, `Cmd/Ctrl+K` or Esc (FR-014), and no separator at the start or the end of a menu. Run `cargo test -p sketchcraft-ui-egui`.
+- [ ] T002 Add `#[cfg(test)] mod tests` to `crates/ui-egui/src/menu_bar.rs` with the five unit-test rules of data-model.md: the titles and labels agree with contracts/menu-bar.md, only About, New, Close Project and Quit have an action, no duplicate shortcut, no shortcut on `S`, `Cmd/Ctrl+K` or Esc (FR-014), no separator at the start or the end of a menu, and a minimum of one entry in each menu and submenu (data-model.md, `Menu.entries`). Run `cargo test -p sketchcraft-ui-egui`.
 - [ ] T003 Add `pub fn show(ui: &mut egui::Ui) -> Option<MenuAction>` to `crates/ui-egui/src/menu_bar.rs`. Use `egui::MenuBar::new().ui(..)` and `ui.menu_button(..)` (research R1). Show the first title as "◆ SketchCraft" in `T.accent` (FR-001a). Show an entry with `action: None` as a disabled button with the hover text "Coming later" (FR-007). Show the shortcut of enabled entries with `Button::shortcut_text(ctx.format_shortcut(..))` (FR-012). Show Open Recent as a submenu with the disabled entry "No recent projects" (FR-005).
 - [ ] T004 In `crates/ui-egui/src/lib.rs`, add `Panel::top("menu_bar")` before `Panel::top("project_tabs")`, with the fill `T.chrome` and a height of a maximum of 28 points (SC-004, research R6). Call `menu_bar::show` in it. Remove the "◆ SketchCraft" label and its space from `SketchApp::project_tabs` (FR-001a).
-- [ ] T005 In `crates/ui-egui/src/lib.rs`, read `egui::Popup::is_any_open(ctx)` at the start of `ui()`, before a panel draws (research R4). If it is true, do not call `self.ribbon.stop_tool()` for Esc. Give the value to `canvas::show` as a new parameter `menu_open`. In `crates/ui-egui/src/canvas.rs`, if `menu_open` is true, ignore `response.clicked()` and `response.secondary_clicked()` for the selection.
+- [ ] T005 In `crates/ui-egui/src/lib.rs`, at the start of `ui()`, before a panel draws, set `menu_open = egui::Popup::is_any_open(ctx) || self.about_open` (research R4, plan.md decision 6, data-model.md `SketchApp.about_open`). Add the field `about_open: bool` here, so that US2 only sets it. If `menu_open` is true, do not call `self.ribbon.stop_tool()` for Esc. Give the value to `canvas::show` as a new parameter `menu_open`. In `crates/ui-egui/src/canvas.rs`, if `menu_open` is true, ignore `response.clicked()` and `response.secondary_clicked()` for the selection. Add the `shortcut:` comment of plan.md decision 6. In the commit message, state that the guard also changes the ribbon menus of spec 002.
 
 **Checkpoint**: The app shows the menu bar with all five menus. No command operates yet.
 
@@ -36,8 +36,8 @@
 
 - [ ] T006 [US1] In `crates/ui-egui/src/lib.rs`, move the body of the "+" handler into `SketchApp::new_project(&mut self)` and the body of the close handler into `SketchApp::close_project(&mut self, i: usize)`. Make `project_tabs` call them (FR-008, FR-009). Keep the rule: if no tab is left, a new empty project replaces it.
 - [ ] T007 [US1] Add `fn apply(&mut self, action: MenuAction, ctx: &egui::Context)` to `SketchApp` in `crates/ui-egui/src/lib.rs`. Apply `MenuAction::NewProject` with `new_project()` and `MenuAction::CloseProject` with `close_project(self.active)` (data-model.md, `MenuAction`). Call `apply` with the result of `menu_bar::show`.
-- [ ] T008 [US1] Add `pub fn shortcuts(ctx: &egui::Context) -> Option<MenuAction>` to `crates/ui-egui/src/menu_bar.rs`. Use `consume_shortcut` only for `Entry::Command` entries with an action and a shortcut (data-model.md, `Entry.action`, `Entry.shortcut`; FR-013, research R3). In `crates/ui-egui/src/lib.rs`, call it at the start of `ui()`, before the panels, and give the result to `apply`.
-- [ ] T009 [US1] Run `cargo run -p sketchcraft`. Do the checks M-4, M-5 and M-6 of quickstart.md. If a check fails, fix the code before the next task.
+- [ ] T008 [US1] Add `pub fn shortcuts(ctx: &egui::Context) -> Option<MenuAction>` to `crates/ui-egui/src/menu_bar.rs`. Use `consume_shortcut` only for `Entry::Command` entries with an action and a shortcut (data-model.md, `Entry.action`, `Entry.shortcut`; FR-013, research R3). In `crates/ui-egui/src/lib.rs`, call it at the start of `ui()`, before the panels, only if `menu_open` is false, and give the result to `apply`.
+- [ ] T009 [US1] Run `cargo run -p sketchcraft`. Do the checks M-4, M-5, M-6 and M-13 of quickstart.md. If a check fails, fix the code before the next task.
 
 **Checkpoint**: The Project menu operates. Commit: `003-main-menu: … (US1)`.
 
@@ -50,8 +50,8 @@
 **Independent Test**: Select ◆ SketchCraft > About, read the name and the version, and close the window. Then select ◆ SketchCraft > Quit.
 
 - [ ] T010 [US2] Add `pub fn about(ctx: &egui::Context, open: &mut bool)` to `crates/ui-egui/src/menu_bar.rs`. Use `egui::Modal` (research R5). Show "SketchCraft", the version `env!("CARGO_PKG_VERSION")`, "Licence: MIT or Apache-2.0", "See the NOTICE file." and a Close button. If the user clicks Close or `should_close()` is true, set `*open = false` (FR-011).
-- [ ] T011 [US2] In `crates/ui-egui/src/lib.rs`, add the field `about_open: bool` to `SketchApp` (data-model.md, "New state in `SketchApp`"). In `apply`, set it for `MenuAction::About`, and send `egui::ViewportCommand::Close` for `MenuAction::Quit` (FR-010, research R2). Call `menu_bar::about` at the end of `ui()`.
-- [ ] T012 [US2] Run `cargo run -p sketchcraft`. Do the checks M-1, M-7, M-10 and M-11 of quickstart.md. If M-11 shows a different result from M-10, stop and tell the user.
+- [ ] T011 [US2] In `crates/ui-egui/src/lib.rs`, in `apply`, set `about_open` (data-model.md, `SketchApp.about_open`) for `MenuAction::About`, and send `egui::ViewportCommand::Close` for `MenuAction::Quit` (FR-010, research R2). Call `menu_bar::about` at the end of `ui()`.
+- [ ] T012 [US2] Run `cargo run -p sketchcraft`. Do the checks M-1, M-7, M-10, M-11 and M-14 of quickstart.md. If M-11 shows a different result from M-10, stop and tell the user.
 
 **Checkpoint**: About and Quit operate. Commit: `003-main-menu: … (US2)`.
 
@@ -63,7 +63,7 @@
 
 **Independent Test**: Open View, Window and Help one after the other. Each shows one disabled entry "Coming later".
 
-- [ ] T013 [US3] Run `cargo run -p sketchcraft`. Do the checks M-2 and M-3 of quickstart.md. If an entry does not agree with contracts/menu-bar.md, fix `MENUS` in `crates/ui-egui/src/menu_bar.rs` and the tests of T002 in the same commit.
+- [ ] T013 [US3] Run `cargo run -p sketchcraft`. Do the checks M-2 and M-3 of quickstart.md. If an entry does not agree with contracts/menu-bar.md, fix `MENUS` in `crates/ui-egui/src/menu_bar.rs` and the tests of T002 in the same commit. Then check all labels in `MENUS` and the About text against ASD-STE100 (FR-018). Names and shortcuts are exceptions.
 
 **Checkpoint**: All menus agree with the contract. Commit: `003-main-menu: … (US3)`.
 
