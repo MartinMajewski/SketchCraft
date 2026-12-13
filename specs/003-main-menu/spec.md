@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft (revision 5)
+**Status**: Implemented (revision 5)
 
 **Input**: User description: "Menu: At the top-most position introducing a menu containing "SolidCraft" (About, Settings, Update, Quit), "Project" (New, Open, Open Recent, Project Settings, Close Project), View (TBA), Window (TBA), Help (TBA)."
 
