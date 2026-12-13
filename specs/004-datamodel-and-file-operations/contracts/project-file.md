@@ -29,7 +29,7 @@
 {
   "name": "Mounting plate",
   "unit": "Mm",
-  "next_id": 57,
+  "ids": { "next": 57 },
   "pages": [
     {
       "id": 1, "name": "Mounting plate", "width_mm": 297.0, "height_mm": 210.0,
@@ -64,7 +64,7 @@ Its points and its line element are in the same sketch with `"link": 40`.
 ## Rules checked after reading (`Project::validate`)
 
 1. One or more pages. Each page has one or more layers in its tree.
-2. All ids are unique in the project. `next_id` is larger than each id.
+2. All ids are unique in the project. `ids.next` is larger than each id.
 3. Each reference (shape points, constraint refs, projection source and owned parts) points to a part that exists, in the correct sketch.
 4. Each constraint agrees with the reference table in [data-model.md](../data-model.md).
 5. All numbers are finite. Radius > 0. Sides ≥ 3. Distance ≥ 0. Page width and height > 0.

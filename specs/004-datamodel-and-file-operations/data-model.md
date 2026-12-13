@@ -19,6 +19,8 @@ Sketch ─┬─ points:      [SketchPoint]   shared by elements and constraints
         └─ projections: [Projection]    own read-only points and elements of this sketch
 ```
 
+The **layer graph** of the spec (FR-002) is `Page.layers` (the tree) plus the projection links between the sketches of the page.
+
 ## L1 `sketchcraft-sketch`
 
 ### `Id`

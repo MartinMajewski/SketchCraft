@@ -193,7 +193,7 @@ The application opens files of all older format versions. It migrates them to th
 **Constraints**
 
 - **FR-011**: A constraint MUST refer only to points and elements of its own sketch, which includes the projected geometry in this sketch.
-- **FR-012**: A constraint with a value (Distance, Radius, Angle) MUST hold this value in millimetres or in degrees.
+- **FR-012**: A constraint with a value (Distance, Radius, Angle) MUST hold this value in the units of FR-010.
 - **FR-013**: Each constraint kind MUST accept only these references:
 
   | Constraint | References |
@@ -227,7 +227,7 @@ The application opens files of all older format versions. It migrates them to th
 **Copy between sketches**
 
 - **FR-026**: When geometry is selected, the canvas context menu MUST show Copy Sketch Geometry. `Cmd/Ctrl+C` MUST do the same.
-- **FR-027**: A right-click on the page MUST show Paste Sketch Geometry Here when a copy exists. `Cmd/Ctrl+V` MUST do the same. The paste goes into the active sketch of the current page.
+- **FR-027**: A right-click on the page MUST show Paste Sketch Geometry Here. `Cmd/Ctrl+V` MUST do the same. If the clipboard holds no SketchCraft geometry, nothing happens. The paste goes into the active sketch of the current page.
 - **FR-028**: A copy MUST hold the selected elements, the points that they refer to, and each constraint that binds only copied geometry. It MUST NOT hold projected geometry.
 - **FR-029**: A paste and an insert MUST keep the source coordinates. Geometry outside the page MUST stay where it lands.
 - **FR-030**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
