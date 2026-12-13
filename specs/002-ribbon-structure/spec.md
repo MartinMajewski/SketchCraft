@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Approved (revision 8)
+**Status**: Implemented (revision 8)
 
 **Input**: User description: "Ribbon menu structure and content rules", with these user decisions:
 1. A workspace button is at the far left, as in SolidCraft. The workspaces are **Sketching** and **Exporting**. A later **Engraving** workspace can control a laser engraver directly.
