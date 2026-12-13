@@ -70,3 +70,73 @@ The plan phase adds its technical decisions below the prior art.
 - [AutoCAD LT: working with drawings in earlier versions](https://help.autodesk.com/cloudhelp/2026/ENU/AutoCAD-LT/files/GUID-EF31EA35-11FA-45C0-9A10-0549E1B11135.htm)
 - [AutoCAD version history](https://www.wikipedia.org/wiki/AutoCAD_version_history)
 - SolidCraft source (MIT OR Apache-2.0): `crates/sketch/src/model.rs`, `crates/sketch/src/link.rs`, `crates/format/src/lib.rs`.
+
+## Decisions (plan phase)
+
+### D1. Identity: one `Id(u64)` for the full project
+- **Decision**: All pages, layers, groups, points, elements, constraints and projections use one `Id(u64)` type. The project holds the next free id (`next_id`). Ids never repeat in one project.
+- **Rationale**: References across sketches (projection sources) and across pages (the Insert tool) need ids that are unique in the project. One type keeps the reference type small (`Ref::Point(Id)`, `Ref::Element(Id)`).
+- **Alternatives**: Ids for each sketch (refused: a projection then needs two ids for one reference). String ids as in SolidCraft (refused: no need for readable ids, more memory). Index references as in FreeCAD (refused: delete renumbers, FR-004).
+
+### D2. Storage: lists in drawing order
+- **Decision**: `Vec<SketchPoint>`, `Vec<Element>`, `Vec<Constraint>`, `Vec<Projection>`. A search by id is linear.
+- **Rationale**: The element order is the drawing order and the layers panel order. 10 000 elements take less than 1 ms to search. `// shortcut: linear search by id, add an id index when a page holds more than 100 000 elements.`
+- **Alternatives**: `BTreeMap` by id (refused: loses the drawing order, needs a second order list).
+
+### D3. Resolved geometry
+- **Decision**: The current `Entity` enum stays as resolved geometry with positions. `Sketch::resolve(&Element) -> Option<Entity>`.
+- **Rationale**: Canvas, picking, bounds and extent keep their tested code.
+
+### D4. Arc by centre, start and end
+- **Decision**: An arc refers to three points: centre, start, end. Counter-clockwise. Radius = |start − centre|. The end point gives only the end angle. A sweep of 0 becomes 360°.
+- **Rationale**: Fillets share their end points with lines (US1). SolidCraft does the same. The solver (later) adds the rule |end − centre| = radius.
+- **Alternatives**: Centre, radius and two angles (refused: end points cannot be shared).
+
+### D5. Polygon
+- **Decision**: One element with a centre point, radius, sides and rotation (spec FR-006). Its corners are not shared points.
+
+### D6. Projection
+- **Decision**: A projection is stored in the target sketch with its source layer id, source reference and a `lost` flag. It owns read-only points (and for a line, one line element) in the target sketch. These have `link: Some(projection id)`. `Page::refresh_projections` copies the source positions, or sets `lost`.
+- **Rationale**: Constraints bind projected geometry like other geometry (FR-021). The file holds the last geometry, so a lost source still shows (FR-023).
+- **Cycle check**: Before a new projection, a depth-first search over "layer A projects from layer B" links of the page. If the source can reach the target, the projection is refused.
+
+### D7. Changes that are not saved
+- **Decision**: Each tab keeps a copy of the project at the last save or open. "Changed" = `project != saved`.
+- **Rationale**: The panels edit the model directly. A change flag would need a call in each panel. The compare of 10 000 elements takes less than 1 ms.
+- **Alternatives**: A flag set by the command engine (L4 does not exist yet).
+
+### D8. File format: JSON
+- **Decision**: One JSON file, extension `.sketchcraft`, `serde_json`. Top-level object: `format`, `app`, `project`.
+- **Rationale**: Readable, simple to compare in git, and the migration steps can change the raw JSON value before typed reading (as SolidCraft does). f64 values keep full precision.
+- **Alternatives**: A binary format (refused: no need for size; hard to migrate). RON or TOML (refused: deep trees are hard to read in TOML; RON has fewer tools).
+
+### D9. Migration chain
+- **Decision**: `type Step = fn(&mut serde_json::Value) -> Result<(), String>`. `const MIGRATIONS: &[Step]`; entry `i` changes format `i + 1` to `i + 2`. `FORMAT_VERSION = MIGRATIONS.len() + 1`. Open: read `format`; if it is higher than `FORMAT_VERSION`, refuse; else apply the steps from `format - 1`; then typed reading; then `Project::validate`.
+- **Rationale**: The current version follows from the step list, so the two cannot disagree. A new format change is one new step and one new fixture file.
+- **Test of the mechanism now**: Format 1 has no step. A unit test runs `migrate` with test steps (format 1 → 2 → 3) on a test value. The fixture `format-1-sample.json` stays in the repository. Each later format version must open it (FR-055).
+
+### D10. Atomic save
+- **Decision**: Write `<name>.sketchcraft.tmp` in the same folder, flush, then `std::fs::rename` over the target. If a step fails, remove the temporary file and return the error.
+- **Rationale**: The old file stays complete if the save fails (FR-046).
+
+### D11. Hostile files
+- **Decision**: Refuse files larger than 256 MiB before reading. `serde_json` has a recursion limit of 128. After reading, `Project::validate` checks: unique ids, `next_id` larger than all ids, all references valid, all references agree with the constraint table, all numbers finite, radius > 0, sides ≥ 3, each page has one or more layers, the project has one or more pages, no projection cycle.
+- **Rationale**: Principle IV. A damaged file gives an error and no change to open projects.
+
+### D12. Native file windows: `rfd`
+- **Decision**: `rfd::FileDialog` (synchronous) for Open, Save and Save As, with the filter `SketchCraft project (*.sketchcraft)`.
+- **Rationale**: Native look on macOS, Windows and Linux. MIT licence. The frame waits while the window is open. This is normal for a modal file window.
+- **Alternatives**: `egui-file-dialog` (refused: not native). A path field (refused: not usable).
+
+### D13. Copy and paste through the system clipboard
+- **Decision**: Copy writes `{"sketchcraft_geometry": <format>, "sketch": {...}}` with `Context::copy_text`. `Cmd/Ctrl+V` gives `egui::Event::Paste(text)`. The context menu sends `ViewportCommand::RequestPaste`, which gives the same event in the next frame. Paste ignores text that does not parse as SketchCraft geometry, and refuses geometry of a different format version.
+- **Rationale**: egui-winit 0.37 turns `Cmd/Ctrl+V` into a `Paste` event only when the system clipboard holds text. No key event comes through. An internal clipboard thus cannot get the shortcut.
+- **Rule**: While a text field has the keyboard focus, the text field gets the paste, not the sketch.
+- `// shortcut: clipboard geometry must have the same format version, migrate it when a format 2 exists.`
+
+### D14. Active sketch
+- **Decision**: The tab keeps the active layer id for each page id (`BTreeMap<Id, Id>`). The default is the first layer of the page. It is UI state and not in the file.
+- **Rationale**: A change of the active layer is not a change of the project (no "not saved" mark).
+
+### D15. Close and quit with changes
+- **Decision**: Close Project: one modal window with Save, Discard and Cancel. Quit and the window close button: eframe sends `close_requested`. If a tab has changes, send `ViewportCommand::CancelClose` and show one modal window that lists the changed projects, with Save All, Discard All and Cancel. Save All saves each project. A cancelled save window stops the quit.

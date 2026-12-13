@@ -231,7 +231,7 @@ The application opens files of all older format versions. It migrates them to th
 - **FR-028**: A copy MUST hold the selected elements, the points that they refer to, and each constraint that binds only copied geometry. It MUST NOT hold projected geometry.
 - **FR-029**: A paste and an insert MUST keep the source coordinates. Geometry outside the page MUST stay where it lands.
 - **FR-030**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
-- **FR-031**: A copy MUST stay available until the next copy or until the application stops. It MUST work between pages and between open projects.
+- **FR-031**: A copy MUST stay available until the next copy in the system clipboard. It MUST work between pages and between open projects.
 - **FR-032**: The ribbon MUST get the tool with the label Insert from Sketch and the tooltip Insert from Other Page and Sketch (user decision), at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
 - **FR-033**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch.
 - **FR-034**: While the Insert tool is active, the properties panel MUST show the tool: the button Choose Page and Sketch and the name of the chosen sketch. After a valid choice, the button label MUST change to Take This Sketch.
@@ -311,7 +311,7 @@ The application opens files of all older format versions. It migrates them to th
 - Open Recent keeps "No recent projects" (spec 003, FR-005). A later specification fills the recent list.
 - Only points and lines can be projected in this version, as the user asked. Circles and arcs come later.
 - "Break link" (projected geometry becomes normal geometry) is not in this version.
-- The copy stays inside the application. It does not go to the system clipboard. Other applications cannot paste it.
+- The copy goes to the system clipboard as text (plan decision 6). Copy and paste thus also work between two SketchCraft windows. Text that is not SketchCraft geometry does not paste.
 - Spec 002 (FR-027) puts copy and paste also into the application menu. The menu bar has no Edit menu yet. A later specification adds the Edit menu. In this feature, copy and paste use the context menu and the shortcuts.
 - The Modify tools (move, scale, rotate) stay "Coming later" in this feature (user decision). Until they work, the user cannot move pasted geometry that lands outside the page.
 - Undo does not exist yet, so a page delete cannot be undone. The warning window tells the user this.
