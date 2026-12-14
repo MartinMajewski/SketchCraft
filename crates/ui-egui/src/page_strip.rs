@@ -106,8 +106,8 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<ToolKind>) -> Option<
             let text = view.cursor_mm.map_or("X –   Y –".to_owned(), |c| {
                 format!(
                     "X {:.2}   Y {:.2} {}",
-                    unit.from_mm(f64::from(c.x)),
-                    unit.from_mm(f64::from(c.y)),
+                    unit.from_mm(c.x),
+                    unit.from_mm(c.y),
                     unit.suffix()
                 )
             });

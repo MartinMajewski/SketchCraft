@@ -28,6 +28,16 @@ impl Camera {
             )
     }
 
+    fn model_point(&self, screen: Pos2) -> Point {
+        let zoom = f64::from(self.zoom);
+        Point::new(
+            f64::from(self.center.x)
+                + (f64::from(screen.x) - f64::from(self.screen_center.x)) / zoom,
+            f64::from(self.center.y)
+                - (f64::from(screen.y) - f64::from(self.screen_center.y)) / zoom,
+        )
+    }
+
     fn to_model(&self, s: Pos2) -> Pos2 {
         pos2(
             self.center.x + (s.x - self.screen_center.x) / self.zoom,
@@ -428,15 +438,20 @@ pub fn show(
     }
 
     // Snapped cursor marker; its coordinates show in the page strip.
-    view.cursor_mm = cursor.map(|c| {
+    view.cursor_mm = response.hover_pos().map(|screen| {
+        let point = cam.model_point(screen);
         if view.snap_grid && view.grid_mm > 0.0 {
-            (c.to_vec2() / view.grid_mm).round().to_pos2() * view.grid_mm
+            let step = f64::from(view.grid_mm);
+            Point::new(
+                (point.x / step).round() * step,
+                (point.y / step).round() * step,
+            )
         } else {
-            c
+            point
         }
     });
     if let Some(c) = view.cursor_mm {
-        let s = cam.to_screen(Point::new(f64::from(c.x), f64::from(c.y)));
+        let s = cam.to_screen(c);
         let st = Stroke::new(1.0, T.accent);
         painter.line_segment([s - vec2(6.0, 0.0), s + vec2(6.0, 0.0)], st);
         painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
@@ -514,6 +529,20 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inverse_camera_map_uses_both_axes_and_pan() {
+        for zoom in [2.0, 4.0] {
+            let cam = Camera {
+                screen_center: pos2(200.0, 150.0),
+                center: pos2(-3.0, 5.0),
+                zoom,
+            };
+            let point = Point::new(-8.5, -2.0);
+            let screen = pos2(200.0 - 5.5 * zoom, 150.0 + 7.0 * zoom);
+            assert_eq!(cam.model_point(screen), point);
+        }
+    }
 
     #[test]
     fn resize_fits_again_only_after_no_pan_or_zoom() {

@@ -5,6 +5,8 @@ mod cards;
 mod catalogue;
 mod insert_tool;
 mod layers;
+#[cfg(test)]
+mod line_tool;
 mod menu_bar;
 mod page_strip;
 mod project_tool;
@@ -36,7 +38,7 @@ pub struct View {
     /// The canvas size, centre and zoom of the last fit. If the user did not pan or zoom after
     /// it, a new canvas size fits the page again.
     pub fitted: Option<(egui::Vec2, egui::Pos2, f32)>,
-    pub cursor_mm: Option<egui::Pos2>,
+    pub cursor_mm: Option<sketchcraft_geom::Point>,
 }
 
 impl Default for View {
