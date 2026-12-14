@@ -140,3 +140,28 @@ The plan phase adds its technical decisions below the prior art.
 
 ### D15. Close and quit with changes
 - **Decision**: Close Project: one modal window with Save, Discard and Cancel. Quit and the window close button: eframe sends `close_requested`. If a tab has changes, send `ViewportCommand::CancelClose` and show one modal window that lists the changed projects, with Save All, Discard All and Cancel. Save All saves each project. A cancelled save window stops the quit.
+
+### D16. Projection of all shapes (spec revision 5)
+- **Decision**: A projection of an element owns a copy of the source element with the same `Shape` kind, and its own copies of the points of the shape. `Sketch::add_projection(ids, source_layer, source, at: &[Point], shape: Option<&Shape>)` maps the source points in `Shape::points()` order to the new owned points. `update_projection(id, Some((positions, shape)))` copies the positions in the same order and the values (radius, sides, rotation) of the source shape. A projection of a point (`Ref::Point`) owns one point and no element. A projection of a `Shape::Point` element owns one point and one point element.
+- **Rationale**: One rule for all shapes. The order of `Shape::points()` is fixed for each shape, so no map is stored. Constraints bind projected circles and arcs like other ones (FR-021).
+- **File**: Format 1 has not gone to users yet, so the file format does not change its version. `Projection` keeps its fields. The source can now be any element.
+
+### D17. Reference-only layers (FR-064 to FR-066)
+- **Decision**: `Page::pick(p, tol, active)` picks only in the active layer, projected elements included. `Page::hit(p, tol, active) -> Option<(Id, String)>` gives the top visible element of a different layer, for the hover tooltip and the underline in the layers panel. The canvas draws layers that are not active with 50 % opacity (`gamma_multiply(0.5)` at the draw call, no new token). A click on an element in the layers panel makes its layer active.
+- **Rationale**: The rule "visual reference only" lives in one function. Snapping and constraint tools (later) use the same function, so FR-066 holds for them.
+- **Underline**: `layers.rs` gets the layer id to underline from `Tab.hover_layer`. If a collapsed group holds the layer, the group name gets the underline (`CollapsingState::is_open`).
+
+### D18. Tool state and tool lock (FR-069 to FR-071)
+- **Decision**: `RibbonState.tool` stays the single active tool (spec 002). A click on a different tool replaces it, so FR-071 holds with no new code. The state of a layer tool is `SketchApp.layer_tool: Option<LayerTool>` with `LayerTool::Insert(InsertTool)` or `LayerTool::Project(ProjectTool)`. At the start of each frame, `sync_layer_tool` stops the state when `ribbon.tool` is no longer its command (no change to the project).
+- **Lock rule**: `SketchApp::blocked() -> Option<&'static str>` gives "Stop the active tool first." while a layer tool is active. The layers panel, the page strip and the menu bar disable the commands of FR-070 with this tooltip. With the Project tool, the page strip also disables the other page tabs.
+- **Locked active layer**: `RibbonState.sketch_locked: bool`, set each frame from the effective locked state of the active layer. While it is true, all commands of the Sketch tab are disabled with the tooltip "The active layer is locked." (FR-069). The paste context entry uses the same state. `// shortcut: the rule is by tab (Sketch); change to a per-command flag when a Sketch tab command does not change the sketch.`
+
+### D19. Project tool state
+- **Decision**: `ProjectTool { target_page: Id, target_layer: Id, source: Option<Id>, picked: Vec<Ref> }`. Its methods do not use egui: `start` (refuses a locked target), `choose(page, layer)` (refuses the target and a cycle with `Page::can_project_from`), `toggle(Ref)`, `select_all(page)`, `clear`, `candidates(page) -> Vec<Candidate>` (each source point and element, with the state free, picked or done) and `finish(page, ids) -> Result<Vec<Id>, SketchError>`.
+- **Finish**: One clone of the page is the undo point. All projections go into the clone. If one fails, the page does not change (FR-015). A picked point that belongs to a picked element is skipped (spec edge case).
+- **Done**: A candidate is done when the target already has a projection with the same `source_layer` and `source`.
+- **Pick in the tool**: `candidate_at(page, p, tol) -> Option<Ref>`. A point within the tolerance wins over a curve, so a click near a circle centre picks the centre (FR-064).
+
+### D20. Candidate colour
+- **Decision**: One new token `candidate` (teal, `rgb(38, 166, 154)`). Unselected: the token at 60 % opacity, width 1 px. Selected: full opacity, width + 1.5 px, and a glow (a second stroke, width + 6 px, 25 % opacity). Done: the `projected` token.
+- **Check**: A unit test in `theme.rs` makes sure that `candidate` differs from `accent`, `selection`, `constraint`, `projected`, `lost` and the construction colour.

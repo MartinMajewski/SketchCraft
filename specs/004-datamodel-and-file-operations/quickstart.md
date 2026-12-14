@@ -18,7 +18,11 @@ The test suite must include these tests (names can differ):
 | US1, SC-001 | sketch, doc | the sample outline is closed; a corner move changes both edges; delete removes points that nothing uses |
 | US2, FR-013, FR-014 | sketch | each row of the reference table: accepted and refused examples |
 | SC-002, SC-003 | doc | 1 000 random operations (fixed seed): all references valid; each refused operation leaves the project equal |
-| US3 | doc | projection follows its source; read-only; lost after source delete; cycle refused; remove |
+| US3 | doc | projection follows its source; read-only; lost after source delete; cycle refused; remove; each shape kind (point, line, circle, arc, polygon, point element) follows position and values |
+| US8, FR-064, FR-065 | doc | `pick` finds only the active layer, projected included; `hit` names the other layer |
+| US8, FR-062, FR-068 | ui-egui | `ProjectTool`: start refused on a locked target; choose refuses target and cycle; toggle; select all skips done; finish makes all or nothing; a point inside a picked element is skipped |
+| FR-069, FR-070 | ui-egui | the lock rules give the correct tooltip for each state |
+| D20 | ui-egui | `candidate` differs from the other geometry colours |
 | US4 | sketch, io | extract and insert keep coordinates, give fresh ids, keep only inner constraints; clipboard text round trip; other text ignored |
 | US5 | doc | delete page; last page refused |
 | US6, SC-004 | io | save then open gives an equal project (samples and a random project) |
@@ -32,10 +36,10 @@ The test suite must include these tests (names can differ):
 
 Start the application: `cargo run -p sketchcraft`.
 
-1. **Look (SC-001)**: Both sample pages look as in `specs/002-ribbon-structure/screenshot-1440.png`, plus the projected left edge in the Holes layer in the projected colour.
+1. **Look (SC-001)**: Both sample pages show the geometry of `specs/002-ribbon-structure/screenshot-1440.png`, plus the projected left edge in the Holes layer in the projected colour. Layers that are not active show dimmed.
 2. **Shared corner (US1)**: Select the Bottom edge. In the properties panel, change the End x value by 10 mm. The Right edge moves with it.
 3. **Constraint names (US2)**: Select the Right edge. The properties panel shows "Perpendicular — Bottom edge".
-4. **Projection (US3)**: Select the Left edge and change its Start x value. The projected edge in the Holes layer follows in the same frame. Click the projected edge: it is not selected (FR-059).
+4. **Projection (US3)**: Select the Left edge and change its Start x value. The projected edge in the Holes layer follows in the same frame. Make the Holes layer active and click the projected edge: it is selected, its fields are read-only, and the Outline layer is underlined (FR-067).
 5. **Save and open (US6)**:
    1. Select Project > Save. Save as `test.sketchcraft`. The "●" mark goes away.
    2. Change a name. The "●" mark shows.
@@ -61,3 +65,6 @@ Start the application: `cargo run -p sketchcraft`.
     4. Click it. The Logo page shows again, with copies of the four holes. The projected edge is not copied.
     5. Start the tool again and push Esc. The Logo page shows, and nothing changes.
 11. **Screenshots**: Save `screenshot-1440.png` and `screenshot-960.png` in the spec folder.
+12. **Reference layers (FR-064, FR-065)**: Make the Holes layer active. Point to the Top edge: the tooltip says "Outline", and the Outline layer is underlined. Click it: nothing is selected.
+13. **Project tool (US8, SC-011)**: With the Holes layer active, click Project, Choose Sketch, the Outline layer, the Corner fillet, then push Enter. The Holes sketch holds a projected arc. The Left edge shows as done in the preview. Count: 4 clicks and 1 key.
+14. **Tool lock (FR-069 to FR-071)**: Start Project. The layer lock toggles, the page tabs of other pages and Delete This Page are disabled with "Stop the active tool first.". Click the Line tool: Project stops with no change. Lock the Holes layer and make it active: the Sketch tab tools are disabled with "The active layer is locked."

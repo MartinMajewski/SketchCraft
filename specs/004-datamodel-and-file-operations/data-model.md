@@ -89,10 +89,10 @@ Reference table (spec FR-013). The sequence of `refs` is as written. "Curve" = l
 |---|---|---|
 | `id` | `Id` | unique |
 | `source_layer` | `Id` | a different layer of the same page |
-| `source` | `Ref` | a point, or an element with a `Line` shape |
+| `source` | `Ref` | a point or an element of any shape (D16) |
 | `lost` | `bool` | true when the source is gone |
 
-A projection owns the points and the element in its sketch with `link == Some(id)`. A point projection owns 1 point. A line projection owns 2 points and 1 line element.
+A projection owns the points and the element in its sketch with `link == Some(id)`. A projection of a point owns 1 point. A projection of an element owns a copy of the element (same shape kind) and one point for each point of the shape, in `Shape::points()` order (D16).
 
 ### `Sketch`
 Fields: `points`, `elements`, `constraints`, `projections` (all `Vec`, drawing order).
@@ -141,9 +141,11 @@ Operations: `new`, `sample`, `add_page`, `delete_page(index) -> Result` (refuses
 Operations:
 - `layers() -> impl Iterator<Item = LayerView>`: depth-first, drawing order, with the effective visible and locked state (a hidden or locked group hides or locks its children).
 - `layer_mut(id)`, `add_layer`, `delete_layer(id)`: delete marks projections from it as lost (spec edge case).
-- `pick(p, tol) -> Option<ElementRef>`: as today, plus: projected elements are not picked (FR-059).
+- `pick(p, tol, active: Id) -> Option<ElementRef>`: only elements of the active layer, projected elements included (FR-064, FR-067).
+- `hit(p, tol, active: Id) -> Option<(Id, String)>`: the layer id and name of the top visible element of a different layer (FR-065).
+- `can_project_from(target, source) -> Result<(), SketchError>`: the checks of `project` without a change (FR-062).
 - `extent() -> Rect`: as today.
-- `project(ids, target_layer, source_layer, source: Ref) -> Result<Id>`: refuses the same layer (FR-025), a target that is locked, a cycle (FR-024), a source that is not a point or a line.
+- `project(ids, target_layer, source_layer, source: Ref) -> Result<Id>`: refuses the same layer (FR-025), a target that is locked, a cycle (FR-024), a source that does not exist.
 - `remove_projection(target_layer, id)`: removes the projection, its points and element, and the constraints that bind them (US3 scenario 7).
 - `refresh_projections()`: copies source positions, sets `lost` (FR-022, FR-023).
 
@@ -194,11 +196,15 @@ Operations:
 | Field | Type | Note |
 |---|---|---|
 | `modal` | `Option<Modal>` | one modal window at a time |
-| `insert` | `Option<InsertTool>` | the Insert from Sketch tool state |
+| `layer_tool` | `Option<LayerTool>` | `Insert(InsertTool)` or `Project(ProjectTool)` (D18) |
 
 `Modal`: `ConfirmClose(tab)`, `ConfirmQuit`, `ConfirmDeletePage(tab, page)`, `ConfirmUpgrade(tab, save_as: bool)`, `Error(String)`.
 
 `InsertTool`: `{ tab, target_page: Id, target_layer: Id, chosen: Option<(Id, Id)> }` (page id, layer id). Esc or Take This Sketch returns to `target_page` and `target_layer`.
+
+`ProjectTool`: `{ target_page: Id, target_layer: Id, source: Option<Id>, picked: Vec<Ref> }` (D19). `Candidate`: `{ source: Ref, state: Free | Picked | Done }`.
+
+`Tab.hover_layer: Option<Id>`: the layer under the pointer on the canvas, for the underline in the layers panel (D17). UI state, not in the file.
 
 ## Sample content (FR-057)
 
