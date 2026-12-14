@@ -280,6 +280,12 @@ pub fn fit_categories(full: &[f32], icons: &[f32], collapsed: f32, available: f3
     modes
 }
 
+/// The width of a category with buttons of the minimum width `min`. A text wider than `min`
+/// makes its button wider.
+fn category_width(texts: &[f32], min: f32) -> f32 {
+    texts.iter().map(|&t| min.max(t) + 6.0).sum::<f32>() + CATEGORY_PADDING
+}
+
 const BUTTON_FULL: Vec2 = Vec2::new(58.0, 44.0);
 const BUTTON_ICON: Vec2 = Vec2::new(34.0, 44.0);
 const COLLAPSED_WIDTH: f32 = 72.0;
@@ -423,15 +429,32 @@ impl RibbonState {
             .iter()
             .map(|cat| self.promoted(&key(ws, tab, cat), cat))
             .collect();
-        let width = |w: f32| -> Vec<f32> {
+        // A long label makes its button wider than the minimum size.
+        let pad = 2.0 * ui.spacing().button_padding.x;
+        let label = |text: &str| {
+            ui.ctx().fonts_mut(|f| {
+                f.layout_no_wrap(text.to_owned(), egui::FontId::proportional(13.0), T.text)
+                    .size()
+                    .x
+            }) + pad
+        };
+        let width = |labels: bool| -> Vec<f32> {
             promoted
                 .iter()
-                .map(|p| p.len() as f32 * (w + 6.0) + CATEGORY_PADDING)
+                .map(|cmds| {
+                    let texts: Vec<f32> = if labels {
+                        cmds.iter().map(|c| label(c.label)).collect()
+                    } else {
+                        vec![0.0; cmds.len()]
+                    };
+                    let min = if labels { BUTTON_FULL.x } else { BUTTON_ICON.x };
+                    category_width(&texts, min)
+                })
                 .collect()
         };
         let modes = fit_categories(
-            &width(BUTTON_FULL.x),
-            &width(BUTTON_ICON.x),
+            &width(true),
+            &width(false),
             COLLAPSED_WIDTH,
             ui.available_width(),
         );
@@ -686,6 +709,17 @@ mod tests {
         };
         let t = RibbonState::from_prefs(bad);
         assert_eq!((t.workspace, t.tab[0]), (0, 0));
+    }
+
+    #[test]
+    fn long_labels_make_a_category_wider() {
+        let short = category_width(&[30.0, 40.0], BUTTON_FULL.x);
+        assert_eq!(short, 2.0 * (BUTTON_FULL.x + 6.0) + CATEGORY_PADDING);
+        // "Horizontal / Vertical" is wider than the minimum button.
+        assert_eq!(
+            category_width(&[30.0, 140.0], BUTTON_FULL.x),
+            short - BUTTON_FULL.x + 140.0
+        );
     }
 
     #[test]

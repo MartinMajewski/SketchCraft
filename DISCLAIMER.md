@@ -10,7 +10,8 @@ warranties of accuracy, merchantability, fitness for a particular purpose and no
 Results produced with the files, such as geometry, dimensions, constraint solutions and exported
 SVG, DXF, DWG or PDF files, can be wrong. Check them before relying on them for manufacturing,
 for example before sending a job to a laser cutter or engraver, and follow the safety
-instructions of your machine.
+instructions of your machine. Saved project files can become damaged or unreadable; keep backup
+copies of the projects that you need.
 
 ## No liability
 

@@ -207,11 +207,11 @@
 
 ## Phase 10: Polish & cross-cutting concerns
 
-- [ ] T052 [P] Update `docs/architecture.md`: add L3 `crates/io` to the layer table, the model tree of data-model.md "Overview", the `Tab` state and the modal windows.
-- [ ] T053 [P] Add a row to `ATTRIBUTION.md`: design ideas from SolidCraft (shared points with ids, linked projected geometry, arc by centre and end points, format number with a migration step chain), MIT OR Apache-2.0, `crates/sketch`, `crates/doc`, `crates/io`.
-- [ ] T054 Run `scripts/third-party-licenses.sh --check`. Check `NOTICE` and `DISCLAIMER.md`: the project file is a new output that people rely on; if `DISCLAIMER.md` does not cover saved files, add one sentence.
-- [ ] T055 Run all checks of "Before you finish" in `CLAUDE.md`. Do manual check 11 of quickstart.md (screenshots `specs/004-datamodel-and-file-operations/screenshot-1440.png` and `screenshot-960.png`).
-- [ ] T056 Run `/speckit.converge`: compare the code with spec.md FR-001 to FR-071 and SC-001 to SC-012. Add a task for each gap before the merge.
+- [x] T052 [P] Update `docs/architecture.md`: add L3 `crates/io` to the layer table, the model tree of data-model.md "Overview", the `Tab` state and the modal windows.
+- [x] T053 [P] Add a row to `ATTRIBUTION.md`: design ideas from SolidCraft (shared points with ids, linked projected geometry, arc by centre and end points, format number with a migration step chain), MIT OR Apache-2.0, `crates/sketch`, `crates/doc`, `crates/io`.
+- [x] T054 Run `scripts/third-party-licenses.sh --check`. Check `NOTICE` and `DISCLAIMER.md`: the project file is a new output that people rely on; if `DISCLAIMER.md` does not cover saved files, add one sentence.
+- [x] T055 Run all checks of "Before you finish" in `CLAUDE.md`. Do manual check 11 of quickstart.md (screenshots `specs/004-datamodel-and-file-operations/screenshot-1440.png` and `screenshot-960.png`).
+- [x] T056 Run `/speckit.converge`: compare the code with spec.md FR-001 to FR-071 and SC-001 to SC-012. Add a task for each gap before the merge.
 
 ---
 
