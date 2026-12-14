@@ -71,7 +71,7 @@ impl Page {
     }
 
     /// True if `from` projects from `to`, directly or through other layers (depth-first).
-    fn reaches(&self, from: Id, to: Id) -> bool {
+    pub(crate) fn reaches(&self, from: Id, to: Id) -> bool {
         let mut stack = vec![from];
         let mut seen = Vec::new();
         while let Some(id) = stack.pop() {

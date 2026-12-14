@@ -15,6 +15,7 @@ mod theme;
 use egui::{Frame, Margin, Panel, RichText};
 use sketchcraft_doc::{ElementRef, Id, Project, SketchError};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use theme::DARK as T;
 
 const PREFS_KEY: &str = "ribbon";
@@ -55,6 +56,12 @@ impl Default for View {
 
 pub struct Tab {
     pub project: Project,
+    /// A copy of the project at the last save or open (research D7).
+    pub saved: Project,
+    /// The file of the project. `None`: never saved.
+    pub path: Option<PathBuf>,
+    /// The format version of an older file that was opened. A save clears it.
+    pub upgraded_from: Option<u32>,
     pub page: usize,
     /// The selected elements of the current page.
     pub selection: Vec<ElementRef>,
@@ -69,13 +76,23 @@ pub struct Tab {
 impl Tab {
     fn new(project: Project) -> Self {
         Self {
+            saved: project.clone(),
             project,
+            path: None,
+            upgraded_from: None,
             page: 0,
             selection: Vec::new(),
             active_layers: BTreeMap::new(),
             hover_layer: None,
             view: View::default(),
         }
+    }
+
+    /// True if the project has changes that are not saved. A compare of the full project is
+    /// fast enough for each frame (research D7).
+    // shortcut: compares the full project, use a change counter when the command engine (L4) exists.
+    pub fn changed(&self) -> bool {
+        self.project != self.saved
     }
 
     /// The layer of the active sketch of the current page. The default is the first layer.
@@ -169,7 +186,31 @@ pub(crate) enum Modal {
         projection: Id,
         name: String,
     },
+    /// Close the project of tab `tab`, which has changes that are not saved.
+    ConfirmClose {
+        tab: usize,
+    },
+    /// Quit with projects that have changes that are not saved (research D15).
+    ConfirmQuit,
     Error(String),
+}
+
+const FILE_FILTER: (&str, &[&str]) = ("SketchCraft project", &["sketchcraft"]);
+
+/// The same file always gives the same path, so an open file is found again (US6 scenario 6).
+fn canonical(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&path).unwrap_or(path)
+}
+
+/// Adds the extension `.sketchcraft` if the file window did not add it.
+fn with_extension(path: PathBuf) -> PathBuf {
+    if path.extension().is_some_and(|e| e == "sketchcraft") {
+        path
+    } else {
+        let mut s = path.into_os_string();
+        s.push(".sketchcraft");
+        PathBuf::from(s)
+    }
 }
 
 /// The modal window that removes the projection of the selected element, if it is projected.
@@ -196,6 +237,8 @@ pub struct SketchApp {
     ribbon_height: f32,
     about_open: bool,
     modal: Option<Modal>,
+    /// Set after Save All or Discard All: the next close request quits.
+    quit_confirmed: bool,
     /// The active layer tool and the index of its tab.
     layer_tool: Option<(usize, LayerTool)>,
 }
@@ -220,6 +263,7 @@ impl SketchApp {
             ribbon_height: 90.0,
             about_open: false,
             modal: None,
+            quit_confirmed: false,
             layer_tool: None,
         }
     }
@@ -239,15 +283,19 @@ impl SketchApp {
                     })
                     .inner_margin(Margin::symmetric(10, 5))
                     .show(ui, |ui| {
-                        let text = RichText::new(&tab.project.name).color(if selected {
-                            T.text
+                        let name = if tab.changed() {
+                            format!("{} ●", tab.project.name)
                         } else {
-                            T.text_dim
-                        });
-                        if ui
-                            .add(egui::Label::new(text).sense(egui::Sense::click()))
-                            .clicked()
-                        {
+                            tab.project.name.clone()
+                        };
+                        let text =
+                            RichText::new(name).color(if selected { T.text } else { T.text_dim });
+                        let label = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+                        let label = match &tab.path {
+                            Some(p) => label.on_hover_text(p.display().to_string()),
+                            None => label,
+                        };
+                        if label.clicked() {
                             self.active = i;
                         }
                         if ui
@@ -263,7 +311,7 @@ impl SketchApp {
                 self.new_project();
             }
             if let Some(i) = close {
-                self.close_project(i);
+                self.request_close(i);
             }
         });
     }
@@ -294,9 +342,108 @@ impl SketchApp {
         match action {
             About => self.about_open = true,
             NewProject => self.new_project(),
-            CloseProject => self.close_project(self.active),
-            // eframe saves the preferences when the window closes (FR-010).
+            Open => self.open(),
+            Save => {
+                self.save_or_report(self.active, false);
+            }
+            SaveAs => {
+                self.save_or_report(self.active, true);
+            }
+            CloseProject => self.request_close(self.active),
+            // The close request comes back in the next frame and asks for changes (research
+            // D15). eframe saves the preferences when the window closes (FR-010).
             Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        }
+    }
+
+    /// Stops an active tool with no change, before a close or a quit (spec edge cases).
+    fn stop_tool(&mut self) {
+        self.ribbon.stop_tool();
+        self.layer_tool = None;
+    }
+
+    /// Close Project and "×": asks first if the project has changes (FR-047).
+    fn request_close(&mut self, i: usize) {
+        self.stop_tool();
+        match self.tabs.get(i) {
+            Some(t) if t.changed() => self.modal = Some(Modal::ConfirmClose { tab: i }),
+            _ => self.close_project(i),
+        }
+    }
+
+    /// Opens a project file in a new tab. If the file is open already, its tab becomes active.
+    fn open(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter(FILE_FILTER.0, FILE_FILTER.1)
+            .pick_file()
+        else {
+            return;
+        };
+        let path = canonical(path);
+        if let Some(i) = self
+            .tabs
+            .iter()
+            .position(|t| t.path.as_deref() == Some(&*path))
+        {
+            self.active = i;
+            return;
+        }
+        match sketchcraft_io::open(&path) {
+            Ok(o) => {
+                let mut tab = Tab::new(o.project);
+                tab.path = Some(path);
+                tab.upgraded_from = o.upgraded_from;
+                self.tabs.push(tab);
+                self.active = self.tabs.len() - 1;
+            }
+            Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+        }
+    }
+
+    /// Saves tab `i`. `ask` or a project with no file opens the file window first. `Ok(false)`:
+    /// the user cancelled the file window.
+    fn save_tab(&mut self, i: usize, ask: bool) -> Result<bool, sketchcraft_io::FileError> {
+        let Some(tab) = self.tabs.get_mut(i) else {
+            return Ok(false);
+        };
+        let path = match (&tab.path, ask) {
+            (Some(p), false) => p.clone(),
+            _ => match rfd::FileDialog::new()
+                .add_filter(FILE_FILTER.0, FILE_FILTER.1)
+                .set_file_name(format!("{}.sketchcraft", tab.project.name))
+                .save_file()
+            {
+                Some(p) => with_extension(p),
+                None => return Ok(false),
+            },
+        };
+        sketchcraft_io::save(&path, &tab.project)?;
+        tab.saved = tab.project.clone();
+        tab.path = Some(canonical(path));
+        tab.upgraded_from = None;
+        Ok(true)
+    }
+
+    /// [`Self::save_tab`], with an error window if the save fails. True if the file is saved.
+    fn save_or_report(&mut self, i: usize, ask: bool) -> bool {
+        match self.save_tab(i, ask) {
+            Ok(saved) => saved,
+            Err(e) => {
+                self.modal = Some(Modal::Error(e.to_string()));
+                false
+            }
+        }
+    }
+
+    /// Quit and the window close button: if a project has changes, stop the close and ask.
+    fn check_quit(&mut self, ctx: &egui::Context) {
+        if self.quit_confirmed || !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        self.stop_tool();
+        if self.tabs.iter().any(Tab::changed) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.modal = Some(Modal::ConfirmQuit);
         }
     }
 }
@@ -308,6 +455,7 @@ impl eframe::App for SketchApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.check_quit(&ctx);
         // The state at the frame start tells if a click or Esc was for a menu or About (R4).
         let menu_open = egui::Popup::is_any_open(&ctx) || self.about_open || self.modal.is_some();
         if !self.about_open
@@ -490,58 +638,103 @@ impl SketchApp {
         let Some(modal) = &self.modal else {
             return;
         };
-        let mut confirmed = false;
+        let name = |i: usize| self.tabs.get(i).map_or("", |t| t.project.name.as_str());
+        let (text, buttons): (String, &[&str]) = match modal {
+            Modal::ConfirmRemoveProjection { name, .. } => (
+                format!(
+                    "Remove the projection of \"{name}\"? Its constraints in this sketch go away too."
+                ),
+                &["Cancel", "Remove"],
+            ),
+            Modal::ConfirmClose { tab } => (
+                format!("Save the changes to \"{}\"?", name(*tab)),
+                &["Save", "Discard", "Cancel"],
+            ),
+            Modal::ConfirmQuit => (
+                std::iter::once("These projects have changes that are not saved:".to_owned())
+                    .chain(
+                        self.tabs
+                            .iter()
+                            .filter(|t| t.changed())
+                            .map(|t| format!("  • {}", t.project.name)),
+                    )
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                &["Save All", "Discard All", "Cancel"],
+            ),
+            Modal::Error(text) => (text.clone(), &["OK"]),
+        };
         let response = egui::Modal::new(egui::Id::unique("modal")).show(ctx, |ui| {
             ui.set_max_width(360.0);
-            let (text, ok) = match modal {
-                Modal::ConfirmRemoveProjection { name, .. } => (
-                    format!(
-                        "Remove the projection of \"{name}\"? Its constraints in this sketch go away too."
-                    ),
-                    Some("Remove"),
-                ),
-                Modal::Error(text) => (text.clone(), None),
-            };
             ui.label(text);
             ui.add_space(8.0);
-            ui.horizontal(|ui| match ok {
-                Some(ok) => {
-                    let cancel = ui.button("Cancel").clicked();
-                    confirmed = ui.button(ok).clicked();
-                    cancel || confirmed
+            ui.horizontal(|ui| {
+                let mut choice = None;
+                for &b in buttons {
+                    if ui.button(b).clicked() {
+                        choice = Some(b);
+                    }
                 }
-                None => ui.button("OK").clicked(),
+                choice
             })
             .inner
         });
-        if !(response.inner || response.should_close()) {
+        // Esc and a click outside do the same as Cancel.
+        let Some(choice) = response
+            .inner
+            .or_else(|| response.should_close().then_some("Cancel"))
+        else {
             return;
-        }
+        };
         let Some(modal) = self.modal.take() else {
             return;
         };
-        if let (
-            true,
-            Modal::ConfirmRemoveProjection {
-                tab,
-                page,
-                layer,
-                projection,
-                ..
-            },
-        ) = (confirmed, modal)
-            && let Some(t) = self.tabs.get_mut(tab)
-        {
-            let result = t
-                .project
-                .pages
-                .get_mut(page)
-                .map(|p| p.remove_projection(layer, projection));
-            t.selection.clear();
-            if let Some(Err(e)) = result {
-                self.modal = Some(Modal::Error(e.to_string()));
+        match (modal, choice) {
+            (
+                Modal::ConfirmRemoveProjection {
+                    tab,
+                    page,
+                    layer,
+                    projection,
+                    ..
+                },
+                "Remove",
+            ) => {
+                if let Some(t) = self.tabs.get_mut(tab) {
+                    let result = t
+                        .project
+                        .pages
+                        .get_mut(page)
+                        .map(|p| p.remove_projection(layer, projection));
+                    t.selection.clear();
+                    if let Some(Err(e)) = result {
+                        self.modal = Some(Modal::Error(e.to_string()));
+                    }
+                }
             }
+            (Modal::ConfirmClose { tab }, "Save") => {
+                if self.save_or_report(tab, false) {
+                    self.close_project(tab);
+                }
+            }
+            (Modal::ConfirmClose { tab }, "Discard") => self.close_project(tab),
+            (Modal::ConfirmQuit, "Save All") => {
+                let changed: Vec<usize> = (0..self.tabs.len())
+                    .filter(|&i| self.tabs[i].changed())
+                    .collect();
+                // A cancelled or failed save stops the quit.
+                if changed.into_iter().all(|i| self.save_or_report(i, false)) {
+                    self.quit(ctx);
+                }
+            }
+            (Modal::ConfirmQuit, "Discard All") => self.quit(ctx),
+            _ => {}
         }
+    }
+
+    fn quit(&mut self, ctx: &egui::Context) {
+        self.quit_confirmed = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 
@@ -642,6 +835,24 @@ mod tests {
         assert!(remove_request(&tab, 3).is_none());
         tab.selection = vec![projected, plain];
         assert!(remove_request(&tab, 3).is_none());
+    }
+
+    #[test]
+    fn changed_follows_the_saved_copy() {
+        let mut tab = Tab::new(Project::sample("t"));
+        assert!(!tab.changed());
+        tab.project.pages[0].name.push('x');
+        assert!(tab.changed());
+        tab.saved = tab.project.clone();
+        assert!(!tab.changed());
+    }
+
+    #[test]
+    fn save_path_gets_the_extension_once() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(with_extension(p("/a/b")), p("/a/b.sketchcraft"));
+        assert_eq!(with_extension(p("/a/b.sketchcraft")), p("/a/b.sketchcraft"));
+        assert_eq!(with_extension(p("/a/b.v2")), p("/a/b.v2.sketchcraft"));
     }
 
     #[test]

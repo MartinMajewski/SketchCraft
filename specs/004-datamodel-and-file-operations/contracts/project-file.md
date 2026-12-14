@@ -19,7 +19,7 @@
 
 | Key | Rule |
 |---|---|
-| `format` | Integer ≥ 1. Read first, before all other keys. |
+| `format` | Integer ≥ 1. Read after `app` and before `project`. |
 | `app` | Must be `"SketchCraft"`. Else: "This file is not a SketchCraft project." |
 | `project` | The project. Its shape depends on `format`. |
 

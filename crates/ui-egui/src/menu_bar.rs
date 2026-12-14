@@ -8,6 +8,9 @@ use egui::{Button, Key, KeyboardShortcut, Modifiers, RichText};
 pub enum MenuAction {
     About,
     NewProject,
+    Open,
+    Save,
+    SaveAs,
     CloseProject,
     Quit,
 }
@@ -45,6 +48,18 @@ const fn cmd(label: &'static str, action: Option<MenuAction>, key: Option<Key>) 
     }
 }
 
+/// A command with `Cmd/Ctrl+Shift+key`.
+const fn cmd_shift(label: &'static str, action: MenuAction, key: Key) -> Entry {
+    Entry::Command {
+        label,
+        action: Some(action),
+        shortcut: Some(KeyboardShortcut::new(
+            Modifiers::COMMAND.plus(Modifiers::SHIFT),
+            key,
+        )),
+    }
+}
+
 use Entry::Separator as SEP;
 use MenuAction::*;
 
@@ -64,11 +79,14 @@ pub const MENUS: &[Menu] = &[
         title: "Project",
         entries: &[
             cmd("New", Some(NewProject), Some(Key::N)),
-            cmd("Open…", None, Some(Key::O)),
+            cmd("Open…", Some(Open), Some(Key::O)),
             Entry::Submenu {
                 label: "Open Recent",
                 entries: &[cmd("No recent projects", None, None)],
             },
+            SEP,
+            cmd("Save", Some(Save), Some(Key::S)),
+            cmd_shift("Save As…", SaveAs, Key::S),
             SEP,
             cmd("Project Settings", None, None),
             SEP,
@@ -161,6 +179,8 @@ pub fn shortcuts(ctx: &egui::Context) -> Option<MenuAction> {
     for menu in MENUS {
         commands(menu.entries, &mut all);
     }
+    // `Cmd+S` also matches `Cmd+Shift+S`, so the shortcuts with Shift go first.
+    all.sort_by_key(|(_, _, s)| !s.is_some_and(|s| s.modifiers.shift));
     ctx.input_mut(|i| {
         all.iter()
             .find_map(|(_, action, shortcut)| match (action, shortcut) {
@@ -224,7 +244,7 @@ mod tests {
             got,
             [
                 "◆ SketchCraft: About | - | Settings | Update | - | Quit",
-                "Project: New | Open… | Open Recent > No recent projects | - | Project Settings | - | Close Project",
+                "Project: New | Open… | Open Recent > No recent projects | - | Save | Save As… | - | Project Settings | - | Close Project",
                 "View: Coming later",
                 "Window: Coming later",
                 "Help: Coming later",
@@ -233,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn only_four_commands_have_an_action() {
+    fn only_these_commands_have_an_action() {
         let enabled: Vec<_> = all_commands()
             .into_iter()
             .filter_map(|(label, action, _)| action.map(|a| (label, a)))
@@ -244,6 +264,9 @@ mod tests {
                 ("About", About),
                 ("Quit", Quit),
                 ("New", NewProject),
+                ("Open…", Open),
+                ("Save", Save),
+                ("Save As…", SaveAs),
                 ("Close Project", CloseProject)
             ]
         );
@@ -254,12 +277,12 @@ mod tests {
         let keys: Vec<_> = all_commands().into_iter().filter_map(|c| c.2).collect();
         for (i, k) in keys.iter().enumerate() {
             assert!(!keys[..i].contains(k), "duplicate shortcut {k:?}");
-            // Reserved by the search and the ribbon (FR-014).
-            assert_ne!(k.logical_key, Key::S);
+            // Reserved by the search and the ribbon (FR-014). `S` is reserved with no modifier.
+            assert!(k.modifiers.command);
             assert_ne!(k.logical_key, Key::K);
             assert_ne!(k.logical_key, Key::Escape);
         }
-        assert_eq!(keys.len(), 5);
+        assert_eq!(keys.len(), 7);
     }
 
     #[test]

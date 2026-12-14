@@ -2969,6 +2969,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "sketchcraft-ui-egui",
+ "winit",
 ]
 
 [[package]]
@@ -2994,6 +2995,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sketchcraft-doc",
+ "sketchcraft-geom",
  "sketchcraft-sketch",
 ]
 

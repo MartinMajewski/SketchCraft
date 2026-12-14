@@ -22,8 +22,11 @@ The title of the SketchCraft menu is the logo "◆ SketchCraft" (FR-001a). The s
 | Entry | State | Shortcut |
 |---|---|---|
 | New | enabled | `Cmd/Ctrl+N` |
-| Open… | Later | `Cmd/Ctrl+O` (shows when enabled) |
+| Open… | enabled (spec 004) | `Cmd/Ctrl+O` |
 | Open Recent ▸ | submenu: "No recent projects" (disabled) | — |
+| *separator* | | |
+| Save | enabled (spec 004) | `Cmd/Ctrl+S` |
+| Save As… | enabled (spec 004) | `Cmd/Ctrl+Shift+S` |
 | *separator* | | |
 | Project Settings | Later | — |
 | *separator* | | |
@@ -35,4 +38,4 @@ Each menu has one entry: "Coming later" (disabled).
 
 ## Reserved keys (FR-014)
 
-The menu MUST NOT use these keys: `S`, `Cmd/Ctrl+K`, Esc. They belong to the command search and the ribbon (spec 002).
+The menu MUST NOT use these keys: `S` with no modifier, `Cmd/Ctrl+K`, Esc. They belong to the command search and the ribbon (spec 002).

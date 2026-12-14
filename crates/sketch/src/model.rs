@@ -116,6 +116,26 @@ impl Shape {
         Some(s)
     }
 
+    /// The value rules: radius > 0, sides >= 3, finite rotation (data-model.md, `Shape`).
+    pub fn check_values(&self) -> Result<(), SketchError> {
+        match *self {
+            Shape::Circle { radius, .. } | Shape::Polygon { radius, .. }
+                if !radius.is_finite() || radius <= 0.0 =>
+            {
+                Err(SketchError::BadValue(
+                    "A radius must be a number of more than 0 mm.",
+                ))
+            }
+            Shape::Polygon { sides, .. } if sides < 3 => Err(SketchError::BadValue(
+                "A polygon must have 3 or more sides.",
+            )),
+            Shape::Polygon { rotation_deg, .. } if !rotation_deg.is_finite() => {
+                Err(SketchError::BadValue("A rotation must be a number."))
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub const fn kind(&self) -> &'static str {
         match self {
             Shape::Point { .. } => "Point",
@@ -248,22 +268,7 @@ impl Sketch {
                 ));
             }
         }
-        match *shape {
-            Shape::Circle { radius, .. } | Shape::Polygon { radius, .. }
-                if !radius.is_finite() || radius <= 0.0 =>
-            {
-                Err(SketchError::BadValue(
-                    "A radius must be a number of more than 0 mm.",
-                ))
-            }
-            Shape::Polygon { sides, .. } if sides < 3 => Err(SketchError::BadValue(
-                "A polygon must have 3 or more sides.",
-            )),
-            Shape::Polygon { rotation_deg, .. } if !rotation_deg.is_finite() => {
-                Err(SketchError::BadValue("A rotation must be a number."))
-            }
-            _ => Ok(()),
-        }
+        shape.check_values()
     }
 
     /// Adds a free point. An element or a constraint can then use it.

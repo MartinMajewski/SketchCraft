@@ -3,6 +3,7 @@
 mod projection;
 mod sample;
 mod showcase;
+mod validate;
 
 use serde::{Deserialize, Serialize};
 use sketchcraft_geom::{Point, Rect, Unit};
