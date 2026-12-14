@@ -1,13 +1,13 @@
 SketchCraft
 Copyright (c) 2026 SketchCraft contributors.
-Licensed under the MIT License or the Apache License, Version 2.0, at your option
+The code is licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
 Branding and artwork
 
-SketchCraft has no brand material yet (no logo, app icon or icon artwork). When it gets some, its
-terms go in LICENSE-BRAND and this section names the files it covers. Until then everything in
-this repository is under MIT OR Apache-2.0, apart from third-party material.
+The SketchCraft contributors own the original SVG artwork in assets/icons/scene-tree/.
+LICENSE-BRAND gives its terms under LicenseRef-SketchCraft-Brand.
+Request permission through https://github.com/MartinMajewski/SketchCraft/issues.
 
 Third-party material
 

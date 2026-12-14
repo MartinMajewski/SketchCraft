@@ -9,22 +9,22 @@ The user approved the [specification](spec.md), the [plan](plan.md) and the artw
 
 ## Phase 2 — Shared renderer
 
-- [ ] T003 Declare the private icon module in `crates/ui-egui/src/lib.rs`. Implement fallible SVG rasterization in `crates/ui-egui/src/scene_tree_icons.rs`. Upload premultiplied RGBA pixels.
-- [ ] T004 Implement the context-local texture cache in `crates/ui-egui/src/scene_tree_icons.rs`. Apply [data-model.md](data-model.md) fields `IconCache.pixel_size` and `IconCache.handles`. Tint the texture at paint time.
-- [ ] T005 Test malformed input, 1× and 2× rasterization, texture reuse across tints, and cache replacement in `crates/ui-egui/src/scene_tree_icons.rs`.
+- [X] T003 Declare the private icon module in `crates/ui-egui/src/lib.rs`. Implement fallible SVG rasterization in `crates/ui-egui/src/scene_tree_icons.rs`. Upload premultiplied RGBA pixels.
+- [X] T004 Implement the context-local texture cache in `crates/ui-egui/src/scene_tree_icons.rs`. Apply [data-model.md](data-model.md) fields `IconCache.pixel_size` and `IconCache.handles`. Tint the texture at paint time.
+- [X] T005 Test malformed input, 1× and 2× rasterization, texture reuse across tints, and cache replacement in `crates/ui-egui/src/scene_tree_icons.rs`.
 
 ## Phase 3 — US1, identify each row type (P1)
 
 The first usable increment shows three distinct silhouettes. In Structure sample, expand a group and its layer. Check the three roles in grayscale. Collapse the parent and check its image.
 
-- [ ] T006 [US1] Add role and collapse tests in `crates/ui-egui/src/layers.rs`. Include a nested group, an empty layer, a renamed row and an expanded layer.
-- [ ] T007 [P] [US1] Draw the original tabbed folder in `assets/icons/scene-tree/group.svg`. Follow the [master contract](contracts/layers-panel.md).
-- [ ] T008 [P] [US1] Draw the original folded sheet in `assets/icons/scene-tree/layer.svg`.
-- [ ] T009 [P] [US1] Draw the original open three-point chain in `assets/icons/scene-tree/geometry.svg`.
-- [ ] T010 [US1] Embed the three masters in `crates/ui-egui/src/scene_tree_icons.rs`. Apply [data-model.md](data-model.md) field `IconCache.role`. On render failure, try the generic image once.
-- [ ] T011 [US1] Integrate the images in `crates/ui-egui/src/layers.rs`. Keep group labels passive. Give each selectable image and name one response. Preserve the accessible name and focus order. Retain the text action if both images fail.
-- [ ] T012 [US1] Verify image and name accessibility in `crates/ui-egui/src/layers.rs`. Check the row name, selectable role and absence of an extra image focus stop. Check membership, counts, order, indentation and disclosure against spec 007.
-- [ ] T013 [US1] Credit the three actual asset paths in `ATTRIBUTION.md`. Record SketchCraft contributors and LicenseRef-SketchCraft-Brand. Credit the SolidCraft implementation idea separately with its revision and UI code path. Run `cargo test -p sketchcraft-ui-egui`.
+- [X] T006 [US1] Add role and collapse tests in `crates/ui-egui/src/layers.rs`. Include a nested group, an empty layer, a renamed row and an expanded layer.
+- [X] T007 [P] [US1] Draw the original tabbed folder in `assets/icons/scene-tree/group.svg`. Follow the [master contract](contracts/layers-panel.md).
+- [X] T008 [P] [US1] Draw the original folded sheet in `assets/icons/scene-tree/layer.svg`.
+- [X] T009 [P] [US1] Draw the original open three-point chain in `assets/icons/scene-tree/geometry.svg`.
+- [X] T010 [US1] Embed the three masters in `crates/ui-egui/src/scene_tree_icons.rs`. Apply [data-model.md](data-model.md) field `IconCache.role`. On render failure, try the generic image once.
+- [X] T011 [US1] Integrate the images in `crates/ui-egui/src/layers.rs`. Keep group labels passive. Give each selectable image and name one response. Preserve the accessible name and focus order. Retain the text action if both images fail.
+- [X] T012 [US1] Verify image and name accessibility in `crates/ui-egui/src/layers.rs`. Check the row name, selectable role and absence of an extra image focus stop. Check membership, counts, order, indentation and disclosure against spec 007.
+- [X] T013 [US1] Credit the three actual asset paths in `ATTRIBUTION.md`. Record SketchCraft contributors and LicenseRef-SketchCraft-Brand. Credit the SolidCraft implementation idea separately with its revision and UI code path. Run `cargo test -p sketchcraft-ui-egui`.
 
 ## Phase 4 — US2, identify geometry and use the controls (P2)
 

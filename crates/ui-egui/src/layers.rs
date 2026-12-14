@@ -1,6 +1,7 @@
 //! Left panel: the layer tree of the page and the elements of each sketch, with visibility and
 //! lock toggles. A click on a layer name makes its sketch the active sketch.
 use crate::project_tool::reason;
+use crate::scene_tree_icons::Role;
 use crate::{Guarded, LayerTool, Tab, ToolKind, cards::side_header, lock_reason, theme::DARK as T};
 use egui::{RichText, collapsing_header::CollapsingState};
 use sketchcraft_doc::{ElementRef, Id, Layer, LayerNode};
@@ -41,6 +42,23 @@ fn holds(nodes: &[LayerNode], id: Id) -> bool {
         LayerNode::Layer(l) => l.id == id,
         LayerNode::Group(g) => holds(&g.children, id),
     })
+}
+
+fn row_label(
+    ui: &mut egui::Ui,
+    selected: bool,
+    role: Role,
+    name: RichText,
+    tint: Option<egui::Color32>,
+) -> egui::Response {
+    let mut atoms = egui::Atoms::new(match tint {
+        Some(color) => name.color(color),
+        None => name,
+    });
+    if let Some(icon) = role.atom(ui, tint) {
+        atoms.push_left(icon);
+    }
+    ui.selectable_label(selected, atoms)
 }
 
 /// The state that each row needs.
@@ -112,12 +130,6 @@ fn layer_ui(
         );
         let size = egui::TextStyle::Button.resolve(ui.style()).size;
         let mut name = RichText::new(&layer.name).strong().size(size + 1.0);
-        if rows.active == Some(layer.id) {
-            name = name.color(T.accent);
-        }
-        if rows.source == Some(layer.id) {
-            name = name.color(T.candidate);
-        }
         if rows.underline == Some(layer.id) {
             name = name.underline();
         }
@@ -125,16 +137,22 @@ fn layer_ui(
             .choose
             .as_ref()
             .and_then(|m| m.get(&layer.id).cloned().flatten());
-        if refused.is_some() {
-            name = name.color(T.text_dim.gamma_multiply(0.6));
-        }
+        let tint = if refused.is_some() {
+            Some(T.text_dim.gamma_multiply(0.6))
+        } else if rows.source == Some(layer.id) {
+            Some(T.candidate)
+        } else if rows.active == Some(layer.id) {
+            Some(T.accent)
+        } else {
+            None
+        };
         let tip = match (&rows.choose, &refused) {
             (Some(_), Some(why)) => why.as_str(),
             (Some(_), None) => rows.choose_tip,
             (None, _) if rows.tool_active => "Stop the active tool first.",
             (None, _) => "Make this the active sketch",
         };
-        let r = ui.selectable_label(false, name).on_hover_text(tip);
+        let r = row_label(ui, false, Role::Layer, name, tint).on_hover_text(tip);
         if r.clicked() {
             match (&rows.choose, refused, rows.tool_active) {
                 (Some(_), None, _) => clicks.choose = Some(layer.id),
@@ -156,14 +174,15 @@ fn layer_ui(
                             layer: layer.id,
                             element: e.id,
                         };
-                        let text = if shown && e.visible {
-                            RichText::new(&e.name)
-                        } else {
-                            RichText::new(&e.name).color(T.text_dim)
-                        };
-                        if ui
-                            .selectable_label(rows.selection.contains(&r), text)
-                            .clicked()
+                        let tint = (!(shown && e.visible)).then_some(T.text_dim);
+                        if row_label(
+                            ui,
+                            rows.selection.contains(&r),
+                            Role::Geometry,
+                            RichText::new(&e.name),
+                            tint,
+                        )
+                        .clicked()
                             && !rows.tool_active
                         {
                             let shift = ui.input(|i| i.modifiers.shift);
@@ -210,6 +229,7 @@ fn nodes_ui(
                         if underline {
                             name = name.underline();
                         }
+                        Role::Group.show(ui);
                         ui.label(name);
                     })
                     .body(|ui| nodes_ui(ui, &mut g.children, shown, rows, clicks, expanded_layers));
@@ -394,6 +414,25 @@ mod tests {
             text.pos + text.galley.size() / 2.0
         }
 
+        fn image(&self, label: &str) -> &egui::epaint::Mesh {
+            let text = self.labels(label).next().unwrap();
+            let center = text.pos + text.galley.size() / 2.0;
+            self.output
+                .shapes
+                .iter()
+                .find_map(|shape| {
+                    let egui::Shape::Mesh(mesh) = &shape.shape else {
+                        return None;
+                    };
+                    let bounds = mesh.calc_bounds();
+                    (mesh.texture_id != egui::TextureId::default()
+                        && (bounds.center().y - center.y).abs() < 3.0
+                        && (0.0..12.0).contains(&(text.pos.x - bounds.right())))
+                    .then_some(mesh.as_ref())
+                })
+                .unwrap_or_else(|| panic!("Missing image for {label}"))
+        }
+
         fn control(&self, row: &str, glyph: &str) -> egui::Pos2 {
             let row = self.pos(row);
             self.labels(glyph)
@@ -431,6 +470,64 @@ mod tests {
                 .layer
                 .id
         }
+    }
+
+    #[test]
+    fn row_icons_follow_roles_through_rename_and_disclosure() {
+        use crate::scene_tree_icons::Role;
+
+        let mut panel = Panel::new(sketchcraft_doc::Project::showcase("Panel"));
+        let folder = panel.image("Features");
+        assert_eq!(folder.texture_id, panel.image("Details").texture_id);
+        assert_eq!(
+            folder.texture_id,
+            Role::Group.texture(&panel.ctx).unwrap().id()
+        );
+        let sheet = panel.image("Centre lines").texture_id;
+        assert_eq!(sheet, Role::Layer.texture(&panel.ctx).unwrap().id());
+        assert_ne!(folder.texture_id, sheet);
+        assert_eq!(panel.labels("Axis X").count(), 0);
+
+        panel.press(panel.control("Centre lines", "▸"));
+        assert_ne!(panel.image("Axis X").texture_id, sheet);
+        panel.press(panel.control("Centre lines", "▾"));
+        assert_eq!(panel.labels("Axis X").count(), 0);
+        assert_eq!(panel.image("Centre lines").texture_id, sheet);
+
+        panel.press(panel.pos("+"));
+        let name = format!("Layer {}", panel.tab.project.pages[0].layers().len());
+        panel.control(&name, "0");
+        let empty = panel.layer(&name);
+        panel.tab.project.pages[0].layer_mut(empty).unwrap().name = "Empty".into();
+        panel.refresh();
+        assert_eq!(panel.image("Empty").texture_id, sheet);
+    }
+
+    #[test]
+    fn row_image_has_no_accessibility_node() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        panel.ctx.enable_accesskit();
+        panel.refresh();
+        let nodes = &panel
+            .output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .unwrap()
+            .nodes;
+        let mut holes = nodes
+            .iter()
+            .filter(|(_, node)| node.label() == Some("Holes"));
+        let (_, row) = holes.next().unwrap();
+        assert!(holes.next().is_none());
+        assert_eq!(row.role(), egui::accesskit::Role::Button);
+        assert!(row.supports_action(egui::accesskit::Action::Focus));
+        assert!(row.children().is_empty());
+        assert!(
+            !nodes
+                .iter()
+                .any(|(_, node)| node.role() == egui::accesskit::Role::Image)
+        );
     }
 
     #[test]
@@ -506,6 +603,7 @@ mod tests {
         let centre = panel.layer("Centre lines");
         let active = panel.tab.active_layer();
         panel.tab.hover_layer = Some(centre);
+        let folder = panel.image("Reference").texture_id;
         panel.press(panel.control("Centre lines", "▸"));
         assert_eq!(panel.labels("Axis X").count(), 1);
         let group = panel.control("Reference", "–");
@@ -515,6 +613,7 @@ mod tests {
         panel.press(disclosure);
         panel.refresh();
         assert_eq!(panel.labels("Centre lines").count(), 0);
+        assert_eq!(panel.image("Reference").texture_id, folder);
         assert!(
             panel
                 .labels("Reference")

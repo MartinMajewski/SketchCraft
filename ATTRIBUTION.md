@@ -7,3 +7,5 @@
 | Design ideas for the data model: shared points with ids, linked projected geometry, arc by centre and end points, format number with a chain of migration steps | [SolidCraft](https://github.com/tangency-labs/solidcraft) | MIT OR Apache-2.0 | `crates/sketch`, `crates/doc`, `crates/io` |
 | Spec-driven workflow templates and commands | [GitHub Spec Kit](https://github.com/github/spec-kit) | MIT | `.specify/`, `.agents/commands/` |
 | UI toolkit | [egui / eframe](https://github.com/emilk/egui) | MIT OR Apache-2.0 | dependency |
+| Original scene tree artwork | SketchCraft contributors | LicenseRef-SketchCraft-Brand | `assets/icons/scene-tree/group.svg`, `assets/icons/scene-tree/layer.svg`, `assets/icons/scene-tree/geometry.svg` |
+| Separate the SVG masters, row roles and texture cache | [SolidCraft, revision 3e8251a58b](https://github.com/tangency-labs/solidcraft/tree/3e8251a58b), `crates/look/src/icons.rs` and `crates/ui-egui/src/icons.rs` | MIT OR Apache-2.0 | `crates/ui-egui/src/scene_tree_icons.rs` |
