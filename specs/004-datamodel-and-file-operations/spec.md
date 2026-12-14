@@ -186,12 +186,10 @@ The application opens files of all older format versions. It migrates them to th
 - If the user pastes into a locked layer, the paste fails, and the project does not change.
 - If the copied geometry contains projected geometry, the projected geometry does not come along. Constraints that bind it stay behind.
 - If the user pastes the same copy two times, the active sketch gets two independent copies with different identities.
-- If the source sketch of the Insert tool is deleted before the user clicks Take This Sketch, the button changes back to Choose Page and Sketch.
-- If the user deletes the page of the source sketch while the Insert tool is active, the tool behaves as for a deleted source sketch.
-- If the user deletes the page that holds the target sketch of the Insert tool, the Insert tool stops.
+- While the Insert tool or the Project tool is active, the user cannot delete or change a layer, a layer group or a page (FR-070). The source and the target thus stay valid until the tool stops.
 - A copy in the clipboard stays usable after its source page is deleted.
-- If the source layer of the Project tool is deleted while the tool is active, the selection of candidates is cleared and the button changes back to Choose Sketch.
-- If the target layer is deleted, the target layer becomes locked, or the user goes to a different page while the Project tool is active, the tool stops with no change.
+- If the user chooses a different tool while the Project tool is active, the Project tool stops with no change, and the new tool starts (FR-071).
+- If the user closes the project or quits while a tool is active, the tool stops with no change first. Then the normal close or quit steps follow.
 - If the source layer is hidden or locked, its preview still shows, and its geometry can still be projected.
 - If a selected point candidate belongs to a selected element candidate, the application makes only the element projection. The point is part of it.
 - If a migration step fails, the file does not open. The application shows the format version and the reason. The file on the disk does not change.
@@ -317,6 +315,8 @@ The application opens files of all older format versions. It migrates them to th
 - **FR-067**: Projected geometry MUST be selectable in its target sketch as a reference. The properties panel MUST show it read-only, with "Projected from <layer>" or "Lost: the source is deleted". The layers panel MUST underline the source layer, or its group when the group is collapsed. Delete MUST remove the full projection after a confirmation (FR-020).
 - **FR-068**: Project and Enter MUST make one projection for each selected candidate, in one change, then stop the tool. Escape and Cancel MUST stop the tool with no change.
 - **FR-069**: When the active layer is locked (or a locked group holds it), all ribbon tools and commands that change the active sketch MUST be disabled, with the tooltip "The active layer is locked." This includes Project, Insert from Sketch, Paste Sketch Geometry Here and the Draw, Modify and Constrain tools.
+- **FR-070**: While a tool that depends on the layer tree is active (Insert from Sketch, Project), the application MUST disable all commands that delete or change a layer, a layer group or a page: delete, lock and unlock, rename, move in the tree, add or delete a page, and Delete This Page. The disabled commands MUST show the tooltip "Stop the active tool first." Visibility toggles stay enabled, because they do not change the result of the tool. While the Project tool is active, the page tabs of other pages MUST be disabled too, because a projection stays on one page (FR-018). The user MUST stop the tool (finish or cancel) before these commands work again.
+- **FR-071**: A click on a different tool while a tool is active MUST stop the active tool with no change and start the new tool.
 
 ### Key Entities
 

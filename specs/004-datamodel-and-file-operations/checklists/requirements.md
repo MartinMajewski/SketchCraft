@@ -36,4 +36,5 @@
 - Revision 4: branch and folder renamed to `004-datamodel-and-file-operations`. Page delete added (User Story 5). Insert tool label shortened. No new open questions.
 - Revision 4: requirements and success criteria renumbered in one sequence (FR-001 to FR-059). Notes above use the new numbers.
 - Revision 5: the user answered 12 questions on the Project tool. All geometry can be projected (FR-018, FR-019). User Story 8 and FR-060 to FR-069 added. FR-059 changed: projected geometry is selectable as a reference (FR-067). Layers that are not active are visual reference only (FR-064 to FR-066). SC-001 changed, SC-011 and SC-012 added. The candidate looks (FR-063) are user decisions, so they stay in the spec. No [NEEDS CLARIFICATION] markers remain.
+- Revision 5, clarification: while a layer-dependent tool is active, layer, group and page changes are disabled (FR-070). A new tool cancels the active tool (FR-071). The edge cases for deletes during a tool are replaced.
 - A data model feature names model terms (point, element, constraint, millimetres). These are domain terms of the product, not implementation details.
