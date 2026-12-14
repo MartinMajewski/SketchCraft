@@ -151,7 +151,7 @@
 - [x] T033 [US6] In `crates/ui-egui/src/menu_bar.rs`, update the Project menu to contracts/ui-changes.md (Open enabled, Save, Save As with `Cmd/Ctrl+Shift+S`, separators; Delete Current Page comes in US5). Add the actions `Open`, `Save` and `SaveAs`. Update the menu table tests. Update `specs/003-main-menu/contracts/menu-bar.md` and FR-004, FR-007 and FR-012 of `specs/003-main-menu/spec.md` in the same commit.
 - [x] T034 [US6] In `crates/ui-egui/src/lib.rs`, add the file actions with `rfd::FileDialog` and the filter `.sketchcraft` (research D12): Open (if the canonical path is already open, make that tab active, US6 scenario 6), Save (Save As when `path` is `None`), Save As. After a save or open, set `saved` to a copy of the project. Show `FileError` texts in a `Modal::Error` window.
 - [x] T035 [US6] In `crates/ui-egui/src/lib.rs`, add the variants of the file windows to the `Modal` enum of T062 (contracts/ui-changes.md, Modal windows). Add the close and quit prompts (research D15): Close Project, Quit and "×" first stop an active layer tool with no change (spec edge cases); Close Project and "×" with a changed project open `ConfirmClose`; Quit and the window close button use `close_requested`, `ViewportCommand::CancelClose` and `ConfirmQuit`. After Discard All or a complete Save All, set `quit_confirmed = true` and send `ViewportCommand::Close` again; when `quit_confirmed` is true, `close_requested` does not send `CancelClose`. Include the modal in the `menu_open` guard of spec 003, so a click or Esc only closes the modal.
-- [ ] T036 [US6] Run the app. Do manual checks 5 and 6 of quickstart.md.
+- [x] T036 [US6] Run the app. Do manual checks 5 and 6 of quickstart.md.
 
 **Checkpoint**: US6 complete. Projects can be saved. Commit.
 
