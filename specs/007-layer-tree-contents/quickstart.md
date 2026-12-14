@@ -40,3 +40,13 @@ cargo run -p sketchcraft
 6. Start Line and cancel after the first point. Verify that the count stays the same.
 7. Select Add layer. Verify one new collapsed layer with a count of zero.
 8. Capture a screenshot with one populated layer expanded and another collapsed.
+
+## Verification results
+
+- The UI crate passed 84 tests. The workspace passed 141 tests. The format and Clippy checks passed.
+- The [desktop screenshot](screenshot-layer-contents.png) shows four child rows in Holes and a collapsed Outline.
+- The desktop run confirmed child selection, Shift selection and the separate layer name and disclosure controls.
+- Three Line placements increased Outline from five to eight items. A fourth appeared under the expanded layer. Escape kept the count at nine.
+- Add layer showed a collapsed Layer 4 with a count of zero. Project and Insert from Sketch accepted source choices after disclosure.
+- T011 remains open for independent desktop verification. The background controls did not verify project-tab changes or the native Save and Open dialogs.
+- Verify group collapse and inherited controls on the desktop. The UI crate tests cover these actions and the tab and file lifecycle.

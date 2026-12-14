@@ -84,7 +84,7 @@ fn layer_ui(
     let mut expanded = expanded_layers.contains(&layer.id);
     let listed = |e: &sketchcraft_doc::Element| e.link.is_none();
     let count = layer.sketch.elements.iter().filter(|e| listed(e)).count();
-    ui.horizontal(|ui| {
+    let header = ui.horizontal(|ui| {
         let was_expanded = expanded;
         toggle(
             ui,
@@ -110,7 +110,8 @@ fn layer_ui(
             "Lock / unlock layer",
             rows.lock,
         );
-        let mut name = RichText::new(&layer.name).strong();
+        let size = egui::TextStyle::Button.resolve(ui.style()).size;
+        let mut name = RichText::new(&layer.name).strong().size(size + 1.0);
         if rows.active == Some(layer.id) {
             name = name.color(T.accent);
         }
@@ -142,32 +143,36 @@ fn layer_ui(
             }
         }
         ui.label(RichText::new(count.to_string()).small().color(T.text_dim));
+        r.rect.left()
     });
     if expanded {
-        ui.indent(("layer contents", layer.id), |ui| {
-            for e in layer.sketch.elements.iter_mut().filter(|e| listed(e)) {
-                ui.horizontal(|ui| {
-                    toggle(ui, &mut e.visible, "👁", "–", "Show / hide", None);
-                    let r = ElementRef {
-                        layer: layer.id,
-                        element: e.id,
-                    };
-                    let text = if shown && e.visible {
-                        RichText::new(&e.name)
-                    } else {
-                        RichText::new(&e.name).color(T.text_dim)
-                    };
-                    if ui
-                        .selectable_label(rows.selection.contains(&r), text)
-                        .clicked()
-                        && !rows.tool_active
-                    {
-                        let shift = ui.input(|i| i.modifiers.shift);
-                        clicks.element = Some((r, shift));
-                    }
-                    ui.label(RichText::new(e.shape.kind()).small().color(T.text_dim));
-                });
-            }
+        ui.scope(|ui| {
+            ui.spacing_mut().indent = header.inner - header.response.rect.left();
+            ui.indent(("layer contents", layer.id), |ui| {
+                for e in layer.sketch.elements.iter_mut().filter(|e| listed(e)) {
+                    ui.horizontal(|ui| {
+                        toggle(ui, &mut e.visible, "👁", "–", "Show / hide", None);
+                        let r = ElementRef {
+                            layer: layer.id,
+                            element: e.id,
+                        };
+                        let text = if shown && e.visible {
+                            RichText::new(&e.name)
+                        } else {
+                            RichText::new(&e.name).color(T.text_dim)
+                        };
+                        if ui
+                            .selectable_label(rows.selection.contains(&r), text)
+                            .clicked()
+                            && !rows.tool_active
+                        {
+                            let shift = ui.input(|i| i.modifiers.shift);
+                            clicks.element = Some((r, shift));
+                        }
+                        ui.label(RichText::new(e.shape.kind()).small().color(T.text_dim));
+                    });
+                }
+            });
         });
     }
 }
@@ -630,7 +635,10 @@ mod tests {
         panel.control("Holes", "4");
         panel.control("Holes", "▸");
         assert_eq!(panel.labels("Hole A").count(), 0);
-        assert!(panel.control("Outline", "▾").x < panel.control(second, "👁").x);
+        assert!(
+            panel.labels("Outline").next().unwrap().pos.x
+                < panel.labels(second).next().unwrap().pos.x
+        );
         assert!(panel.pos("Holes").y < panel.pos("Outline").y);
 
         let previous_count = panel.tab.project.pages[0].layers().len();

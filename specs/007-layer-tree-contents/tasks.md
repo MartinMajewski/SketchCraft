@@ -29,7 +29,7 @@ Use the approved [specification](spec.md), [plan](plan.md) and [panel contract](
 
 ## Phase 5 — Workspace checks and desktop evidence
 
-- [ ] T010 Run the format, Clippy and workspace test commands in `specs/007-layer-tree-contents/quickstart.md`. If Cargo.lock changed, run `scripts/third-party-licenses.sh --check`.
+- [X] T010 Run the format, Clippy and workspace test commands in `specs/007-layer-tree-contents/quickstart.md`. If Cargo.lock changed, run `scripts/third-party-licenses.sh --check`.
 - [ ] T011 Run `cargo run -p sketchcraft` and complete the desktop scenarios in `specs/007-layer-tree-contents/quickstart.md`. Capture one expanded populated layer beside a collapsed layer. Attach the screenshot to the commit or pull request description.
 
 ## Dependencies and delivery
