@@ -33,7 +33,7 @@ cargo test --workspace
 
 Compare the results with SC-001 through SC-005 in the [specification](spec.md). Add screenshot links to the feature evidence.
 
-## Desktop results for b9484d9
+## Desktop results for a845a40
 
 The review used a temporary copy of the Mounting plate sample on macOS. Foreground captures include the system pointer. The window measured 2006 by 1254 points.
 
@@ -43,22 +43,33 @@ The review used a temporary copy of the Mounting plate sample on macOS. Foregrou
 | SC-002 | Pass. With snap on, the [Line preview](screenshot-line.png) ended at X 170 mm and Y 125 mm. Both snap states placed the second point at the preview end. Pan and zoom kept the first point fixed relative to the geometry. |
 | SC-003 | Pass. The Line and [Project icons](screenshot-project.png) matched the ribbon. Project used the raw pointer for the Construction candidate with grid snap on. Insert and Project without a source kept the standard pointer. |
 | SC-004 | Pass. Line completion, Escape and Project completion restored the pointer without movement. Search started Line and replaced it with Project at the same pointer position. |
-| SC-005 | Partial. The icon moved left at the right edge. The Layers card, [menu](screenshot-menuverify.png), search results and hidden layer dialog suppressed the custom cursor. The narrow gap failed check 8. |
+| SC-005 | Partial. The icon moved left at the [right edge](screenshot-edge.png). The Layers card, [menu](screenshot-menuverify.png), search results and hidden layer dialog suppressed the custom cursor. The cross passed check 8. The icon still disappears near the corner. |
 
 Cancel kept Line inactive on the hidden layer. Show started Line. The source review found no change to the model, snap calculation, candidate hit test or placement rules.
 
-### Open defect — Medium severity — FR-002
+### Narrow gap — Cross and placement verified
 
 1. Switch off Snap grid and start Line.
 2. Move to window position (200, 214) between the ribbon and Layers.
-3. Check the [pointer and coordinate readout](screenshot-gapbefore.png).
+3. Check the [cross and coordinate readout](screenshot-gapbefore.png).
 4. Click once and move to window position (650, 536).
 5. Check the [preview from the gap](screenshot-gapafter.png).
+6. Click again and select the [completed line](screenshot-placed.png).
 
-The canvas accepts the first point at X −26.24 mm and Y 214.19 mm. The user sees the standard pointer instead of the cross and icon. The result occurred twice. A wider gap beside Layers showed the correct cursor.
+The cross stayed at the first point. The system pointer disappeared. The page strip showed X −26.24 mm and Y 214.19 mm. The line properties showed X −26.243 mm and Y 214.187 mm. These values agree at the display precision.
 
-In `crates/ui-egui/src/canvas.rs:308–311`, `CursorDisplay::paint` returns before it draws the cross if no icon rectangle fits. All eight positions in `icon_rect` intersect cards here. Keep T015 and T017 open until the cursor passes this case. Add a regression test with a narrow gap and a visible centre.
+### Open defect — Medium severity — FR-002 and FR-006
+
+With Snap grid off, move Line along the same gap toward the right edge of Layers.
+
+- At [window position (258, 214)](screenshot-gap-258.png), only the cross appears. Two separate trials gave this result.
+- At [window position (260, 214)](screenshot-gap-260.png), the icon appears below and to the right of the cross.
+- The second icon position also clears the first cross and both cards. The first position has room for the icon.
+
+In `crates/ui-egui/src/canvas.rs`, `icon_rect` tests eight positions with a fixed offset. If all fail, `CursorDisplay::paint` omits the icon. The regression test checks the cross when no icon fits. It does not check the corner where a small offset permits the icon.
+
+FR-006 permits a limit at a canvas edge. FR-002 and the [contract](contracts/canvas-cursor.md) require the icon beside the cross. Neither defines an exception for a gap between cards. Keep T015 and T017 open until the corner passes and the no-space case agrees with the contract.
 
 ## Automated results
 
-The format check and Clippy passed. All 75 UI tests and all 132 workspace tests passed. The dependency lock file did not change.
+The format check and Clippy passed. All 76 UI tests and all 133 workspace tests passed. The dependency lock file did not change.
