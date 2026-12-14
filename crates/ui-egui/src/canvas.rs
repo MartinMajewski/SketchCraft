@@ -302,21 +302,19 @@ impl CursorDisplay {
         {
             return;
         }
-        let galley =
-            self.painter
-                .layout_no_wrap(icon.to_owned(), FontId::proportional(14.0), T.text);
-        let Some(icon) = icon_rect(self.bounds, centre, galley.size() + vec2(6.0, 4.0), cards)
-        else {
-            return;
-        };
         let stroke = Stroke::new(1.0, T.accent);
         for arm in [vec2(6.0, 0.0), vec2(0.0, 6.0)] {
             self.painter
                 .line_segment([centre - arm, centre + arm], stroke);
         }
-        self.painter.rect_filled(icon, 3, T.panel);
-        self.painter
-            .galley(icon.min + vec2(3.0, 2.0), galley, T.text);
+        let galley =
+            self.painter
+                .layout_no_wrap(icon.to_owned(), FontId::proportional(14.0), T.text);
+        if let Some(icon) = icon_rect(self.bounds, centre, galley.size() + vec2(6.0, 4.0), cards) {
+            self.painter.rect_filled(icon, 3, T.panel);
+            self.painter
+                .galley(icon.min + vec2(3.0, 2.0), galley, T.text);
+        }
         self.painter.ctx().set_cursor_icon(egui::CursorIcon::None);
     }
 }
@@ -795,6 +793,39 @@ pub(crate) mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn narrow_card_gap_keeps_the_cross_when_the_icon_cannot_fit() {
+        let ctx = Context::default();
+        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(160.0, 120.0));
+        let cards = [
+            Rect::from_min_max(bounds.min, pos2(160.0, 56.0)),
+            Rect::from_min_max(pos2(0.0, 64.0), bounds.max),
+        ];
+        let centre = pos2(80.0, 60.0);
+        let icon = crate::catalogue::CATALOGUE[0].find(LINE).unwrap().icon;
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(bounds),
+                ..RawInput::default()
+            },
+            |ui| {
+                let display = CursorDisplay {
+                    painter: ui.painter().with_clip_rect(bounds),
+                    bounds,
+                    hover: centre,
+                    line: Some(centre),
+                };
+                display.paint(icon, true, &cards);
+            },
+        );
+        output.textures_delta.clear();
+        assert_eq!(cross_centres(&output).collect::<Vec<_>>(), [centre]);
+        assert_eq!(output.platform_output.cursor_icon, egui::CursorIcon::None);
+        assert!(!output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, Shape::Text(text) if text.galley.text() == icon)
+        }));
     }
 
     #[test]
