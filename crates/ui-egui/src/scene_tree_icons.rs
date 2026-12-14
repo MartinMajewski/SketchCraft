@@ -56,6 +56,7 @@ impl Role {
 
     pub(super) fn atom(self, ui: &Ui, tint: Option<Color32>) -> Option<egui::Atom<'static>> {
         let handle = self.texture(ui.ctx())?;
+        let tint = tint.or(ui.visuals().override_text_color);
         Some(egui::Atom::paint(vec2(SIZE, SIZE), move |ui, args| {
             paint(
                 ui,

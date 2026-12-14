@@ -757,6 +757,8 @@ mod tests {
     #[test]
     fn row_icons_share_the_label_foreground_in_each_state() {
         let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        crate::theme::apply(&panel.ctx, &T);
+        panel.refresh();
         assert_eq!(panel.icon_tint("Outline"), T.accent);
         assert_ne!(panel.icon_tint("Holes"), T.accent);
         panel.press(panel.control("Holes", "▸"));
@@ -764,7 +766,10 @@ mod tests {
         assert_eq!(panel.image("Hole A").texture_id, circle.id());
         panel.press(panel.icon_pos("Hole A"));
         assert_eq!(panel.icon_tint("Holes"), T.accent);
-        let foreground = panel.labels("Hole A").next().unwrap().fallback_color;
+        let foreground = panel.labels("Hole A").next().unwrap().galley.job.sections[0]
+            .format
+            .color;
+        assert_eq!(foreground, T.text);
         assert_eq!(panel.icon_tint("Hole A"), foreground);
         panel.press(panel.control("Holes", "👁"));
         panel.press(panel.control("Holes", "·"));

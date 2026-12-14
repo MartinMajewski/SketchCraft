@@ -37,3 +37,32 @@ cargo run -p sketchcraft
 13. Attach the screenshots to the change description. Record the fixture and observed results with the evidence.
 
 Use genuine render scales for both captures. A resized screenshot cannot verify rasterization at another density.
+
+## Verification results
+
+The native app ran on macOS 27.2.1 on an Apple M4 Max. The display used two backing pixels per macOS point.
+The 2× view used the default egui zoom. Five Cmd+Minus shortcuts set egui zoom to 50% for the 1× view.
+The effective render scales were 2 and 1 physical pixels per egui point. Each screenshot is a crop of the native pixels.
+
+| Evidence | Result |
+|---|---|
+| [Structure sample at 1×](structure-1x.png) and [Structure sample at 2×](structure-2x.png) | Bracket shows the nested folders, sheets and five geometry images. Both captures show the dim and selected states. |
+| [Mounting plate at 2×](mounting-plate-2x.png) | Holes shows two new Line elements beside the Circle elements. The selected Line retains its image and type label. |
+| [Project source at 2×](project-source-2x.png) | Outline shows the candidate colour. Layer 4 retains its closed header, sheet and zero count. |
+| [Project refusal at 2×](project-refusal-2x.png) and [Insert from Sketch refusal at 2×](insert-refusal-2x.png) | The active sketch shows the refusal colour and the tooltip for each tool. A temporary native test build supplied the pointer motion for these two captures. |
+
+- In Structure sample, select Slot top by its image. Shift-select Slot bottom by its name. Both selections stay after Details closes and opens.
+- Reference visibility and lock act independently. The dim geometry under Centre lines follows the visibility of Reference.
+- Both the image and the name select a Line or Circle row in Holes. The two Line placements increase the count from four to six.
+- Holes stays open after the first placement. It stays closed after the second placement. Both Line images appear when Holes opens again.
+- Project and Insert from Sketch refuse Holes as its own source. Both tools accept Outline. The panel tests also verify the tooltips for eligible and refused sources.
+- The grayscale views preserve the folder slot, sheet fold, Line endpoints, Circle centre and Arc gap. The image margins keep adjacent controls and text separate.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass, 148 tests |
+| `cargo test -p sketchcraft-ui-egui` | Pass, 91 tests |
+| `scripts/third-party-licenses.sh --check` | Pass |
+| `cargo run -p sketchcraft` | Pass, native desktop procedure |

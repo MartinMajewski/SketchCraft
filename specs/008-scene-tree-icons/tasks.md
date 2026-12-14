@@ -44,8 +44,8 @@ Expand an editable layer with a Line and a Circle. Check the endpoints, closed c
 
 ## Phase 5 — Desktop evidence and release checks
 
-- [ ] T025 Run the native desktop procedure in `specs/008-scene-tree-icons/quickstart.md` with `cargo run -p sketchcraft`. Capture real 1× and 2× views. Save the screenshots beside the guide. Record the platform, density, fixture and results. Check grayscale, controls, dim states and the image margins. Attach the evidence to the change description.
-- [ ] T026 Run `cargo fmt --all`, workspace Clippy with all targets and denied warnings, and `cargo test --workspace`. Run `scripts/third-party-licenses.sh --check`. Record the results in `specs/008-scene-tree-icons/quickstart.md`.
+- [X] T025 Run the native desktop procedure in `specs/008-scene-tree-icons/quickstart.md` with `cargo run -p sketchcraft`. Capture real 1× and 2× views. Save the screenshots beside the guide. Record the platform, density, fixture and results. Check grayscale, controls, dim states and the image margins. Attach the evidence to the change description.
+- [X] T026 Run `cargo fmt --all`, workspace Clippy with all targets and denied warnings, and `cargo test --workspace`. Run `scripts/third-party-licenses.sh --check`. Record the results in `specs/008-scene-tree-icons/quickstart.md`.
 
 ## Dependencies and parallel work
 
