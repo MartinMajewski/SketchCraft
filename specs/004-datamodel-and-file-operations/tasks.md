@@ -47,7 +47,7 @@
   - `src/layers.rs`: show the layer tree (groups as collapsible headers); a click on a layer name sets the active layer and shows it in `T.accent`; `Shift`+click on an element adds or removes it.
   - `src/properties.rs`: one selected element as today, with point fields that edit the shared point through `Sketch::move_point` (add it in `model.rs` now without the projected-point check; projections do not exist before US3, and T013 adds the check); arc shows Centre, Start, End and a read-only Radius; two or more selected: "N elements selected".
   - `src/page_strip.rs`: `Page::new` with a fresh id from `project.ids`.
-- [ ] T012 Run `cargo run -p sketchcraft`. Compare both sample pages with `specs/002-ribbon-structure/screenshot-1440.png` (SC-001). If they differ, fix the code before the next phase.
+- [X] T012 Run `cargo run -p sketchcraft`. Compare both sample pages with `specs/002-ribbon-structure/screenshot-1440.png` (SC-001). If they differ, fix the code before the next phase.
 
 **Checkpoint**: The application looks as before, on the new model. Commit.
 
@@ -62,7 +62,7 @@
 - [X] T013 [US1] In `crates/sketch/src/model.rs`, finish `move_point` (refuses projected points, data-model.md `SketchPoint.link`), add `delete_element` (removes the element, the constraints that refer to it, then the points that nothing uses, FR-009, FR-016), `delete_constraint` and `users(Ref)` (FR-017). Refuse elements with `link` (data-model.md `Element.link`).
 - [X] T014 [P] [US1] Add tests in `crates/sketch/src/model.rs`: a corner move changes both lines; `users` of a shared point gives both elements; delete of one edge keeps the shared points that other elements use and removes the others; a refused delete leaves the sketch equal.
 - [X] T015 [P] [US1] Add a test in `crates/doc/src/sample.rs`: the outline of the Mounting plate sample is closed (each corner point is used by exactly two elements).
-- [ ] T016 [US1] Run the app. Do manual check 2 of quickstart.md.
+- [X] T016 [US1] Run the app. Do manual check 2 of quickstart.md.
 
 **Checkpoint**: US1 complete. Commit.
 
@@ -74,10 +74,10 @@
 
 **Independent Test**: Select the Right edge. The Perpendicular constraint names the Bottom edge. Delete the Bottom edge: the Perpendicular constraint is gone.
 
-- [ ] T017 [P] [US2] Add tests in `crates/sketch/src/constraint.rs`: for each row of the reference table (data-model.md `Constraint.refs`), one accepted and one refused example; refused values (Distance < 0, Radius ≤ 0, NaN) per data-model.md `Constraint.kind`; a reference to an id that is not in the sketch.
-- [ ] T018 [US2] In `crates/ui-egui/src/properties.rs`, list the constraints of the selected element with `users`. Each line names the other bound parts: "● Perpendicular — Bottom edge" (contracts/ui-changes.md, Properties panel; FR-058). A point reference shows as "<element name> start", "end" or "centre".
+- [X] T017 [P] [US2] Add tests in `crates/sketch/src/constraint.rs`: for each row of the reference table (data-model.md `Constraint.refs`), one accepted and one refused example; refused values (Distance < 0, Radius ≤ 0, NaN) per data-model.md `Constraint.kind`; a reference to an id that is not in the sketch.
+- [X] T018 [US2] In `crates/ui-egui/src/properties.rs`, list the constraints of the selected element with `users`. Each line names the other bound parts: "● Perpendicular — Bottom edge" (contracts/ui-changes.md, Properties panel; FR-058). A point reference shows as "<element name> start", "end" or "centre".
 - [ ] T019 [US2] Add a test in `crates/doc/src/lib.rs` (SC-002, SC-003): 1 000 random operations with a fixed seed (a small xorshift function in the test, no new dependency): add line, add circle, add constraint with random refs, move point, delete element. After each operation, all references are valid. After each refused operation, the project is equal to a copy taken before it.
-- [ ] T020 [US2] Run the app. Do manual check 3 of quickstart.md.
+- [X] T020 [US2] Run the app. Do manual check 3 of quickstart.md.
 
 **Checkpoint**: US2 complete. Commit.
 

@@ -63,7 +63,7 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) {
                 return;
             };
             match selection[..] {
-                [] => {}
+                [] => page_view(ui, page, &mut project.unit),
                 [r] => element(ui, page, r, unit),
                 _ => {
                     heading(ui, "Selection");
@@ -71,6 +71,40 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) {
                 }
             }
         });
+}
+
+/// The page and project settings, shown when nothing is selected.
+fn page_view(ui: &mut egui::Ui, page: &mut Page, unit: &mut Unit) {
+    heading(ui, "Page");
+    Grid::new("page_props")
+        .num_columns(2)
+        .spacing([8.0, 6.0])
+        .show(ui, |ui| {
+            row(ui, "Name", |ui| {
+                ui.text_edit_singleline(&mut page.name);
+            });
+            row(ui, "Width", |ui| length(ui, &mut page.width_mm, *unit));
+            row(ui, "Height", |ui| length(ui, &mut page.height_mm, *unit));
+        });
+    heading(ui, "Project");
+    Grid::new("project_props")
+        .num_columns(2)
+        .spacing([8.0, 6.0])
+        .show(ui, |ui| {
+            row(ui, "Units", |ui| {
+                egui::ComboBox::from_id_salt("units")
+                    .selected_text(unit.suffix())
+                    .show_ui(ui, |ui| {
+                        for u in Unit::ALL {
+                            ui.selectable_value(unit, u, u.suffix());
+                        }
+                    });
+            });
+        });
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new("Select an element on the canvas or in the layers list.").color(T.text_dim),
+    );
 }
 
 /// The settings of one element. Point fields move the shared point: all elements that use it

@@ -119,3 +119,128 @@ pub fn check_refs(kind: &ConstraintKind, refs: &[Ref], sketch: &Sketch) -> Resul
         Err(SketchError::WrongRefs(kind.clone()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Ids;
+    use sketchcraft_geom::Point;
+
+    /// Points p0..p2 and the elements line, line2, circle, arc, polygon and a point element.
+    struct Fix {
+        s: Sketch,
+        ids: Ids,
+        p: [Ref; 3],
+        line: Ref,
+        line2: Ref,
+        circle: Ref,
+        arc: Ref,
+        polygon: Ref,
+        point: Ref,
+    }
+
+    fn fix() -> Fix {
+        let mut ids = Ids::default();
+        let mut s = Sketch::default();
+        let mut pt = |x| s.add_point(&mut ids, Point::new(x, 0.0)).unwrap();
+        let q = [pt(0.0), pt(1.0), pt(2.0), pt(3.0), pt(4.0), pt(5.0)];
+        let mut el = |shape| Ref::Element(s.add_element(&mut ids, "e", shape).unwrap());
+        let line = el(Shape::Line { a: q[0], b: q[1] });
+        let line2 = el(Shape::Line { a: q[1], b: q[2] });
+        let circle = el(Shape::Circle {
+            center: q[3],
+            radius: 1.0,
+        });
+        let arc = el(Shape::Arc {
+            center: q[3],
+            start: q[4],
+            end: q[5],
+        });
+        let polygon = el(Shape::Polygon {
+            center: q[3],
+            radius: 2.0,
+            sides: 5,
+            rotation_deg: 0.0,
+        });
+        let point = el(Shape::Point { p: q[5] });
+        Fix {
+            s,
+            ids,
+            p: [Ref::Point(q[0]), Ref::Point(q[1]), Ref::Point(q[2])],
+            line,
+            line2,
+            circle,
+            arc,
+            polygon,
+            point,
+        }
+    }
+
+    #[test]
+    fn reference_table_rows() {
+        let f = fix();
+        let [p0, p1, p2] = f.p;
+        use ConstraintKind as K;
+        let rows: Vec<(ConstraintKind, Vec<Ref>, Vec<Ref>)> = vec![
+            (K::Fixed, vec![p0], vec![p0, p1]),
+            (K::Fixed, vec![f.polygon], vec![f.line, f.circle]),
+            (K::Coincident, vec![p0, p1], vec![p0]),
+            (K::Coincident, vec![p2, f.arc], vec![f.arc, p2]),
+            (K::Horizontal, vec![f.line], vec![f.circle]),
+            (K::Vertical, vec![p0, p1], vec![p0, f.line]),
+            (K::Parallel, vec![f.line, f.line2], vec![f.line, f.circle]),
+            (K::Perpendicular, vec![f.line, f.line2], vec![f.line]),
+            (K::Angle(30.0), vec![f.line, f.line2], vec![f.arc, f.line]),
+            (K::Tangent, vec![f.line, f.arc], vec![f.arc, f.line]),
+            (K::Tangent, vec![f.circle, f.arc], vec![f.polygon, f.circle]),
+            (K::Equal, vec![f.line, f.line2], vec![f.line, f.circle]),
+            (K::Equal, vec![f.circle, f.arc], vec![f.point, f.circle]),
+            (K::Symmetric, vec![p0, p2, f.line2], vec![p0, p2, f.circle]),
+            (K::Distance(5.0), vec![p0, p2], vec![f.line, p0]),
+            (K::Distance(5.0), vec![p2, f.line], vec![p2, f.circle]),
+            (K::Radius(2.0), vec![f.arc], vec![f.polygon]),
+        ];
+        for (kind, ok, bad) in rows {
+            assert_eq!(check_refs(&kind, &ok, &f.s), Ok(()), "{kind:?} {ok:?}");
+            assert_eq!(
+                check_refs(&kind, &bad, &f.s),
+                Err(SketchError::WrongRefs(kind.clone())),
+                "{kind:?} {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_ref_twice_is_refused() {
+        let f = fix();
+        assert!(check_refs(&ConstraintKind::Parallel, &[f.line, f.line], &f.s).is_err());
+    }
+
+    #[test]
+    fn unknown_refs_and_bad_values_are_refused() {
+        let mut f = fix();
+        let before = f.s.clone();
+        let ghost = Ref::Element(Id(999));
+        assert_eq!(
+            f.s.add_constraint(&mut f.ids, ConstraintKind::Radius(1.0), vec![ghost]),
+            Err(SketchError::UnknownRef(ghost))
+        );
+        for kind in [
+            ConstraintKind::Distance(-1.0),
+            ConstraintKind::Radius(0.0),
+            ConstraintKind::Radius(f64::NAN),
+            ConstraintKind::Angle(f64::INFINITY),
+        ] {
+            let refs = match kind {
+                ConstraintKind::Distance(_) => vec![f.p[0], f.p[1]],
+                ConstraintKind::Angle(_) => vec![f.line, f.line2],
+                _ => vec![f.circle],
+            };
+            assert!(matches!(
+                f.s.add_constraint(&mut f.ids, kind, refs),
+                Err(SketchError::BadValue(_))
+            ));
+        }
+        assert_eq!(f.s, before);
+    }
+}
