@@ -85,6 +85,28 @@ fn find_mut(nodes: &mut [LayerNode], id: Id) -> Option<&mut Layer> {
     })
 }
 
+fn reveal(nodes: &mut [LayerNode], id: Id, locked: bool) -> Result<bool, SketchError> {
+    for node in nodes {
+        match node {
+            LayerNode::Layer(layer) if layer.id == id => {
+                if locked || layer.locked {
+                    return Err(SketchError::LockedLayer);
+                }
+                layer.visible = true;
+                return Ok(true);
+            }
+            LayerNode::Group(group) => {
+                if reveal(&mut group.children, id, locked || group.locked)? {
+                    group.visible = true;
+                    return Ok(true);
+                }
+            }
+            LayerNode::Layer(_) => {}
+        }
+    }
+    Ok(false)
+}
+
 /// Removes the layer `id` from the tree. Returns false if it is not there.
 fn remove_layer(nodes: &mut Vec<LayerNode>, id: Id) -> bool {
     let before = nodes.len();
@@ -134,6 +156,15 @@ impl Page {
 
     pub fn layer_mut(&mut self, id: Id) -> Option<&mut Layer> {
         find_mut(&mut self.layers, id)
+    }
+
+    /// Shows the layer and its parent groups if the full path permits edits.
+    pub fn reveal_layer(&mut self, id: Id) -> Result<(), SketchError> {
+        if reveal(&mut self.layers, id, false)? {
+            Ok(())
+        } else {
+            Err(SketchError::NotFound(id))
+        }
     }
 
     /// Deletes a layer and its sketch. Projections from it in other layers become lost.
@@ -277,6 +308,79 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn reveal_changes_only_the_unlocked_target_path() {
+        let mut ids = Ids::default();
+        let mut page = Page::new(&mut ids, "Test");
+        let mut layer = Layer::new(&mut ids, "Target");
+        layer.visible = false;
+        let target = layer.id;
+        let mut sibling = Layer::new(&mut ids, "Sibling");
+        sibling.visible = false;
+        page.layers.push(LayerNode::Group(Group {
+            id: ids.fresh(),
+            name: "Outer".into(),
+            visible: false,
+            locked: true,
+            children: vec![LayerNode::Group(Group {
+                id: ids.fresh(),
+                name: "Inner".into(),
+                visible: false,
+                locked: false,
+                children: vec![LayerNode::Layer(layer), LayerNode::Layer(sibling.clone())],
+            })],
+        }));
+        let before = page.clone();
+        assert_eq!(page.reveal_layer(target), Err(SketchError::LockedLayer));
+        assert_eq!(page.reveal_layer(Id(0)), Err(SketchError::NotFound(Id(0))));
+        assert_eq!(page, before);
+        let LayerNode::Group(outer) = &mut page.layers[1] else {
+            panic!()
+        };
+        outer.locked = false;
+        page.reveal_layer(target).unwrap();
+        assert!(
+            page.layers()
+                .into_iter()
+                .find(|v| v.layer.id == target)
+                .unwrap()
+                .visible
+        );
+        assert_eq!(page.layer(sibling.id), Some(&sibling));
+        assert_eq!(page.layers[0], before.layers[0]);
+    }
+
+    #[test]
+    fn new_line_changes_only_the_target_sketch() {
+        let mut project = Project::sample("Test");
+        let before = project.clone();
+        let target = project.pages[0].layers()[1].layer.id;
+        let id = project.pages[0]
+            .layer_mut(target)
+            .unwrap()
+            .sketch
+            .add_line(&mut project.ids, Point::default(), Point::new(10.0, 5.0))
+            .unwrap();
+        project.validate().unwrap();
+        assert_eq!(project.ids.next, before.ids.next + 3);
+        assert_eq!(
+            project.pages[0].pick(Point::new(5.0, 2.5), 0.01, target),
+            Some(ElementRef {
+                layer: target,
+                element: id
+            })
+        );
+        assert_eq!(project.pages[1..], before.pages[1..]);
+        let original = before.pages[0].layers();
+        let updated = project.pages[0].layers();
+        for (old, new) in original.into_iter().zip(updated) {
+            if old.layer.id != target {
+                assert_eq!(old.layer, new.layer);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

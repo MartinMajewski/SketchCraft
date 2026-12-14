@@ -52,6 +52,12 @@ pub fn search(query: &str, workspace: &'static Workspace) -> Vec<Hit> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn segment_finds_line_first() {
+        assert_eq!(labels("segment").first(), Some(&"Line"));
+    }
+
     use super::*;
     use crate::catalogue::CATALOGUE;
 

@@ -1,6 +1,7 @@
 //! Bottom strip: pages, zoom, grid and snap settings, cursor position.
 use crate::{Guarded, Tab, ToolKind, delete_page_lock, lock_reason, theme::DARK as T};
 use egui::{DragValue, RichText};
+use sketchcraft_geom::{Point, Unit};
 
 /// Screen points per millimetre at 100 % (CSS reference: 96 points per inch). True 1:1 needs the
 /// monitor's physical DPI; shortcut: nominal 96 dpi, upgrade when print/real-size view is specced.
@@ -103,16 +104,39 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<ToolKind>) -> Option<
             .on_hover_text("Placeholder: snapping to geometry");
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let text = view.cursor_mm.map_or("X –   Y –".to_owned(), |c| {
-                format!(
-                    "X {:.2}   Y {:.2} {}",
-                    unit.from_mm(f64::from(c.x)),
-                    unit.from_mm(f64::from(c.y)),
-                    unit.suffix()
-                )
-            });
+            let text = coordinates(view.cursor_mm, unit);
             ui.label(RichText::new(text).monospace().color(T.text_dim));
         });
     });
     delete
+}
+
+fn coordinates(position: Option<Point>, unit: Unit) -> String {
+    position.map_or_else(
+        || "X –   Y –".to_owned(),
+        |c| {
+            format!(
+                "X {:.2}   Y {:.2} {}",
+                unit.from_mm(c.x),
+                unit.from_mm(c.y),
+                unit.suffix()
+            )
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_units_use_two_decimals_and_keep_the_model_point() {
+        let position = Point::new(-25.4125, 50.8125);
+        assert_eq!(
+            coordinates(Some(position), Unit::Mm),
+            "X -25.41   Y 50.81 mm"
+        );
+        assert_eq!(coordinates(Some(position), Unit::In), "X -1.00   Y 2.00 in");
+        assert_eq!(position, Point::new(-25.4125, 50.8125));
+    }
 }

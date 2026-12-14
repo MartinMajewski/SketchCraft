@@ -141,6 +141,30 @@ pub fn save(path: &Path, project: &Project) -> Result<(), FileError> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn new_line_survives_a_format_one_save() {
+        let mut project = Project::sample("Mounting plate");
+        let target = project.pages[0].layers()[1].layer.id;
+        project.pages[0]
+            .layer_mut(target)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(-1.25, 2.0),
+                Point::new(5.0, -6.75),
+            )
+            .unwrap();
+        let path = dir("line").join("line.sketchcraft");
+        save(&path, &project).unwrap();
+        assert_eq!(FORMAT_VERSION, 1);
+        let reopened = open(&path).unwrap();
+        assert_eq!(reopened.upgraded_from, None);
+        assert_eq!(reopened.project, project);
+        assert_eq!(reopened.project.ids, project.ids);
+    }
+
     use super::*;
     use sketchcraft_geom::Point;
     use sketchcraft_sketch::Shape;

@@ -1,0 +1,202 @@
+use crate::Tab;
+use sketchcraft_doc::{Id, LayerNode, LayerView, Page};
+use sketchcraft_geom::Point;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineTarget {
+    pub tab: usize,
+    pub page_id: Id,
+    pub layer_id: Id,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Access {
+    Editable,
+    Hidden,
+    Locked,
+    Missing,
+}
+
+impl LineTarget {
+    pub fn active(index: usize, tab: &Tab) -> Option<Self> {
+        Some(Self {
+            tab: index,
+            page_id: tab.project.pages.get(tab.page)?.id,
+            layer_id: tab.active_layer()?,
+        })
+    }
+
+    pub fn layer_view(self, page: &Page) -> Option<LayerView<'_>> {
+        if page.id != self.page_id {
+            return None;
+        }
+        page.layers()
+            .into_iter()
+            .find(|v| v.layer.id == self.layer_id)
+    }
+
+    pub fn access(self, page: &Page) -> Access {
+        match self.layer_view(page) {
+            Some(v) if v.locked => Access::Locked,
+            Some(v) if v.visible => Access::Editable,
+            Some(_) => Access::Hidden,
+            None => Access::Missing,
+        }
+    }
+}
+
+pub fn hidden_groups(nodes: &[LayerNode], layer_id: Id) -> Option<Vec<&str>> {
+    nodes.iter().find_map(|node| match node {
+        LayerNode::Layer(layer) if layer.id == layer_id => Some(Vec::new()),
+        LayerNode::Group(group) => {
+            let mut names = hidden_groups(&group.children, layer_id)?;
+            if !group.visible {
+                names.push(&group.name);
+            }
+            Some(names)
+        }
+        LayerNode::Layer(_) => None,
+    })
+}
+
+pub const LINE: &str = "Line";
+
+pub struct LineTool {
+    pub target: LineTarget,
+    first: Option<Point>,
+    retry: bool,
+}
+
+impl LineTool {
+    pub fn new(target: LineTarget) -> Self {
+        Self {
+            target,
+            first: None,
+            retry: false,
+        }
+    }
+
+    pub fn place(&mut self, position: Point) -> Option<[Point; 2]> {
+        match self.first {
+            None => {
+                self.first = Some(position);
+                None
+            }
+            Some(first) if first == position => {
+                self.retry = true;
+                None
+            }
+            Some(first) => Some([first, position]),
+        }
+    }
+
+    pub fn preview(&self, cursor: Point) -> Option<[Point; 2]> {
+        Some([self.first?, cursor])
+    }
+
+    pub fn prompt(&self) -> &'static str {
+        if self.retry {
+            "Click a different second point. Press Escape to cancel."
+        } else if self.first.is_some() {
+            "Click the second point. Press Escape to cancel."
+        } else {
+            "Click the first point. Press Escape to cancel."
+        }
+    }
+}
+
+impl Access {
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Editable => None,
+            Self::Hidden => Some("The active layer is hidden."),
+            Self::Locked => crate::lock_reason(None, true, crate::Guarded::SketchTool),
+            Self::Missing => Some("The active layer is unavailable."),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn a_new_interval_or_snap_state_does_not_move_the_first_point() {
+        let tab = Tab::new(Project::new("Test"));
+        let mut line = LineTool::new(LineTarget::active(0, &tab).unwrap());
+        let first = Point::new(-5.0, 5.0);
+        let new_interval = Point::new(10.0, 10.0);
+        let free = Point::new(9.0, 11.0);
+        assert_eq!(line.place(first), None);
+        assert_eq!(line.place(first), None);
+        assert_eq!(line.preview(new_interval), Some([first, new_interval]));
+        assert_eq!(line.preview(free), Some([first, free]));
+        assert_eq!(line.place(free), Some([first, free]));
+    }
+
+    #[test]
+    fn prompts_preview_retry_and_completion_use_the_first_point() {
+        let tab = Tab::new(Project::new("Test"));
+        let mut tool = LineTool::new(LineTarget::active(0, &tab).unwrap());
+        let a = Point::new(-1.0, 3.0);
+        let b = Point::new(2.0, -4.0);
+        assert_eq!(
+            tool.prompt(),
+            "Click the first point. Press Escape to cancel."
+        );
+        assert_eq!(tool.preview(b), None);
+        assert_eq!(tool.place(a), None);
+        assert_eq!(
+            tool.prompt(),
+            "Click the second point. Press Escape to cancel."
+        );
+        assert_eq!(tool.preview(b), Some([a, b]));
+        assert_eq!(tool.place(a), None);
+        assert_eq!(
+            tool.prompt(),
+            "Click a different second point. Press Escape to cancel."
+        );
+        assert_eq!(tool.place(b), Some([a, b]));
+    }
+
+    use super::*;
+    use sketchcraft_doc::{Group, LayerNode, Project};
+
+    #[test]
+    fn target_uses_tab_page_and_effective_layer_access() {
+        let mut tab = Tab::new(Project::new("Test"));
+        let target = LineTarget::active(2, &tab).unwrap();
+        assert_eq!(target.tab, 2);
+        assert_ne!(Some(target), LineTarget::active(3, &tab));
+        let page = &mut tab.project.pages[0];
+        assert_eq!(target.access(page), Access::Editable);
+        page.layers = vec![LayerNode::Group(Group {
+            id: tab.project.ids.fresh(),
+            name: "Group".into(),
+            visible: false,
+            locked: true,
+            children: std::mem::take(&mut page.layers),
+        })];
+        assert_eq!(target.access(page), Access::Locked);
+        let LayerNode::Group(group) = &mut page.layers[0] else {
+            panic!()
+        };
+        group.locked = false;
+        assert_eq!(target.access(page), Access::Hidden);
+        assert_eq!(
+            LineTarget {
+                page_id: Id(0),
+                ..target
+            }
+            .access(page),
+            Access::Missing
+        );
+        assert_eq!(
+            LineTarget {
+                layer_id: Id(0),
+                ..target
+            }
+            .access(page),
+            Access::Missing
+        );
+    }
+}

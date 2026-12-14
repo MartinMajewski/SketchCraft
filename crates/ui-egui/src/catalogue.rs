@@ -108,7 +108,7 @@ const DRAW: Category = Category {
             "Line",
             "╱",
             T,
-            P,
+            I,
             "Draw a straight line between two points.",
         )
         .syn(&["segment"]),
@@ -748,6 +748,22 @@ pub fn commands_for(workspace: &'static Workspace, kind: &str) -> Vec<&'static C
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn line_is_an_implemented_promoted_sketch_command() {
+        let workspace = &CATALOGUE[0];
+        let (tab, category, line) = workspace
+            .commands()
+            .find(|(_, _, c)| c.label == "Line")
+            .unwrap();
+        assert_eq!(
+            (workspace.name, tab.name, category.name),
+            ("Sketching", "Sketch", "Draw")
+        );
+        assert_eq!(line.status, Status::Implemented);
+        assert!(category.promoted.contains(&line.label));
+    }
+
     use super::*;
     use std::collections::HashSet;
 

@@ -1,6 +1,7 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
 use crate::catalogue::{Status, commands_for};
+use crate::line_tool::LineTool;
 use crate::project_tool::{ProjectTool, State};
 use crate::ribbon::RibbonState;
 use crate::{Tab, View, theme::DARK as T};
@@ -28,11 +29,34 @@ impl Camera {
             )
     }
 
+    fn model_point(&self, screen: Pos2) -> Point {
+        let zoom = f64::from(self.zoom);
+        Point::new(
+            f64::from(self.center.x)
+                + (f64::from(screen.x) - f64::from(self.screen_center.x)) / zoom,
+            f64::from(self.center.y)
+                - (f64::from(screen.y) - f64::from(self.screen_center.y)) / zoom,
+        )
+    }
+
     fn to_model(&self, s: Pos2) -> Pos2 {
         pos2(
             self.center.x + (s.x - self.screen_center.x) / self.zoom,
             self.center.y - (s.y - self.screen_center.y) / self.zoom,
         )
+    }
+}
+
+fn cursor_position(camera: &Camera, view: &View, screen: Pos2) -> Point {
+    let point = camera.model_point(screen);
+    if view.snap_grid && view.grid_mm > 0.0 {
+        let step = f64::from(view.grid_mm);
+        Point::new(
+            (point.x / step).round() * step,
+            (point.y / step).round() * step,
+        )
+    } else {
+        point
     }
 }
 
@@ -255,6 +279,8 @@ pub struct Out {
     /// Enter finishes the Project tool.
     pub finish: bool,
     pub clip: Option<Clip>,
+    pub line_point: Option<Point>,
+    pub cancel_line: bool,
 }
 
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
@@ -266,6 +292,7 @@ pub fn show(
     clear: Rect,
     menu_open: bool,
     mut project: Option<&mut ProjectTool>,
+    line: Option<&LineTool>,
 ) -> Out {
     let tool = ribbon.tool;
     let active = tab.active_layer();
@@ -428,34 +455,53 @@ pub fn show(
     }
 
     // Snapped cursor marker; its coordinates show in the page strip.
-    view.cursor_mm = cursor.map(|c| {
-        if view.snap_grid && view.grid_mm > 0.0 {
-            (c.to_vec2() / view.grid_mm).round().to_pos2() * view.grid_mm
-        } else {
-            c
-        }
-    });
+    let cancel_line = line.is_some()
+        && !menu_open
+        && (response.secondary_clicked()
+            || (!ui.ctx().egui_wants_keyboard_input()
+                && ui.input(|i| i.key_pressed(egui::Key::Escape))));
+    let moving_view = response.dragged()
+        || ui.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO || i.zoom_delta() != 1.0);
+    let place_line = line.is_some()
+        && !menu_open
+        && !cancel_line
+        && !moving_view
+        && response.clicked_by(PointerButton::Primary);
+    let screen = if place_line {
+        response.interact_pointer_pos()
+    } else {
+        response.hover_pos()
+    };
+    view.cursor_mm = screen.map(|screen| cursor_position(&cam, view, screen));
     if let Some(c) = view.cursor_mm {
-        let s = cam.to_screen(Point::new(f64::from(c.x), f64::from(c.y)));
+        let s = cam.to_screen(c);
         let st = Stroke::new(1.0, T.accent);
         painter.line_segment([s - vec2(6.0, 0.0), s + vec2(6.0, 0.0)], st);
         painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
     }
 
-    let hint = match (tool, project.as_deref()) {
-        (_, Some(p)) if p.source.is_some() => {
+    if let Some(segment) = line.and_then(|line| line.preview(view.cursor_mm?)) {
+        painter.line_segment(
+            segment.map(|p| cam.to_screen(p)),
+            Stroke::new(1.5, T.accent),
+        );
+    }
+
+    let hint = match (tool, project.as_deref(), line) {
+        (_, _, Some(line)) => line.prompt().to_owned(),
+        (_, Some(p), None) if p.source.is_some() => {
             "Project: click geometry to select it, then push Enter. Esc cancels.".to_owned()
         }
-        (_, Some(_)) => {
+        (_, Some(_), None) => {
             "Project: click Choose Sketch, then a layer in the layers panel.".to_owned()
         }
-        (Some(crate::INSERT), None) => {
+        (Some(crate::INSERT), None, None) => {
             "Insert from Sketch: click Choose Page and Sketch, go to a page, then click a layer. \
              Esc cancels."
                 .to_owned()
         }
-        (None, None) => "Click an element to select it.".to_owned(),
-        (Some(t), None) => format!("{t}: placeholder tool"),
+        (None, None, None) => "Click an element to select it.".to_owned(),
+        (Some(t), None, None) => format!("{t}: placeholder tool"),
     };
     painter.text(
         clear.left_top() + vec2(12.0, 10.0),
@@ -464,7 +510,13 @@ pub fn show(
         FontId::proportional(12.0),
         T.text_dim,
     );
-    Out { finish, clip }
+    let line_point = view.cursor_mm.filter(|_| place_line);
+    Out {
+        finish,
+        clip,
+        line_point,
+        cancel_line,
+    }
 }
 
 fn command_key(ui: &egui::Ui, key: egui::Key) -> String {
@@ -513,7 +565,193 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
 
 #[cfg(test)]
 mod tests {
+
+    use crate::line_tool::{LINE, LineTarget};
+    use egui::{Context, Event, Key, Modifiers, RawInput};
+
+    #[test]
+    fn line_cancels_at_both_prompts_and_leaves_the_context_menu_closed() {
+        let canvas = pos2(300.0, 200.0);
+        for with_first in [false, true] {
+            for escape in [false, true] {
+                let mut fixture = CanvasTest::new(with_first);
+                let events = if escape {
+                    vec![Event::Key {
+                        key: Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    }]
+                } else {
+                    fixture.press(canvas, PointerButton::Secondary, false);
+                    vec![button(canvas, PointerButton::Secondary, false)]
+                };
+                let out = fixture.frame(events, false);
+                assert!(out.cancel_line);
+                assert!(out.line_point.is_none());
+                assert!(!egui::Popup::is_any_open(&fixture.ctx));
+                assert!(!fixture.tab.changed());
+            }
+        }
+    }
+
+    #[test]
+    fn card_and_dismissal_clicks_do_not_place_points_and_right_drag_pans() {
+        let mut fixture = CanvasTest::new(true);
+        let canvas = pos2(300.0, 200.0);
+        let card = pos2(40.0, 40.0);
+        for position in [card, canvas] {
+            let blocked = position == canvas;
+            for pointer in [PointerButton::Primary, PointerButton::Secondary] {
+                fixture.press(position, pointer, blocked);
+                let out = fixture.frame(vec![button(position, pointer, false)], blocked);
+                assert!(out.line_point.is_none());
+                assert!(!out.cancel_line);
+            }
+        }
+        let center = fixture.tab.view.center;
+        fixture.press(canvas, PointerButton::Secondary, false);
+        let end = canvas + vec2(30.0, 20.0);
+        let out = fixture.frame(vec![Event::PointerMoved(end)], false);
+        assert_ne!(fixture.tab.view.center, center);
+        assert!(out.line_point.is_none());
+        assert!(!out.cancel_line);
+        assert!(
+            !fixture
+                .frame(vec![button(end, PointerButton::Secondary, false)], false)
+                .cancel_line
+        );
+
+        fixture.press(canvas, PointerButton::Primary, false);
+        let out = fixture.frame(vec![button(canvas, PointerButton::Primary, false)], false);
+        assert_eq!(out.line_point, fixture.tab.view.cursor_mm);
+        assert!(out.line_point.is_some());
+        assert_eq!(
+            fixture.line.preview(Point::default()),
+            Some([Point::new(-1.0, 3.0), Point::default()])
+        );
+    }
+
+    struct CanvasTest {
+        ctx: Context,
+        tab: Tab,
+        ribbon: RibbonState,
+        line: LineTool,
+    }
+
+    impl CanvasTest {
+        fn new(with_first: bool) -> Self {
+            let tab = Tab::new(sketchcraft_doc::Project::new("Test"));
+            let mut line = LineTool::new(LineTarget::active(0, &tab).unwrap());
+            if with_first {
+                line.place(Point::new(-1.0, 3.0));
+            }
+            let mut ribbon = RibbonState::default();
+            ribbon.start_command(LINE);
+            let mut fixture = Self {
+                ctx: Context::default(),
+                tab,
+                ribbon,
+                line,
+            };
+            fixture.frame(Vec::new(), false);
+            fixture.frame(Vec::new(), false);
+            fixture
+        }
+
+        fn press(&mut self, pos: Pos2, pointer: PointerButton, menu_open: bool) {
+            self.frame(
+                vec![Event::PointerMoved(pos), button(pos, pointer, true)],
+                menu_open,
+            );
+        }
+
+        fn frame(&mut self, events: Vec<Event>, menu_open: bool) -> Out {
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0));
+            let mut out = Out::default();
+            let input = RawInput {
+                screen_rect: Some(rect),
+                events,
+                ..RawInput::default()
+            };
+            let mut output = self.ctx.run_ui(input, |ui| {
+                egui::CentralPanel::no_frame().show(ui, |ui| {
+                    out = show(
+                        ui,
+                        &mut self.tab,
+                        &mut self.ribbon,
+                        rect,
+                        menu_open,
+                        None,
+                        Some(&self.line),
+                    );
+                });
+                egui::Area::new(egui::Id::unique("line_canvas_test_card"))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(pos2(20.0, 20.0))
+                    .show(ui.ctx(), |ui| {
+                        ui.allocate_exact_size(vec2(90.0, 80.0), Sense::click());
+                    });
+            });
+            output.textures_delta.clear();
+            out
+        }
+    }
+
+    fn button(pos: Pos2, button: PointerButton, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
     use super::*;
+
+    #[test]
+    fn cursor_positions_match_both_snap_states_at_two_zooms() {
+        for zoom in [2.0, 7.0] {
+            let camera = Camera {
+                screen_center: pos2(200.0, 150.0),
+                center: pos2(-3.0, 5.0),
+                zoom,
+            };
+            for snap_points in [false, true] {
+                let mut view = View {
+                    show_grid: false,
+                    snap_points,
+                    ..View::default()
+                };
+                for (raw, snapped) in [
+                    (Point::new(-6.0, 4.0), Point::new(-5.0, 5.0)),
+                    (Point::new(9.0, 11.0), Point::new(10.0, 10.0)),
+                    (Point::new(-2.5, 2.5), Point::new(-5.0, 5.0)),
+                ] {
+                    let screen = camera.to_screen(raw);
+                    view.snap_grid = true;
+                    assert_eq!(cursor_position(&camera, &view, screen), snapped);
+                    view.snap_grid = false;
+                    assert_eq!(cursor_position(&camera, &view, screen), raw);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inverse_camera_map_uses_both_axes_and_pan() {
+        for zoom in [2.0, 4.0] {
+            let cam = Camera {
+                screen_center: pos2(200.0, 150.0),
+                center: pos2(-3.0, 5.0),
+                zoom,
+            };
+            let point = Point::new(-8.5, -2.0);
+            let screen = pos2(200.0 - 5.5 * zoom, 150.0 + 7.0 * zoom);
+            assert_eq!(cam.model_point(screen), point);
+        }
+    }
 
     #[test]
     fn resize_fits_again_only_after_no_pan_or_zoom() {
