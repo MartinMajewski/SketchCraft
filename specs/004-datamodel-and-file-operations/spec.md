@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft (revision 4)
+**Status**: Draft (revision 5)
 
-**Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported." Revision 3: layer graph confirmed. No projection across pages; in its place, a copy of sketch geometry with the clipboard and an Insert tool. An older file is written over after a warning. Revision 4: delete a page; short label for the Insert tool; Move, Scale and Rotate can stay "Coming later".
+**Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported." Revision 3: layer graph confirmed. No projection across pages; in its place, a copy of sketch geometry with the clipboard and an Insert tool. An older file is written over after a warning. Revision 4: delete a page; short label for the Insert tool; Move, Scale and Rotate can stay "Coming later". Revision 5: a Project tool in the Insert category; all geometry can be projected; only the active sketch and its projected geometry can be used for snapping and constraints; other layers are visual reference.
 
 ## Context
 
@@ -53,7 +53,7 @@ Each constraint refers to the points and elements of its sketch that it binds, a
 
 ### User Story 3 - Projected geometry (Priority: P1)
 
-The user projects points and lines of the sketch of layer A into the sketch of layer B. In sketch B, the projected geometry shows as a reference. The user cannot edit it, but can bind constraints to it. If the source geometry in sketch A changes, the projection in sketch B changes with it.
+The user projects geometry (points, lines, circles, arcs and polygons) of the sketch of layer A into the sketch of layer B. In sketch B, the projected geometry shows as a reference. The user cannot edit it, but can bind constraints to it. If the source geometry in sketch A changes, the projection in sketch B changes with it.
 
 **Why this priority**: Layers must align to each other (for example, an engraving layer on a cut outline). Without projection, the user must copy geometry, and copies do not follow changes.
 
@@ -68,6 +68,28 @@ The user projects points and lines of the sketch of layer A into the sketch of l
 5. **Given** a projected line, **When** its source line in sketch A is deleted, **Then** the projected line keeps its last position and shows as lost. Its constraints stay.
 6. **Given** sketch B projects from sketch A, **When** the user tries to project from sketch B into sketch A, **Then** the operation fails, because the projections would make a cycle.
 7. **Given** a projected line, **When** the user removes the projection, **Then** the projected line and its constraints go away, and sketch A does not change.
+8. **Given** a projected circle, **When** the radius or the centre of its source circle changes, **Then** the projected circle gets the same radius and centre.
+
+---
+
+### User Story 8 - Project geometry with the Project tool (Priority: P1)
+
+The user works in the active sketch (the target). The user starts the Project tool in the Insert category of the Sketch tab and chooses a different sketch of the same page (the source). The source shows a preview of all its geometry in a colour with high contrast. The target stays as it is. The user selects the candidates to project and clicks Project or pushes Enter. The preview goes away, and only the projected geometry stays in the target, in the projected colour.
+
+**Why this priority**: Without a command, the user cannot make a projection (US3). Only projected geometry can be used for snapping and constraints across layers (FR-066), so this tool is the only way to align one layer to another.
+
+**Independent Test**: Make the Holes layer active. Start the Project tool, choose the Outline layer, click the Left edge and the Corner fillet, and push Enter. Make sure that the Holes sketch now holds a projected line and a projected arc at the same positions, and that the Outline sketch does not change.
+
+**Acceptance Scenarios**:
+
+1. **Given** an active sketch on a layer that is not locked, **When** the user clicks Project in the ribbon, **Then** the tool starts, and the properties panel shows the Choose Sketch button.
+2. **Given** the active Project tool, **When** the user clicks Choose Sketch and then a layer in the layers panel, **Then** that layer becomes the source, and the canvas shows all source geometry as unselected candidates. The target shows as before.
+3. **Given** the active Project tool, **When** the user points to the target layer or to a layer that would make a cycle in the layers panel, **Then** the layer shows dimmed with the reason as a tooltip, and a click does not choose it.
+4. **Given** a source with candidates, **When** the user clicks a candidate curve, **Then** the element and its points become selected candidates. A second click clears them. A click near a point selects only that point.
+5. **Given** selected candidates, **When** the user clicks Project or pushes Enter, **Then** the target holds one projection for each selected candidate, the preview goes away, and the tool stops.
+6. **Given** geometry that is already projected into the target, **When** the source preview shows, **Then** this geometry shows in the projected colour and cannot be selected.
+7. **Given** the active Project tool, **When** the user pushes Escape or clicks Cancel, **Then** the tool stops, and the project does not change.
+8. **Given** an active sketch on a locked layer, **When** the user looks at the ribbon, **Then** Project and all other tools that change the active sketch are disabled, with the tooltip that the active layer is locked.
 
 ---
 
@@ -168,6 +190,10 @@ The application opens files of all older format versions. It migrates them to th
 - If the user deletes the page of the source sketch while the Insert tool is active, the tool behaves as for a deleted source sketch.
 - If the user deletes the page that holds the target sketch of the Insert tool, the Insert tool stops.
 - A copy in the clipboard stays usable after its source page is deleted.
+- If the source layer of the Project tool is deleted while the tool is active, the selection of candidates is cleared and the button changes back to Choose Sketch.
+- If the target layer is deleted, the target layer becomes locked, or the user goes to a different page while the Project tool is active, the tool stops with no change.
+- If the source layer is hidden or locked, its preview still shows, and its geometry can still be projected.
+- If a selected point candidate belongs to a selected element candidate, the application makes only the element projection. The point is part of it.
 - If a migration step fails, the file does not open. The application shows the format version and the reason. The file on the disk does not change.
 
 ## Requirements *(mandatory)*
@@ -215,8 +241,8 @@ The application opens files of all older format versions. It migrates them to th
 
 **Projected geometry**
 
-- **FR-018**: The user MUST be able to project points and lines of one sketch into a different sketch of the same page. A projection MUST NOT go across pages. (User decision.)
-- **FR-019**: A projection MUST remember its source sketch and its source point or line, and MUST hold a copy of the last source geometry.
+- **FR-018**: The user MUST be able to project points, lines, circles, arcs and regular polygons of one sketch into a different sketch of the same page. A projection MUST NOT go across pages. (User decision.)
+- **FR-019**: A projection MUST remember its source sketch and its source point or element, and MUST hold a copy of the last source geometry: all its points and values (radius, sides, rotation).
 - **FR-020**: Projected geometry MUST NOT be edited, moved or deleted on its own in the target sketch. Only removal of the full projection removes it.
 - **FR-021**: Projected geometry MUST count as fixed for the constraints of the target sketch.
 - **FR-022**: When the source geometry changes, all projections of it MUST update before the next display of the project.
@@ -233,7 +259,7 @@ The application opens files of all older format versions. It migrates them to th
 - **FR-030**: Each paste and each insert MUST give new identities. The result MUST NOT be linked to its source.
 - **FR-031**: A copy MUST stay available until the next copy in the system clipboard. It MUST work between pages and between open projects.
 - **FR-032**: The ribbon MUST get the tool with the label Insert from Sketch and the tooltip Insert from Other Page and Sketch (user decision), at one location: workspace Sketching, tab Sketch, new category Insert. The Sketch tab then has 5 categories (spec 002, FR-032). This changes spec 002 (FR-029, a new category rule) and its command catalogue contract.
-- **FR-033**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch.
+- **FR-033**: The new category rule MUST be: *Insert* brings geometry from a different sketch into the active sketch, as a copy or as a linked projection.
 - **FR-034**: While the Insert tool is active, the properties panel MUST show the tool: the button Choose Page and Sketch and the name of the chosen sketch. After a valid choice, the button label MUST change to Take This Sketch.
 - **FR-035**: While the Insert tool waits for a choice, the user MUST be able to go to other pages, and a click on a layer in the layers panel MUST choose its sketch. The tool MUST stay active.
 - **FR-036**: Take This Sketch MUST go back to the page and the sketch that were active when the tool started, insert a copy of all geometry of the chosen sketch (FR-028 to FR-030), and stop the tool. The inserted geometry becomes the selection.
@@ -271,7 +297,26 @@ The application opens files of all older format versions. It migrates them to th
 
 - **FR-057**: The sample projects MUST use the new model: one sketch for each layer, the mounting plate outline closed with shared corner points, and each sample constraint bound to the correct elements.
 - **FR-058**: The canvas, the layers panel and the properties panel MUST show the same content as before. The properties panel MUST also name the other elements that each constraint binds. Projected geometry MUST show in its own colour.
-- **FR-059**: Picking and the page extent MUST give the same results as before. Projected geometry MUST NOT be selectable as an element of the target layer.
+- **FR-059**: The page extent MUST give the same result as before. Picking follows FR-064.
+
+**Project tool**
+
+- **FR-060**: The ribbon MUST get the tool with the label Project and the tooltip Project Geometry from Other Sketch (user decision), at one location: workspace Sketching, tab Sketch, category Insert, after Insert from Sketch. This changes the spec 002 command catalogue contract.
+- **FR-061**: While the Project tool is active, the properties panel MUST show the tool: the button Choose Sketch, the name of the chosen source, the number of selected candidates, the buttons Select All, Clear, Project and Cancel. Project MUST be disabled while no candidate is selected.
+- **FR-062**: Only the layers of the current page MUST be choosable as the source. The target layer and each layer that would make a cycle (FR-024) MUST show dimmed in the layers panel, with the reason as a tooltip.
+- **FR-063**: While a source is chosen, the canvas MUST show:
+  - the target sketch as it is;
+  - each unselected candidate in the colour `candidate`, thin, at 60 % opacity;
+  - each selected candidate in the colour `candidate`, full opacity, thicker, with a soft glow;
+  - each candidate that is already projected into the target in the projected colour, not selectable;
+  - all other layers as outside the tool (FR-065).
+  The preview MUST replace the normal drawing of the source layer, also when the source layer is hidden or locked. The candidate looks MUST differ from the target geometry, the selection, the constraint, the construction, the projected and the lost looks.
+- **FR-064**: A click MUST select only geometry of the active sketch, with its projected geometry. While the Project tool has a source, a click MUST select only candidates: a click on a curve selects or clears the element with its points; a click near a point selects or clears only that point. No modifier key is needed. A click on an element in the layers panel MUST make its layer active and select the element.
+- **FR-065**: Layers that are not active MUST show dimmed (50 % opacity) and are visual reference only. Their geometry MUST NOT react to a click. When the pointer is on their geometry, a tooltip MUST give the layer name, and the layers panel MUST underline that layer, or its group when the group is collapsed.
+- **FR-066**: Snapping and the constraint tools MUST use only the geometry of the active sketch and its projected geometry. Geometry of other layers MUST NOT be a snap target or a constraint reference.
+- **FR-067**: Projected geometry MUST be selectable in its target sketch as a reference. The properties panel MUST show it read-only, with "Projected from <layer>" or "Lost: the source is deleted". The layers panel MUST underline the source layer, or its group when the group is collapsed. Delete MUST remove the full projection after a confirmation (FR-020).
+- **FR-068**: Project and Enter MUST make one projection for each selected candidate, in one change, then stop the tool. Escape and Cancel MUST stop the tool with no change.
+- **FR-069**: When the active layer is locked (or a locked group holds it), all ribbon tools and commands that change the active sketch MUST be disabled, with the tooltip "The active layer is locked." This includes Project, Insert from Sketch, Paste Sketch Geometry Here and the Draw, Modify and Constrain tools.
 
 ### Key Entities
 
@@ -283,7 +328,8 @@ The application opens files of all older format versions. It migrates them to th
 - **Point**: A position in millimetres. Elements and constraints of the same sketch refer to it.
 - **Element**: A drawn part of a sketch: point, line, circle, arc or regular polygon. It has a name, a style and states (construction, visible, locked).
 - **Constraint**: A rule between points and elements of one sketch, with an optional value.
-- **Projection**: Read-only geometry in a target sketch that copies a point or a line of a source sketch, and follows it.
+- **Projection**: Read-only geometry in a target sketch that copies a point or an element of a source sketch, and follows it.
+- **Candidate**: A point or an element of the source sketch that the Project tool shows and that the user can select for projection.
 - **Sketch geometry copy**: Elements, points and constraints that the user copied. It holds no link to its source.
 - **Format version**: A number in the project file that tells which migration steps the file needs.
 - **Migration step**: A change of a file from one format version to the next version.
@@ -292,7 +338,7 @@ The application opens files of all older format versions. It migrates them to th
 
 ### Measurable Outcomes
 
-- **SC-001**: Both sample pages look the same before and after this feature, at the same zoom.
+- **SC-001**: Both sample pages show the same geometry before and after this feature, at the same zoom. Only the layers that are not active show dimmed (FR-065).
 - **SC-002**: After any sequence of 1 000 random add, delete, move and project operations, 100% of the constraints and projections refer to points and elements that are in the project, or show as lost.
 - **SC-003**: 100% of the rejected operations leave the project equal to its state before the operation.
 - **SC-004**: Save then open gives an equal project for 100% of the test projects, the samples included.
@@ -302,14 +348,16 @@ The application opens files of all older format versions. It migrates them to th
 - **SC-008**: A copy from one page to a different page takes a maximum of 4 clicks with the context menu, and a maximum of 5 clicks with the Insert tool.
 - **SC-009**: The user deletes a page with a maximum of 3 clicks.
 - **SC-010**: When a source line moves, its projections show the new position in the same frame.
+- **SC-011**: The user projects one line from a different layer with a maximum of 4 clicks and 1 key: Project, Choose Sketch, the layer, the line, then Enter.
+- **SC-012**: 100% of the clicks on geometry of a layer that is not active select nothing (FR-064, FR-065).
 
 ## Assumptions
 
 - The constraint solver is a later specification. In this feature, a constraint does not move geometry. A move of a point does not obey or check the constraints.
 - Undo and redo come with the command engine (layer L4) in a later specification.
-- New drawing tools and a ribbon command for projection are later specifications. A later spec places this command with the rules of spec 002. This feature gives the model operation, and the tests use it.
+- New drawing tools and snapping to geometry are later specifications. They follow FR-066. Today the canvas snaps only to the grid.
 - Open Recent keeps "No recent projects" (spec 003, FR-005). A later specification fills the recent list.
-- Only points and lines can be projected in this version, as the user asked. Circles and arcs come later.
+- Box selection of candidates is not in this version.
 - "Break link" (projected geometry becomes normal geometry) is not in this version.
 - The copy goes to the system clipboard as text (plan decision 6). Copy and paste thus also work between two SketchCraft windows. Text that is not SketchCraft geometry does not paste.
 - Spec 002 (FR-027) puts copy and paste also into the application menu. The menu bar has no Edit menu yet. A later specification adds the Edit menu. In this feature, copy and paste use the context menu and the shortcuts.
