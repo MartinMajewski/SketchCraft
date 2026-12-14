@@ -198,7 +198,7 @@ Operations:
 | `modal` | `Option<Modal>` | one modal window at a time |
 | `layer_tool` | `Option<LayerTool>` | `Insert(InsertTool)` or `Project(ProjectTool)` (D18) |
 
-`Modal`: `ConfirmClose(tab)`, `ConfirmQuit`, `ConfirmDeletePage(tab, page)`, `ConfirmUpgrade(tab, save_as: bool)`, `Error(String)`.
+`Modal`: `ConfirmRemoveProjection { tab, page, layer, projection, name }`, `ConfirmClose { tab }`, `ConfirmQuit`, `ConfirmDeletePage(tab, page)`, `ConfirmUpgrade { tab }` (only Save asks; Save As writes a new file), `Info(String)`, `Error(String)`.
 
 `InsertTool`: `{ tab, target_page: Id, target_layer: Id, chosen: Option<(Id, Id)> }` (page id, layer id). Esc or Take This Sketch returns to `target_page` and `target_layer`.
 

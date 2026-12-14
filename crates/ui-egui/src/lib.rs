@@ -192,6 +192,12 @@ pub(crate) enum Modal {
     },
     /// Quit with projects that have changes that are not saved (research D15).
     ConfirmQuit,
+    /// Save over a file of an older format version (FR-054).
+    ConfirmUpgrade {
+        tab: usize,
+    },
+    /// A message with an OK button, for example after the open of an older file.
+    Info(String),
     Error(String),
 }
 
@@ -390,6 +396,13 @@ impl SketchApp {
         }
         match sketchcraft_io::open(&path) {
             Ok(o) => {
+                if let Some(old) = o.upgraded_from {
+                    self.modal = Some(Modal::Info(format!(
+                        "This file has format version {old}. SketchCraft changed it to version {}. \
+                         When you save, older SketchCraft versions cannot open the file.",
+                        sketchcraft_io::FORMAT_VERSION
+                    )));
+                }
                 let mut tab = Tab::new(o.project);
                 tab.path = Some(path);
                 tab.upgraded_from = o.upgraded_from;
@@ -425,7 +438,17 @@ impl SketchApp {
     }
 
     /// [`Self::save_tab`], with an error window if the save fails. True if the file is saved.
+    /// A save over a file of an older format asks first (FR-054); Save As writes a new file.
+    // shortcut: after this question, Close and Quit do not continue; the user selects them again.
     fn save_or_report(&mut self, i: usize, ask: bool) -> bool {
+        if !ask && self.tabs.get(i).is_some_and(|t| t.upgraded_from.is_some()) {
+            self.modal = Some(Modal::ConfirmUpgrade { tab: i });
+            return false;
+        }
+        self.write_or_report(i, ask)
+    }
+
+    fn write_or_report(&mut self, i: usize, ask: bool) -> bool {
         match self.save_tab(i, ask) {
             Ok(saved) => saved,
             Err(e) => {
@@ -662,7 +685,19 @@ impl SketchApp {
                     .join("\n"),
                 &["Save All", "Discard All", "Cancel"],
             ),
-            Modal::Error(text) => (text.clone(), &["OK"]),
+            Modal::ConfirmUpgrade { tab } => (
+                format!(
+                    "This file has format version {v}. After the save, SketchCraft versions that \
+                     only open version {v} cannot open it.",
+                    v = self
+                        .tabs
+                        .get(*tab)
+                        .and_then(|t| t.upgraded_from)
+                        .unwrap_or(0)
+                ),
+                &["Cancel", "Save"],
+            ),
+            Modal::Info(text) | Modal::Error(text) => (text.clone(), &["OK"]),
         };
         let response = egui::Modal::new(egui::Id::unique("modal")).show(ctx, |ui| {
             ui.set_max_width(360.0);
@@ -728,6 +763,9 @@ impl SketchApp {
                 }
             }
             (Modal::ConfirmQuit, "Discard All") => self.quit(ctx),
+            (Modal::ConfirmUpgrade { tab }, "Save") => {
+                self.write_or_report(tab, false);
+            }
             _ => {}
         }
     }

@@ -163,11 +163,11 @@
 
 **Independent Test**: A file with `"format": 2` is refused with both numbers. The fixture of format 1 opens.
 
-- [ ] T037 [US7] Make `crates/io/src/migrate.rs` with `Step`, `MIGRATIONS` (empty), `FORMAT_VERSION = MIGRATIONS.len() + 1` and `fn migrate(value, from, steps) -> Result<(), FileError>` (research D9). In `from_json`, read `format` first, refuse a newer format (`FileError::Newer`), apply `migrate`, and set `upgraded_from` when `format` < `FORMAT_VERSION` (contracts/project-file.md, "Format version and migration").
-- [ ] T038 [US7] Write the fixture `crates/io/tests/fixtures/format-1-sample.json` with `to_json(&Project::sample("Mounting plate"))`. Add a test that opens it with `include_str!` and compares it with the sample (FR-055).
-- [ ] T039 [P] [US7] Add tests in `crates/io/src/migrate.rs`: `migrate` with three test steps runs them in sequence from 1 to 3 and only from the file version; a step error gives `FileError::Migration` with the version; format 2 is refused with both numbers (SC-007); a missing or non-integer `format` is refused as damaged.
-- [ ] T040 [US7] In `crates/ui-egui/src/lib.rs`, after an open with `upgraded_from`, show the message of contracts/project-file.md. Before the first save of such a tab, show `ConfirmUpgrade` (Cancel, Save) (FR-054). A save clears `upgraded_from`.
-- [ ] T041 [US7] Run the app. Do manual check 7 of quickstart.md.
+- [x] T037 [US7] Make `crates/io/src/migrate.rs` with `Step`, `MIGRATIONS` (empty), `FORMAT_VERSION = MIGRATIONS.len() + 1` and `fn migrate(value, from, steps) -> Result<(), FileError>` (research D9). In `from_json`, read `format` first, refuse a newer format (`FileError::Newer`), apply `migrate`, and set `upgraded_from` when `format` < `FORMAT_VERSION` (contracts/project-file.md, "Format version and migration").
+- [x] T038 [US7] Write the fixture `crates/io/tests/fixtures/format-1-sample.json` with `to_json(&Project::sample("Mounting plate"))`. Add a test that opens it with `include_str!` and compares it with the sample (FR-055).
+- [x] T039 [P] [US7] Add tests in `crates/io/src/migrate.rs`: `migrate` with three test steps runs them in sequence from 1 to 3 and only from the file version; a step error gives `FileError::Migration` with the version; format 2 is refused with both numbers (SC-007); a missing or non-integer `format` is refused as damaged.
+- [x] T040 [US7] In `crates/ui-egui/src/lib.rs`, after an open with `upgraded_from`, show the message of contracts/project-file.md. Before the first save of such a tab, show `ConfirmUpgrade` (Cancel, Save) (FR-054). A save clears `upgraded_from`.
+- [x] T041 [US7] Run the app. Do manual check 7 of quickstart.md.
 
 **Checkpoint**: US7 complete. Commit.
 

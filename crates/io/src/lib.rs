@@ -1,13 +1,14 @@
 //! L3: the project file, its format versions and migration steps, and the clipboard text
 //! (`specs/004-datamodel-and-file-operations/contracts/project-file.md`).
+mod migrate;
+
+pub use migrate::{FORMAT_VERSION, MIGRATIONS, Step, migrate};
 use serde::Serialize;
 use sketchcraft_doc::Project;
 use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The format version that this application writes.
-pub const FORMAT_VERSION: u32 = 1;
 const APP: &str = "SketchCraft";
 /// Files larger than this are refused before they are read (research D11).
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
@@ -98,6 +99,7 @@ pub fn from_json(text: &str) -> Result<Opened, FileError> {
             supported: FORMAT_VERSION,
         });
     }
+    migrate(&mut value, format, MIGRATIONS)?;
     let project: Project = serde_json::from_value(value["project"].take())
         .map_err(|e| FileError::Damaged(e.to_string()))?;
     project.validate().map_err(FileError::Invalid)?;
@@ -186,6 +188,18 @@ mod tests {
         if !cfg!(debug_assertions) {
             assert!(took.as_secs_f64() < 1.0, "{took:?}");
         }
+    }
+
+    /// The fixture of format 1 must open in all later versions (FR-055).
+    #[test]
+    fn format_1_fixture_opens() {
+        let o = from_json(include_str!("../tests/fixtures/format-1-sample.json")).unwrap();
+        assert_eq!(o.project, Project::sample("Mounting plate"));
+        assert_eq!(
+            o.upgraded_from,
+            (FORMAT_VERSION > 1).then_some(1),
+            "the fixture is format 1"
+        );
     }
 
     #[test]
