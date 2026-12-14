@@ -46,13 +46,13 @@ Complete this phase before the first story. The command remains a placeholder un
 
 ### Tests
 
-- [ ] T017 [P] [US2] Test the two coordinate examples from story 2 in `crates/ui-egui/src/canvas.rs`. Cover both zoom levels, positive and negative ties, hidden grids and Snap points.
-- [ ] T018 [P] [US2] Test changes to Snap grid and the interval between clicks in `crates/ui-egui/src/line_tool.rs`. Test a repeated intersection and a successful retry. Check the original first point.
+- [X] T017 [P] [US2] Test the two coordinate examples from story 2 in `crates/ui-egui/src/canvas.rs`. Cover both zoom levels, positive and negative ties, hidden grids and Snap points.
+- [X] T018 [P] [US2] Test changes to Snap grid and the interval between clicks in `crates/ui-egui/src/line_tool.rs`. Test a repeated intersection and a successful retry. Check the original first point.
 
 ### Implementation
 
-- [ ] T019 [US2] Apply the [position contract](contracts/line-tool.md#position) in `crates/ui-egui/src/canvas.rs`. Use one current [View.cursor_mm position](data-model.md#temporary-state-in-the-user-interface) for the marker, preview and placement. Preserve [LineTool.first](data-model.md#temporary-state-in-the-user-interface) across view changes.
-- [ ] T020 [US2] Check display conversion and precision in `crates/ui-egui/src/page_strip.rs`. Add a test for display units without a change to the model point.
+- [X] T019 [US2] Apply the [position contract](contracts/line-tool.md#position) in `crates/ui-egui/src/canvas.rs`. Use one current [View.cursor_mm position](data-model.md#temporary-state-in-the-user-interface) for the marker, preview and placement. Preserve [LineTool.first](data-model.md#temporary-state-in-the-user-interface) across view changes.
+- [X] T020 [US2] Check display conversion and precision in `crates/ui-egui/src/page_strip.rs`. Add a test for display units without a change to the model point.
 - [ ] T021 [US2] Run `cargo test -p sketchcraft-ui-egui`. Verify SC-002 with the grid checks in `specs/005-line-tool/quickstart.md`.
 
 ## Phase 5 — US3. Cancel a line and protect the target sketch (P1)

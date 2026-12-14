@@ -104,6 +104,20 @@ impl Access {
 mod tests {
 
     #[test]
+    fn a_new_interval_or_snap_state_does_not_move_the_first_point() {
+        let tab = Tab::new(Project::new("Test"));
+        let mut line = LineTool::new(LineTarget::active(0, &tab).unwrap());
+        let first = Point::new(-5.0, 5.0);
+        let new_interval = Point::new(10.0, 10.0);
+        let free = Point::new(9.0, 11.0);
+        assert_eq!(line.place(first), None);
+        assert_eq!(line.place(first), None);
+        assert_eq!(line.preview(new_interval), Some([first, new_interval]));
+        assert_eq!(line.preview(free), Some([first, free]));
+        assert_eq!(line.place(free), Some([first, free]));
+    }
+
+    #[test]
     fn prompts_preview_retry_and_completion_use_the_first_point() {
         let tab = Tab::new(Project::new("Test"));
         let mut tool = LineTool::new(LineTarget::active(0, &tab).unwrap());

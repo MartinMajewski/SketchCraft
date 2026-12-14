@@ -47,6 +47,19 @@ impl Camera {
     }
 }
 
+fn cursor_position(camera: &Camera, view: &View, screen: Pos2) -> Point {
+    let point = camera.model_point(screen);
+    if view.snap_grid && view.grid_mm > 0.0 {
+        let step = f64::from(view.grid_mm);
+        Point::new(
+            (point.x / step).round() * step,
+            (point.y / step).round() * step,
+        )
+    } else {
+        point
+    }
+}
+
 fn fit(view: &mut View, extent: sketchcraft_geom::Rect, rect: Rect) {
     let margin = 48.0;
     let zx = (rect.width() - margin).max(10.0) / extent.width().max(1.0) as f32;
@@ -441,18 +454,13 @@ pub fn show(
     }
 
     // Snapped cursor marker; its coordinates show in the page strip.
-    view.cursor_mm = response.hover_pos().map(|screen| {
-        let point = cam.model_point(screen);
-        if view.snap_grid && view.grid_mm > 0.0 {
-            let step = f64::from(view.grid_mm);
-            Point::new(
-                (point.x / step).round() * step,
-                (point.y / step).round() * step,
-            )
-        } else {
-            point
-        }
-    });
+    let place_line = line.is_some() && !menu_open && response.clicked_by(PointerButton::Primary);
+    let screen = if place_line {
+        response.interact_pointer_pos()
+    } else {
+        response.hover_pos()
+    };
+    view.cursor_mm = screen.map(|screen| cursor_position(&cam, view, screen));
     if let Some(c) = view.cursor_mm {
         let s = cam.to_screen(c);
         let st = Stroke::new(1.0, T.accent);
@@ -490,12 +498,7 @@ pub fn show(
         FontId::proportional(12.0),
         T.text_dim,
     );
-    let line_point = if line.is_some() && !menu_open && response.clicked_by(PointerButton::Primary)
-    {
-        view.cursor_mm
-    } else {
-        None
-    };
+    let line_point = view.cursor_mm.filter(|_| place_line);
     Out {
         finish,
         clip,
@@ -550,6 +553,35 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_positions_match_both_snap_states_at_two_zooms() {
+        for zoom in [2.0, 7.0] {
+            let camera = Camera {
+                screen_center: pos2(200.0, 150.0),
+                center: pos2(-3.0, 5.0),
+                zoom,
+            };
+            for snap_points in [false, true] {
+                let mut view = View {
+                    show_grid: false,
+                    snap_points,
+                    ..View::default()
+                };
+                for (raw, snapped) in [
+                    (Point::new(-6.0, 4.0), Point::new(-5.0, 5.0)),
+                    (Point::new(9.0, 11.0), Point::new(10.0, 10.0)),
+                    (Point::new(-2.5, 2.5), Point::new(-5.0, 5.0)),
+                ] {
+                    let screen = camera.to_screen(raw);
+                    view.snap_grid = true;
+                    assert_eq!(cursor_position(&camera, &view, screen), snapped);
+                    view.snap_grid = false;
+                    assert_eq!(cursor_position(&camera, &view, screen), raw);
+                }
+            }
+        }
+    }
 
     #[test]
     fn inverse_camera_map_uses_both_axes_and_pan() {
