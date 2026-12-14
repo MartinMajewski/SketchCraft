@@ -15,6 +15,7 @@ egui.workspace = true
 eframe.workspace = true
 serde.workspace = true
 rfd.workspace = true
+resvg = { version = "0.50", default-features = false }
 
 [lints]
 workspace = true
