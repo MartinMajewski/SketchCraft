@@ -3,10 +3,10 @@ use crate::{Layer, LayerNode, Page, Project};
 use sketchcraft_geom::{Point, Unit};
 use sketchcraft_sketch::{ConstraintKind as K, Id, Ids, Ref, Shape, SketchError};
 
-const CONSTRUCTION: [u8; 4] = [214, 132, 32, 255];
+pub(crate) const CONSTRUCTION: [u8; 4] = [214, 132, 32, 255];
 
 /// Adds points and returns their ids.
-fn points<const N: usize>(
+pub(crate) fn points<const N: usize>(
     layer: &mut Layer,
     ids: &mut Ids,
     at: [(f64, f64); N],
@@ -18,7 +18,7 @@ fn points<const N: usize>(
     Ok(out)
 }
 
-fn find(layer: &Layer, name: &str) -> Result<Id, SketchError> {
+pub(crate) fn find(layer: &Layer, name: &str) -> Result<Id, SketchError> {
     layer
         .sketch
         .elements

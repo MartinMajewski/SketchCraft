@@ -229,3 +229,12 @@ Layer "Holes": Radius 4 (Hole A), Equal (Hole A, Hole B), Equal (Hole A, Hole C)
 Layer "Construction" (locked): the two centre lines, no constraints.
 
 Logo page, layer "Mark": Equal (Petal 1, Petal k) for k = 2 to 6, Radius 80 (Ring). The hexagon has no constraint.
+
+### Structure sample (`Project::showcase`, `crates/doc/src/showcase.rs`)
+
+A third start tab, "Structure sample", for manual checks of the UI. It holds each part of the model:
+- Page "Bracket": layer Base (closed outline with a tangent lug arc); group Features with layer Holes and the nested group Details with layer Slots; group Reference (hidden and locked) with layer Centre lines (construction lines, point elements, Symmetric); locked layer Engraving (filled polygon, Angle, a hidden and a locked element).
+- Projections: Holes ← Base bottom line; Slots ← Holes circle (a chain); Engraving ← a deleted Base line (lost).
+- Page "Pattern": six tangent petals in a ring; layer Accents with a point projection of the ring centre.
+- Page "Empty": one empty layer.
+- All 5 shape kinds and all 12 constraint kinds. A test checks this list.

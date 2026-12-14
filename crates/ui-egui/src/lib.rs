@@ -162,6 +162,7 @@ impl SketchApp {
             tabs: vec![
                 Tab::new(Project::sample("Mounting plate")),
                 Tab::new(Project::sample("Logo study")),
+                Tab::new(Project::showcase("Structure sample")),
             ],
             active: 0,
             ribbon: ribbon::RibbonState::from_prefs(prefs),

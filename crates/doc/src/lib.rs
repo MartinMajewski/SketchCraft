@@ -2,6 +2,7 @@
 //! sketch (`specs/004-datamodel-and-file-operations/data-model.md`, L2).
 mod projection;
 mod sample;
+mod showcase;
 
 use serde::{Deserialize, Serialize};
 use sketchcraft_geom::{Point, Rect, Unit};
