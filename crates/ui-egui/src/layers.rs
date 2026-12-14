@@ -175,10 +175,11 @@ fn layer_ui(
                             element: e.id,
                         };
                         let tint = (!(shown && e.visible)).then_some(T.text_dim);
+                        let kind = e.shape.kind();
                         if row_label(
                             ui,
                             rows.selection.contains(&r),
-                            Role::Geometry,
+                            Role::for_kind(kind),
                             RichText::new(&e.name),
                             tint,
                         )
@@ -188,7 +189,7 @@ fn layer_ui(
                             let shift = ui.input(|i| i.modifiers.shift);
                             clicks.element = Some((r, shift));
                         }
-                        ui.label(RichText::new(e.shape.kind()).small().color(T.text_dim));
+                        ui.label(RichText::new(kind).small().color(T.text_dim));
                     });
                 }
             });
@@ -433,6 +434,21 @@ mod tests {
                 .unwrap_or_else(|| panic!("Missing image for {label}"))
         }
 
+        fn icon_pos(&self, label: &str) -> egui::Pos2 {
+            self.image(label).calc_bounds().center()
+        }
+
+        fn icon_tint(&self, label: &str) -> egui::Color32 {
+            self.image(label).vertices[0].color
+        }
+
+        fn hover(&mut self, pos: egui::Pos2) {
+            self.frame(vec![egui::Event::PointerMoved(pos)], egui::Modifiers::NONE);
+            for _ in 0..4 {
+                self.refresh();
+            }
+        }
+
         fn control(&self, row: &str, glyph: &str) -> egui::Pos2 {
             let row = self.pos(row);
             self.labels(glyph)
@@ -539,7 +555,7 @@ mod tests {
         assert_eq!(panel.labels("▸").count(), 3);
         assert_eq!(panel.labels("Hole A").count(), 0);
         assert_eq!(panel.labels("Left edge").count(), 0);
-        panel.press(panel.pos("Holes"));
+        panel.press(panel.icon_pos("Holes"));
         assert_eq!(panel.tab.active_layer(), Some(holes));
         assert!(panel.tab.expanded_layers.is_empty());
         panel.press(panel.pos("Outline"));
@@ -552,8 +568,12 @@ mod tests {
         assert_eq!(panel.labels("Hole B").count(), 1);
         assert_eq!(panel.labels("Left edge").count(), 0);
 
-        panel.press(panel.pos("Hole A"));
+        panel.press(panel.icon_pos("Hole A"));
         assert_eq!(panel.tab.active_layer(), Some(holes));
+        assert_eq!(panel.tab.selection.len(), 1);
+        panel.click(panel.pos("Hole B"), egui::Modifiers::SHIFT);
+        assert_eq!(panel.tab.selection.len(), 2);
+        panel.click(panel.icon_pos("Hole B"), egui::Modifiers::SHIFT);
         assert_eq!(panel.tab.selection.len(), 1);
         panel.click(panel.pos("Hole B"), egui::Modifiers::SHIFT);
         assert_eq!(panel.tab.selection.len(), 2);
@@ -606,6 +626,25 @@ mod tests {
         let folder = panel.image("Reference").texture_id;
         panel.press(panel.control("Centre lines", "▸"));
         assert_eq!(panel.labels("Axis X").count(), 1);
+        for target in [panel.icon_pos("Reference"), panel.pos("Reference")] {
+            panel.press(target);
+            assert_eq!(panel.labels("Axis X").count(), 1);
+            assert_eq!(panel.tab.active_layer(), active);
+        }
+        assert_eq!(panel.icon_tint("Axis X"), T.text_dim);
+        assert!(
+            panel
+                .labels("Centre lines")
+                .next()
+                .unwrap()
+                .galley
+                .job
+                .sections[0]
+                .format
+                .underline
+                .width
+                > 0.0
+        );
         let group = panel.control("Reference", "–");
         let indent = panel.ctx.style_of(panel.ctx.theme()).spacing.indent;
         let width = panel.labels("–").next().unwrap().galley.size().x;
@@ -642,6 +681,7 @@ mod tests {
         };
         assert_eq!(effective(&panel), (false, true));
         panel.press(panel.control("Reference", "–"));
+        assert_ne!(panel.icon_tint("Axis X"), T.text_dim);
         panel.press(panel.control("Reference", "🔒"));
         assert_eq!(effective(&panel), (true, false));
         assert_eq!(panel.labels("Axis X").count(), 1);
@@ -650,7 +690,7 @@ mod tests {
 
     #[test]
     fn only_a_layer_name_can_choose_a_source_during_a_layer_tool() {
-        for kind in [ToolKind::Project, ToolKind::Insert] {
+        for (kind, use_icon) in [(ToolKind::Project, true), (ToolKind::Insert, false)] {
             let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
             panel.press(panel.pos("Holes"));
             let target = panel.layer("Holes");
@@ -669,12 +709,27 @@ mod tests {
                     LayerTool::Insert(tool)
                 }
             });
+            let refusal = match panel.tool.as_ref().unwrap() {
+                LayerTool::Project(tool) => reason(&tool.choosable(page, target).unwrap_err()),
+                LayerTool::Insert(tool) => tool.refused(page_id, target).unwrap().to_owned(),
+            };
             panel.blocked = Some(kind);
             panel.refresh();
+            assert_eq!(panel.icon_tint("Holes"), T.text_dim.gamma_multiply(0.6));
+            let tip = if kind == ToolKind::Project {
+                "Project from this sketch"
+            } else {
+                "Insert from this sketch"
+            };
+            panel.hover(panel.icon_pos("Holes"));
+            assert_eq!(panel.labels(&refusal).count(), 1);
+            panel.hover(panel.icon_pos("Outline"));
+            assert_eq!(panel.labels(tip).count(), 1);
             panel.press(panel.pos("+"));
             panel.press(panel.control("Outline", "·"));
             panel.press(panel.control("Outline", "▸"));
-            panel.press(panel.pos("Left edge"));
+            panel.press(panel.icon_pos("Left edge"));
+            panel.press(panel.icon_pos("Holes"));
             panel.press(panel.pos("Holes"));
             assert!(!panel.tab.changed());
             assert!(panel.tab.selection.is_empty());
@@ -683,14 +738,38 @@ mod tests {
                 LayerTool::Project(tool) => assert!(tool.choosing && tool.source.is_none()),
                 LayerTool::Insert(tool) => assert!(tool.choosing && tool.chosen.is_none()),
             }
-            panel.press(panel.pos("Outline"));
+            let eligible = if use_icon {
+                panel.icon_pos("Outline")
+            } else {
+                panel.pos("Outline")
+            };
+            panel.press(eligible);
             match panel.tool.as_ref().unwrap() {
                 LayerTool::Project(tool) => assert_eq!(tool.source, Some(source)),
                 LayerTool::Insert(tool) => assert_eq!(tool.chosen, Some((page_id, source))),
             }
+            assert_eq!(panel.icon_tint("Outline"), T.candidate);
             panel.press(panel.pos("Construction"));
             assert_eq!(panel.tab.active_layer(), Some(target));
         }
+    }
+
+    #[test]
+    fn row_icons_share_the_label_foreground_in_each_state() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        assert_eq!(panel.icon_tint("Outline"), T.accent);
+        assert_ne!(panel.icon_tint("Holes"), T.accent);
+        panel.press(panel.control("Holes", "▸"));
+        let circle = Role::Circle.texture(&panel.ctx).unwrap();
+        assert_eq!(panel.image("Hole A").texture_id, circle.id());
+        panel.press(panel.icon_pos("Hole A"));
+        assert_eq!(panel.icon_tint("Holes"), T.accent);
+        let foreground = panel.labels("Hole A").next().unwrap().fallback_color;
+        assert_eq!(panel.icon_tint("Hole A"), foreground);
+        panel.press(panel.control("Holes", "👁"));
+        panel.press(panel.control("Holes", "·"));
+        assert_eq!(panel.icon_tint("Hole A"), T.text_dim);
+        assert_eq!(panel.image("Hole A").texture_id, circle.id());
     }
 
     #[test]

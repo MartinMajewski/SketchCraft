@@ -30,17 +30,17 @@ The first usable increment shows three distinct silhouettes. In Structure sample
 
 Expand an editable layer with a Line and a Circle. Check the endpoints, closed curve and both type labels. Click each image and name. Exercise the separate controls.
 
-- [ ] T014 [US2] Add geometry mapping and unknown-type fallback tests in `crates/ui-egui/src/scene_tree_icons.rs`.
-- [ ] T015 [P] [US2] Draw the original isolated point in `assets/icons/scene-tree/point.svg`.
-- [ ] T016 [P] [US2] Draw the original segment with two distinct endpoints in `assets/icons/scene-tree/line.svg`.
-- [ ] T017 [P] [US2] Draw the original closed round outline in `assets/icons/scene-tree/circle.svg`.
-- [ ] T018 [P] [US2] Draw the original open curve in `assets/icons/scene-tree/arc.svg`.
-- [ ] T019 [P] [US2] Draw the original straight-sided outline in `assets/icons/scene-tree/polygon.svg`.
-- [ ] T020 [US2] Map the five shapes in `crates/ui-egui/src/scene_tree_icons.rs`. Use the generic image for an unmapped kind. Preserve type text in `crates/ui-egui/src/layers.rs`.
-- [ ] T021 [US2] Test all eight master masks in `crates/ui-egui/src/scene_tree_icons.rs`. Check dimensions, distinct shapes, visible ink and transparent margins at both densities.
-- [ ] T022 [US2] Test clicks on images and names in `crates/ui-egui/src/layers.rs`. Cover Shift selection, passive groups, source choice and refusal. Verify separate disclosure, visibility and lock actions.
-- [ ] T023 [US2] Verify state styles and tooltips in `crates/ui-egui/src/layers.rs`. Check active, inactive, selected, hidden, locked, reference and source rows. Verify new Line placement preserves layer expansion.
-- [ ] T024 [US2] Add the five actual geometry paths to `ATTRIBUTION.md`. Check all eight credits against `LICENSE-BRAND` and `NOTICE`. Run `cargo test -p sketchcraft-ui-egui`.
+- [X] T014 [US2] Add geometry mapping and unknown-type fallback tests in `crates/ui-egui/src/scene_tree_icons.rs`.
+- [X] T015 [P] [US2] Draw the original isolated point in `assets/icons/scene-tree/point.svg`.
+- [X] T016 [P] [US2] Draw the original segment with two distinct endpoints in `assets/icons/scene-tree/line.svg`.
+- [X] T017 [P] [US2] Draw the original closed round outline in `assets/icons/scene-tree/circle.svg`.
+- [X] T018 [P] [US2] Draw the original open curve in `assets/icons/scene-tree/arc.svg`.
+- [X] T019 [P] [US2] Draw the original straight-sided outline in `assets/icons/scene-tree/polygon.svg`.
+- [X] T020 [US2] Map the five shapes in `crates/ui-egui/src/scene_tree_icons.rs`. Use the generic image for an unmapped kind. Preserve type text in `crates/ui-egui/src/layers.rs`.
+- [X] T021 [US2] Test all eight master masks in `crates/ui-egui/src/scene_tree_icons.rs`. Check dimensions, distinct shapes, visible ink and transparent margins at both densities.
+- [X] T022 [US2] Test clicks on images and names in `crates/ui-egui/src/layers.rs`. Cover Shift selection, passive groups, source choice and refusal. Verify separate disclosure, visibility and lock actions.
+- [X] T023 [US2] Verify state styles and tooltips in `crates/ui-egui/src/layers.rs`. Check active, inactive, selected, hidden, locked, reference and source rows. Verify new Line placement preserves layer expansion.
+- [X] T024 [US2] Add the five actual geometry paths to `ATTRIBUTION.md`. Check all eight credits against `LICENSE-BRAND` and `NOTICE`. Run `cargo test -p sketchcraft-ui-egui`.
 
 ## Phase 5 — Desktop evidence and release checks
 

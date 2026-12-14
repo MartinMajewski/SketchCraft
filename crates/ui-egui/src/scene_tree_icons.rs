@@ -7,19 +7,40 @@ use std::collections::BTreeMap;
 pub(super) const SIZE: f32 = 16.0;
 const CACHE_ID: &str = "scene tree icons";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Role {
     Group,
     Layer,
     Geometry,
+    Point,
+    Line,
+    Circle,
+    Arc,
+    Polygon,
 }
 
 impl Role {
+    pub(super) fn for_kind(kind: &str) -> Self {
+        match kind {
+            "Point" => Self::Point,
+            "Line" => Self::Line,
+            "Circle" => Self::Circle,
+            "Arc" => Self::Arc,
+            "Polygon" => Self::Polygon,
+            _ => Self::Geometry,
+        }
+    }
+
     fn svg(self) -> &'static str {
         match self {
             Self::Group => include_str!("../../../assets/icons/scene-tree/group.svg"),
             Self::Layer => include_str!("../../../assets/icons/scene-tree/layer.svg"),
             Self::Geometry => include_str!("../../../assets/icons/scene-tree/geometry.svg"),
+            Self::Point => include_str!("../../../assets/icons/scene-tree/point.svg"),
+            Self::Line => include_str!("../../../assets/icons/scene-tree/line.svg"),
+            Self::Circle => include_str!("../../../assets/icons/scene-tree/circle.svg"),
+            Self::Arc => include_str!("../../../assets/icons/scene-tree/arc.svg"),
+            Self::Polygon => include_str!("../../../assets/icons/scene-tree/polygon.svg"),
         }
     }
 
@@ -117,6 +138,85 @@ mod tests {
     use crate::theme::DARK as T;
 
     const SAMPLE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path fill="white" d="M3 3H13V13H3Z"/></svg>"#;
+
+    #[test]
+    fn geometry_kinds_use_their_images_or_the_generic_image() {
+        use sketchcraft_sketch::{Id, Shape};
+
+        let p = Id(1);
+        let cases = [
+            (Shape::Point { p }, Role::Point),
+            (Shape::Line { a: p, b: p }, Role::Line),
+            (
+                Shape::Circle {
+                    center: p,
+                    radius: 1.0,
+                },
+                Role::Circle,
+            ),
+            (
+                Shape::Arc {
+                    center: p,
+                    start: p,
+                    end: p,
+                },
+                Role::Arc,
+            ),
+            (
+                Shape::Polygon {
+                    center: p,
+                    radius: 1.0,
+                    sides: 5,
+                    rotation_deg: 0.0,
+                },
+                Role::Polygon,
+            ),
+        ];
+        for (shape, role) in cases {
+            assert_eq!(Role::for_kind(shape.kind()), role);
+        }
+        assert_eq!(Role::for_kind("Unknown"), Role::Geometry);
+    }
+
+    #[test]
+    fn original_masks_have_ink_margins_and_distinct_shapes() {
+        use std::collections::BTreeSet;
+
+        let roles = [
+            Role::Group,
+            Role::Layer,
+            Role::Geometry,
+            Role::Point,
+            Role::Line,
+            Role::Circle,
+            Role::Arc,
+            Role::Polygon,
+        ];
+        for pixels in [16, 32] {
+            let mut masks = BTreeSet::new();
+            for role in roles {
+                let image = rasterize(role.svg(), pixels).unwrap();
+                let side = pixels as usize;
+                assert_eq!(image.size, [side; 2]);
+                let alpha: Vec<_> = image
+                    .pixels
+                    .iter()
+                    .map(|pixel| {
+                        let [r, g, b, a] = pixel.to_array();
+                        assert_eq!([r, g, b], [a; 3]);
+                        a
+                    })
+                    .collect();
+                assert!(alpha.contains(&255), "{role:?} has no opaque ink");
+                for i in 0..side {
+                    for edge in [i, side * (side - 1) + i, i * side, i * side + side - 1] {
+                        assert_eq!(alpha[edge], 0, "{role:?} has ink on an edge");
+                    }
+                }
+                assert!(masks.insert(alpha), "{role:?} repeats a mask");
+            }
+        }
+    }
 
     #[test]
     fn rasterization_checks_input_and_size() {
