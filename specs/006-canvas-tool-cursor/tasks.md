@@ -38,22 +38,22 @@ Complete T002 before the first story. Keep all production changes in the UI crat
 
 ### Tests
 
-- [ ] T007 [P] [US2] Test both Line snap states, the preview, placement, pan, zoom and readout in `crates/ui-egui/src/canvas.rs`. Check the raw Project centre against an off-grid hit. Test icon clearance at edges, corners and cards.
-- [ ] T008 [P] [US2] Test cursor output, icon identity and cross count across passes in `crates/ui-egui/src/lib.rs`. Cover activation, replacement, completion and cancellation without pointer movement. Include hidden layer approval, disabled commands, placeholders, Insert and Project source changes.
-- [ ] T009 [US2] Test input ownership in `crates/ui-egui/src/lib.rs`. Cover card gaps, cards, menus, search results, About and modals. Check absent hover, a hidden snap centre and controls that open or close in the current pass.
+- [X] T007 [P] [US2] Test both Line snap states, the preview, placement, pan, zoom and readout in `crates/ui-egui/src/canvas.rs`. Check the raw Project centre against an off-grid hit. Test icon clearance at edges, corners and cards.
+- [X] T008 [P] [US2] Test cursor output, icon identity and cross count across passes in `crates/ui-egui/src/lib.rs`. Cover activation, replacement, completion and cancellation without pointer movement. Include hidden layer approval, disabled commands, placeholders, Insert and Project source changes.
+- [X] T009 [US2] Test input ownership in `crates/ui-egui/src/lib.rs`. Cover card gaps, cards, menus, search results, About and modals. Check absent hover, a hidden snap centre and controls that open or close in the current pass.
 
 ### Implementation
 
-- [ ] T010 [US2] Return transient display data from `crates/ui-egui/src/canvas.rs` separately from click actions. Use the canvas response bounds and hover position. Project the Line point with the preview camera. Preserve the raw Project hover position and the six-point hit tolerance.
-- [ ] T011 [US2] Resolve the cursor in `crates/ui-egui/src/lib.rs` after the cards, tool actions, final Line synchronization, cancellation and placement. Match the final ribbon command to the active Line or Project state. Apply the tab, page and source checks in `specs/006-canvas-tool-cursor/contracts/canvas-cursor.md`.
-- [ ] T012 [US2] Preserve `canvas_blocked` in `crates/ui-egui/src/lib.rs`. Check current popups, search results, About, modals and actual card rectangles. Keep gaps available. If a closed control blocks this pass, request a repaint.
-- [ ] T013 [US2] Replace the Line marker with one custom cursor in `crates/ui-egui/src/canvas.rs`. Use the catalogue icon and colour tokens from `crates/ui-egui/src/theme.rs`. Measure the icon. Try right, left and other adjacent positions clear of controls and the fixed centre.
-- [ ] T014 [US2] Call the canvas paint function from `crates/ui-egui/src/lib.rs` on the canvas layer with the canvas clip rectangle. Hide the system pointer only for a visible custom cursor. Preserve control cursors and the fallback for an obscured or off-canvas centre.
+- [X] T010 [US2] Return transient display data from `crates/ui-egui/src/canvas.rs` separately from click actions. Use the canvas response bounds and hover position. Project the Line point with the preview camera. Preserve the raw Project hover position and the six-point hit tolerance.
+- [X] T011 [US2] Resolve the cursor in `crates/ui-egui/src/lib.rs` after the cards, tool actions, final Line synchronization, cancellation and placement. Match the final ribbon command to the active Line or Project state. Apply the tab, page and source checks in `specs/006-canvas-tool-cursor/contracts/canvas-cursor.md`.
+- [X] T012 [US2] Preserve `canvas_blocked` in `crates/ui-egui/src/lib.rs`. Check current popups, search results, About, modals and actual card rectangles. Keep gaps available. If a closed control blocks this pass, request a repaint.
+- [X] T013 [US2] Replace the Line marker with one custom cursor in `crates/ui-egui/src/canvas.rs`. Use the catalogue icon and colour tokens from `crates/ui-egui/src/theme.rs`. Measure the icon. Try right, left and other adjacent positions clear of controls and the fixed centre.
+- [X] T014 [US2] Call the canvas paint function from `crates/ui-egui/src/lib.rs` on the canvas layer with the canvas clip rectangle. Hide the system pointer only for a visible custom cursor. Preserve control cursors and the fallback for an obscured or off-canvas centre.
 - [ ] T015 [US2] Run `cargo test -p sketchcraft-ui-egui`. Run desktop checks 2 through 9 in `specs/006-canvas-tool-cursor/quickstart.md` with `cargo run -p sketchcraft`. Save `specs/006-canvas-tool-cursor/screenshot-line.png` with the cross and Line icon.
 
 ## Phase 5 — Workspace checks and evidence
 
-- [ ] T016 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from the directory with the root `Cargo.toml`. If `Cargo.lock` changes, regenerate the licence file and run `scripts/third-party-licenses.sh --check`.
+- [X] T016 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from the directory with the root `Cargo.toml`. If `Cargo.lock` changes, regenerate the licence file and run `scripts/third-party-licenses.sh --check`.
 - [ ] T017 Verify SC-001 through SC-005 on the final build. Record the results and both screenshot links in `specs/006-canvas-tool-cursor/quickstart.md`. If capture omits the system pointer, record its observed state. Attach the screenshots to the pull request or commit description.
 
 ## Dependencies and parallel examples

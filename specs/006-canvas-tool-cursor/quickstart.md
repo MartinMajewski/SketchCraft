@@ -37,3 +37,23 @@ Compare the results with SC-001 through SC-005 in the [specification](spec.md). 
 
 - Check 1. The desktop click selected Top edge. The next click cleared the selection. The coordinate readout updated after both clicks.
 - The window capture omits the system pointer. The pointer still needs direct desktop verification. See [the idle screenshot](screenshot-idle.png).
+- Check 2. With grid snap on, the cross and Line icon appeared at the preview end. The second click added the line at X 120 mm and Y 135 mm.
+- Check 3. With grid snap off, the first click reported X 86.14 mm and Y 126.93 mm. Later background input did not confirm pan, zoom or Escape.
+- Checks 5 and 6. Project accepted Construction as its source and showed the Project icon. An off-grid click selected a candidate. Enter completed Project.
+- Checks 7 through 9. Insert entered its panel phase. The Line icon fit near the right edge. Cancel kept Line inactive on the hidden layer. Show started Line.
+- The desktop tool sends background pointer events. It cannot show the physical pointer. Some background events caused no visible change.
+- Use the foreground desktop to confirm the system pointer and the remaining parts of checks 3 through 9. Repeat the search replacement with a stationary pointer.
+- See [the Line screenshot](screenshot-line.png) for the cross, icon, preview and coordinates.
+
+## Automated results
+
+- All 75 UI crate tests passed. The tests cover selection, Line, Project, input ownership and cursor output across passes.
+- The workspace format and Clippy checks passed. All 132 workspace tests passed. The dependency lock file did not change.
+
+| Criterion | Evidence |
+|---|---|
+| SC-001 | The tests confirm the standard pointer. Direct desktop observation remains open. |
+| SC-002 | The tests confirm both snap states. The desktop confirms previews and placement with grid snap on. |
+| SC-003 | The tests and desktop captures confirm both catalogue icons. |
+| SC-004 | The tests confirm completion, Escape and replacement with a stationary pointer. The desktop confirms Line and Project completion. |
+| SC-005 | The tests confirm the edge and control cases. The desktop confirms the right edge. Direct observation of control cursors remains open. |

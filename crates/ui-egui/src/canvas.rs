@@ -283,6 +283,67 @@ pub struct Out {
     pub cancel_line: bool,
 }
 
+pub struct CursorDisplay {
+    painter: egui::Painter,
+    bounds: Rect,
+    hover: Pos2,
+    line: Option<Pos2>,
+}
+
+impl CursorDisplay {
+    pub fn paint(&self, icon: &str, line: bool, cards: &[Rect]) {
+        let centre = if line { self.line } else { Some(self.hover) };
+        let Some(centre) = centre.filter(|p| self.bounds.contains(*p)) else {
+            return;
+        };
+        if cards
+            .iter()
+            .any(|card| card.contains(self.hover) || card.contains(centre))
+        {
+            return;
+        }
+        let galley =
+            self.painter
+                .layout_no_wrap(icon.to_owned(), FontId::proportional(14.0), T.text);
+        let Some(icon) = icon_rect(self.bounds, centre, galley.size() + vec2(6.0, 4.0), cards)
+        else {
+            return;
+        };
+        let stroke = Stroke::new(1.0, T.accent);
+        for arm in [vec2(6.0, 0.0), vec2(0.0, 6.0)] {
+            self.painter
+                .line_segment([centre - arm, centre + arm], stroke);
+        }
+        self.painter.rect_filled(icon, 3, T.panel);
+        self.painter
+            .galley(icon.min + vec2(3.0, 2.0), galley, T.text);
+        self.painter.ctx().set_cursor_icon(egui::CursorIcon::None);
+    }
+}
+
+fn icon_rect(bounds: Rect, centre: Pos2, size: egui::Vec2, cards: &[Rect]) -> Option<Rect> {
+    let high = bounds.max - size;
+    if high.x < bounds.min.x || high.y < bounds.min.y {
+        return None;
+    }
+    let x = (centre.x - size.x / 2.0).clamp(bounds.min.x, high.x);
+    let y = (centre.y - size.y / 2.0).clamp(bounds.min.y, high.y);
+    let gap = 9.0;
+    [
+        pos2(centre.x + gap, y),
+        pos2(centre.x - gap - size.x, y),
+        pos2(x, centre.y + gap),
+        pos2(x, centre.y - gap - size.y),
+        centre + vec2(gap, gap),
+        centre + vec2(-gap - size.x, gap),
+        centre + vec2(gap, -gap - size.y),
+        centre - size - vec2(gap, gap),
+    ]
+    .into_iter()
+    .map(|min| Rect::from_min_size(min, size))
+    .find(|icon| bounds.contains_rect(*icon) && cards.iter().all(|card| !card.intersects(*icon)))
+}
+
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
 /// a menu or the About window was open at the frame start: the click was for it, not for the canvas.
 pub fn show(
@@ -293,14 +354,14 @@ pub fn show(
     menu_open: bool,
     mut project: Option<&mut ProjectTool>,
     line: Option<&LineTool>,
-) -> Out {
+) -> (Out, Option<CursorDisplay>) {
     let tool = ribbon.tool;
     let active = tab.active_layer();
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
     let Some(page) = tab.project.pages.get(tab.page) else {
-        return Out::default();
+        return (Out::default(), None);
     };
     let view = &mut tab.view;
 
@@ -344,7 +405,8 @@ pub fn show(
 
     // Hover, pick and draw. Picking tolerance is 6 screen points.
     // Only the active sketch reacts; other layers are visual reference (FR-064, FR-065).
-    let cursor = response.hover_pos().map(|s| cam.to_model(s));
+    let hover = response.hover_pos();
+    let cursor = hover.map(|s| cam.to_model(s));
     let at = cursor.zip(active).map(|(c, a)| {
         (
             Point::new(f64::from(c.x), f64::from(c.y)),
@@ -473,13 +535,6 @@ pub fn show(
         response.hover_pos()
     };
     view.cursor_mm = screen.map(|screen| cursor_position(&cam, view, screen));
-    if let Some(c) = view.cursor_mm.filter(|_| line.is_some()) {
-        let s = cam.to_screen(c);
-        let st = Stroke::new(1.0, T.accent);
-        painter.line_segment([s - vec2(6.0, 0.0), s + vec2(6.0, 0.0)], st);
-        painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
-    }
-
     if let Some(segment) = line.and_then(|line| line.preview(view.cursor_mm?)) {
         painter.line_segment(
             segment.map(|p| cam.to_screen(p)),
@@ -511,12 +566,21 @@ pub fn show(
         T.text_dim,
     );
     let line_point = view.cursor_mm.filter(|_| place_line);
-    Out {
-        finish,
-        clip,
-        line_point,
-        cancel_line,
-    }
+    let display = hover.map(|hover| CursorDisplay {
+        painter: painter.with_clip_rect(rect),
+        bounds: rect.intersect(painter.clip_rect()),
+        hover,
+        line: view.cursor_mm.map(|p| cam.to_screen(p)),
+    });
+    (
+        Out {
+            finish,
+            clip,
+            line_point,
+            cancel_line,
+        },
+        display,
+    )
 }
 
 fn command_key(ui: &egui::Ui, key: egui::Key) -> String {
@@ -633,16 +697,20 @@ pub(crate) mod tests {
         );
     }
 
-    pub(crate) fn cross_count(output: &egui::FullOutput) -> usize {
-        output
-            .shapes
-            .iter()
-            .filter(|shape| {
-                matches!(&shape.shape, egui::Shape::LineSegment { points, stroke }
+    pub(crate) fn cross_centres(output: &egui::FullOutput) -> impl Iterator<Item = Pos2> + use<'_> {
+        output.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::LineSegment { points, stroke }
                 if *stroke == Stroke::new(1.0, T.accent)
-                    && points[1] - points[0] == vec2(12.0, 0.0))
-            })
-            .count()
+                    && (points[1] - points[0] - vec2(12.0, 0.0)).length() < 0.001 =>
+            {
+                Some(points[0].lerp(points[1], 0.5))
+            }
+            _ => None,
+        })
+    }
+
+    pub(crate) fn cross_count(output: &egui::FullOutput) -> usize {
+        cross_centres(output).count()
     }
 
     #[test]
@@ -658,6 +726,125 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn line_anchor_stays_at_the_preview_end_and_placement_point() {
+        for snap in [false, true] {
+            let mut fixture = CanvasTest::new(true);
+            fixture.tab.view.snap_grid = snap;
+            let pos = pos2(312.0, 210.0);
+            fixture.press(pos, PointerButton::Primary, false);
+            let point = fixture.tab.view.cursor_mm;
+            let anchor = fixture.line_anchor;
+            assert_eq!(
+                fixture
+                    .frame(vec![button(pos, PointerButton::Primary, false)], false)
+                    .line_point,
+                point
+            );
+            assert_eq!(fixture.line_anchor, anchor);
+            let first = Point::new(-1.0, 3.0);
+            let mut fixed = None;
+            for events in [
+                vec![Event::PointerMoved(pos)],
+                vec![Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(15.0, 10.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Trackpad,
+                    modifiers: Modifiers::NONE,
+                }],
+                vec![Event::Zoom(1.25)],
+            ] {
+                fixture.frame(events, false);
+                let end = fixture.tab.view.cursor_mm.unwrap();
+                assert_eq!(fixture.line.preview(end), Some([first, end]));
+                let preview = fixture.preview.unwrap();
+                let anchor = fixture.line_anchor.unwrap();
+                assert_eq!(preview[1], anchor);
+                if let Some(previous) = fixed {
+                    assert_ne!(preview[0], previous);
+                }
+                fixed = Some(preview[0]);
+            }
+        }
+    }
+
+    #[test]
+    fn icon_fits_at_canvas_edges_and_avoids_cards() {
+        let bounds = Rect::from_min_max(pos2(0.0, 0.0), pos2(160.0, 120.0));
+        let size = vec2(20.0, 16.0);
+        let card = Rect::from_min_max(pos2(64.0, 35.0), pos2(110.0, 85.0));
+        for centre in [
+            bounds.left_top(),
+            bounds.right_top(),
+            bounds.left_bottom(),
+            bounds.right_bottom(),
+            pos2(60.0, 60.0),
+        ] {
+            let icon = icon_rect(bounds, centre, size, &[card]).unwrap();
+            assert!(bounds.contains_rect(icon));
+            assert!(!card.intersects(icon));
+            assert!(!icon.contains(centre));
+        }
+        assert!(
+            icon_rect(
+                Rect::from_center_size(bounds.center(), vec2(4.0, 4.0)),
+                bounds.center(),
+                size,
+                &[]
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn project_anchor_matches_the_off_grid_pick() {
+        let mut fixture = CanvasTest::new(false);
+        fixture.tab = Tab::new(sketchcraft_doc::Project::sample("Test"));
+        fixture.tab.view.grid_mm = 20.0;
+        fixture.tab.view.snap_grid = true;
+        fixture.ribbon.start_command("Project");
+        let page = &fixture.tab.project.pages[0];
+        let holes = page
+            .layers()
+            .into_iter()
+            .find(|view| view.layer.name == "Holes")
+            .unwrap()
+            .layer
+            .id;
+        let outline = page
+            .layers()
+            .into_iter()
+            .find(|view| view.layer.name == "Outline")
+            .unwrap()
+            .layer
+            .id;
+        let mut project = ProjectTool::start(page, holes).unwrap();
+        project.choose(page, outline).unwrap();
+        fixture.project = Some(project);
+        fixture.frame(vec![], false);
+        let cam = Camera {
+            screen_center: pos2(300.0, 200.0),
+            center: fixture.tab.view.center,
+            zoom: fixture.tab.view.zoom,
+        };
+        let pos = cam.to_screen(Point::new(148.5, 45.5));
+        fixture.press(pos, PointerButton::Primary, false);
+        fixture.frame(vec![button(pos, PointerButton::Primary, false)], false);
+        assert_eq!(fixture.hover, Some(pos));
+        assert_ne!(fixture.line_anchor, Some(pos));
+        let project = fixture.project.unwrap();
+        assert_eq!(project.picked.len(), 1);
+        assert_eq!(
+            project.candidate_at(
+                &fixture.tab.project.pages[0],
+                Point::new(148.5, 45.5),
+                6.0 / f64::from(cam.zoom)
+            ),
+            project.picked.first().copied()
+        );
+    }
+
     struct CanvasTest {
         ctx: Context,
         tab: Tab,
@@ -665,6 +852,10 @@ pub(crate) mod tests {
         line: LineTool,
         cursor: egui::CursorIcon,
         crosses: usize,
+        line_anchor: Option<Pos2>,
+        hover: Option<Pos2>,
+        preview: Option<[Pos2; 2]>,
+        project: Option<ProjectTool>,
     }
 
     impl CanvasTest {
@@ -683,6 +874,10 @@ pub(crate) mod tests {
                 line,
                 cursor: egui::CursorIcon::Default,
                 crosses: 0,
+                line_anchor: None,
+                hover: None,
+                preview: None,
+                project: None,
             };
             fixture.frame(Vec::new(), false);
             fixture.frame(Vec::new(), false);
@@ -704,18 +899,21 @@ pub(crate) mod tests {
                 events,
                 ..RawInput::default()
             };
-            let line = self.ribbon.tool.map(|_| &self.line);
+            let line = (self.ribbon.tool == Some(LINE)).then_some(&self.line);
             let mut output = self.ctx.run_ui(input, |ui| {
                 egui::CentralPanel::no_frame().show(ui, |ui| {
-                    out = show(
+                    let (actions, display) = show(
                         ui,
                         &mut self.tab,
                         &mut self.ribbon,
                         rect,
                         menu_open,
-                        None,
+                        self.project.as_mut(),
                         line,
                     );
+                    out = actions;
+                    self.line_anchor = display.as_ref().and_then(|d| d.line);
+                    self.hover = display.map(|d| d.hover);
                 });
                 egui::Area::new(egui::Id::unique("line_canvas_test_card"))
                     .order(egui::Order::Foreground)
@@ -726,6 +924,12 @@ pub(crate) mod tests {
             });
             self.cursor = output.platform_output.cursor_icon;
             self.crosses = cross_count(&output);
+            self.preview = output.shapes.iter().find_map(|shape| match &shape.shape {
+                Shape::LineSegment { points, stroke } if *stroke == Stroke::new(1.5, T.accent) => {
+                    Some(*points)
+                }
+                _ => None,
+            });
             output.textures_delta.clear();
             out
         }

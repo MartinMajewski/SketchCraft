@@ -724,22 +724,23 @@ impl eframe::App for SketchApp {
         );
         let line_was_active = self.line_tool.is_some();
         let modal_was_open = self.modal.is_some();
-        let mut out = canvas::Out::default();
-        egui::CentralPanel::no_frame().show(ui, |ui| {
-            let tool = match &mut self.layer_tool {
-                Some((i, LayerTool::Project(t))) if *i == index => Some(t),
-                _ => None,
-            };
-            out = canvas::show(
-                ui,
-                tab,
-                &mut self.ribbon,
-                c.clear,
-                canvas_blocked,
-                tool,
-                self.line_tool.as_ref(),
-            );
-        });
+        let (out, cursor) = egui::CentralPanel::no_frame()
+            .show(ui, |ui| {
+                let tool = match &mut self.layer_tool {
+                    Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+                    _ => None,
+                };
+                canvas::show(
+                    ui,
+                    tab,
+                    &mut self.ribbon,
+                    c.clear,
+                    canvas_blocked,
+                    tool,
+                    self.line_tool.as_ref(),
+                )
+            })
+            .inner;
         let finish = out.finish;
 
         // The ribbon height comes from the content. The next frame uses it for the layout.
@@ -751,14 +752,14 @@ impl eframe::App for SketchApp {
         // The menu needs space for its own frame and a gap under it.
         self.ribbon.menu_top =
             ribbon.bottom() + 3.0 * T.card_gap + 2.0 * f32::from(cards::CARD_MARGIN);
-        card(&ctx, "workspace", c.workspace, true, |ui| {
+        let workspace = card(&ctx, "workspace", c.workspace, true, |ui| {
             ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
         });
         let tool = match &mut self.layer_tool {
             Some((i, t)) if *i == index => Some(t),
             _ => None,
         };
-        card(&ctx, "layers", c.layers, false, |ui| {
+        let layers = card(&ctx, "layers", c.layers, false, |ui| {
             layers::show(ui, tab, tool, blocked)
         });
         let mut ask = properties::Ask::Nothing;
@@ -767,7 +768,7 @@ impl eframe::App for SketchApp {
             Some((i, t)) if *i == index => Some(t),
             _ => None,
         };
-        card(&ctx, "properties", c.properties, false, |ui| {
+        let properties = card(&ctx, "properties", c.properties, false, |ui| {
             ask = properties::show(ui, tab, analyse, tool);
         });
         if ask == properties::Ask::RemoveProjection || (delete && self.layer_tool.is_none()) {
@@ -816,7 +817,7 @@ impl eframe::App for SketchApp {
             return;
         };
         let mut delete_page = None;
-        card(&ctx, "page_strip", c.strip, true, |ui| {
+        let strip = card(&ctx, "page_strip", c.strip, true, |ui| {
             delete_page = page_strip::show(ui, tab, blocked);
         });
         if let Some(page) = delete_page {
@@ -834,6 +835,25 @@ impl eframe::App for SketchApp {
         {
             ctx.request_repaint();
         }
+        let control_open = egui::Popup::is_any_open(&ctx)
+            || self.ribbon.search_open()
+            || self.about_open
+            || self.modal.is_some();
+        if canvas_blocked && !control_open {
+            ctx.request_repaint();
+        }
+        if !canvas_blocked
+            && !control_open
+            && let Some(cursor) = cursor
+            && let Some(command) = self.cursor_command()
+            && let Some(command) = self.ribbon.ws().find(command)
+        {
+            cursor.paint(
+                command.icon,
+                command.label == LINE,
+                &[ribbon, workspace, layers, properties, strip],
+            );
+        }
         let tab = &mut self.tabs[self.active];
         // After all panels: the next frame shows the source and its projections together
         // (FR-022, SC-010).
@@ -846,6 +866,22 @@ impl eframe::App for SketchApp {
 }
 
 impl SketchApp {
+    fn cursor_command(&self) -> Option<&str> {
+        match self.ribbon.tool {
+            Some(LINE) if self.line_tool.is_some() => Some(LINE),
+            Some("Project") => {
+                let Some((index, LayerTool::Project(tool))) = &self.layer_tool else {
+                    return None;
+                };
+                let tab = self.tabs.get(self.active)?;
+                let page = tab.project.pages.get(tab.page)?;
+                (*index == self.active && tool.target_page == page.id && tool.source.is_some())
+                    .then_some("Project")
+            }
+            _ => None,
+        }
+    }
+
     /// The kind of the active layer tool, for the lock rules (FR-070).
     fn blocked(&self) -> Option<ToolKind> {
         self.layer_tool.as_ref().map(|(_, t)| t.kind())
@@ -1418,6 +1454,235 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[track_caller]
+    fn assert_cursor(output: &egui::FullOutput, tool: Option<&str>, app: &SketchApp) {
+        let expected = if tool.is_some() {
+            egui::CursorIcon::None
+        } else {
+            egui::CursorIcon::Default
+        };
+        assert_eq!(output.platform_output.cursor_icon, expected);
+        assert_eq!(
+            canvas::tests::cross_count(output),
+            usize::from(tool.is_some())
+        );
+        if let Some(label) = tool {
+            let icon = app.ribbon.ws().find(label).unwrap().icon;
+            let centre = canvas::tests::cross_centres(output).next().unwrap();
+            assert_eq!(output.shapes.iter().filter(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == icon && text.pos.distance(centre) < 40.0)
+            }).count(), 1);
+        }
+    }
+
+    #[test]
+    fn cursor_follows_tool_changes_without_pointer_motion() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let pos = egui::pos2(640.0, 400.0);
+        app_frame(&mut app, &ctx, None);
+        frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
+        app.ribbon.start_command(LINE);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        frame_events(&mut app, &ctx, vec![click(pos, true)]);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![click(pos, false)]),
+            Some(LINE),
+            &app,
+        );
+        let end = pos + egui::vec2(40.0, 30.0);
+        frame_events(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(end), click(end, true)],
+        );
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![click(end, false)]),
+            None,
+            &app,
+        );
+        assert!(app.tabs[0].changed());
+
+        app.ribbon.start_command(LINE);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        app.ribbon.query = "project".into();
+        app.ribbon.focus_search = true;
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Enter, true)]),
+            None,
+            &app,
+        );
+        assert_eq!(app.ribbon.tool, Some("Project"));
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Enter, false)]),
+            None,
+            &app,
+        );
+        let layer = layer_id(&app.tabs[0], 0, "Construction");
+        let Some((_, LayerTool::Project(tool))) = &mut app.layer_tool else {
+            panic!("The Project tool must be active.");
+        };
+        tool.choose(&app.tabs[0].project.pages[0], layer).unwrap();
+        tool.choosing = true;
+        let output = frame_events(&mut app, &ctx, vec![]);
+        assert_cursor(&output, Some("Project"), &app);
+        assert_eq!(canvas::tests::cross_centres(&output).next(), Some(end));
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
+            None,
+            &app,
+        );
+        frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, false)]);
+        app.ribbon.start_command("Project");
+        frame_events(&mut app, &ctx, vec![]);
+        let Some((_, LayerTool::Project(tool))) = &mut app.layer_tool else {
+            panic!("The Project tool must be active.");
+        };
+        let page = &app.tabs[0].project.pages[0];
+        tool.choose(page, layer).unwrap();
+        tool.select_all(page);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some("Project"), &app);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Enter, true)]),
+            None,
+            &app,
+        );
+        assert!(app.layer_tool.is_none());
+        for label in [INSERT, "Rectangle"] {
+            app.ribbon.start_command(label);
+            assert_eq!(app.ribbon.tool, Some(label));
+            assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        }
+        app.ribbon.start_command(LINE);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, false)]);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
+            None,
+            &app,
+        );
+    }
+
+    #[test]
+    fn controls_and_missing_hover_keep_the_system_cursor() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        app_frame(&mut app, &ctx, None);
+        app.ribbon.start_command(LINE);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        app.tabs[0].view.snap_grid = false;
+        let gap = egui::pos2(60.0, 700.0);
+        let card = egui::pos2(70.0, 255.0);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(gap)]),
+            Some(LINE),
+            &app,
+        );
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(card)]),
+            None,
+            &app,
+        );
+        let pos = egui::pos2(640.0, 550.0);
+        frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
+        let popup = egui::Id::unique("cursor test popup");
+        egui::Popup::open_id(&ctx, popup);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        egui::Popup::close_all(&ctx);
+        app.about_open = true;
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        app.about_open = false;
+        app.modal = Some(Modal::Info("Test".to_owned()));
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
+            None,
+            &app,
+        );
+        assert!(app.modal.is_none());
+        // The modal backdrop owns the pointer until egui clears its layer.
+        frame_events(&mut app, &ctx, vec![]);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        app.ribbon.focus_search = true;
+        frame_events(&mut app, &ctx, vec![]);
+        assert!(!app.ribbon.search_open());
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![egui::Event::Text("segment".into())]),
+            None,
+            &app,
+        );
+        assert!(app.ribbon.search_open());
+        frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, false)]);
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
+            None,
+            &app,
+        );
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+    }
+
+    #[test]
+    fn cursor_requires_approval_to_start_line_on_a_hidden_layer() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let target = app.line_target().unwrap();
+        let layer = app.tabs[0].project.pages[0]
+            .layer_mut(target.layer_id)
+            .unwrap();
+        layer.visible = false;
+        layer.locked = true;
+        app_frame(&mut app, &ctx, None);
+        let pos = egui::pos2(640.0, 550.0);
+        app.ribbon.start_command(LINE);
+        assert!(app.ribbon.tool.is_none());
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]),
+            None,
+            &app,
+        );
+
+        app.tabs[0].project.pages[0]
+            .layer_mut(target.layer_id)
+            .unwrap()
+            .locked = false;
+        app_frame(&mut app, &ctx, None);
+        app.ribbon.start_command(LINE);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert!(matches!(app.modal.take(), Some(Modal::ShowLayer(pending)) if pending == target));
+        app.show_line_target(target);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+    }
+
+    #[test]
+    fn snap_centre_under_a_card_leaves_the_system_pointer_visible() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        app_frame(&mut app, &ctx, None);
+        let card = egui::pos2(70.0, 255.0);
+        let gap = egui::pos2(272.0, 255.0);
+        app.tabs[0].view.snap_grid = false;
+        app.ribbon.start_command(LINE);
+        let pos = egui::pos2(280.0, 255.0);
+        let output = frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
+        assert_cursor(&output, Some(LINE), &app);
+        let view = &mut app.tabs[0].view;
+        let raw = view.cursor_mm.unwrap();
+        let delta = card - pos;
+        view.center -= egui::vec2(
+            raw.x as f32 + delta.x / view.zoom,
+            raw.y as f32 - delta.y / view.zoom,
+        );
+        view.grid_mm = 1000.0;
+        view.snap_grid = true;
+        assert_cursor(
+            &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(gap)]),
+            None,
+            &app,
+        );
+        assert_eq!(app.tabs[0].view.cursor_mm, Some(Point::default()));
     }
 
     #[test]
