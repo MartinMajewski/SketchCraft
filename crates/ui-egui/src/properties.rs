@@ -110,6 +110,19 @@ fn page_view(ui: &mut egui::Ui, page: &mut Page, unit: &mut Unit) {
 /// The settings of one element. Point fields move the shared point: all elements that use it
 /// change. Projected elements are read-only.
 fn element(ui: &mut egui::Ui, page: &mut Page, r: ElementRef, unit: Unit) {
+    let state = page.element(r).and_then(|(layer, e)| {
+        let pr = layer
+            .sketch
+            .projections
+            .iter()
+            .find(|p| Some(p.id) == e.link)?;
+        Some(if pr.lost {
+            "Lost: the source is deleted".to_owned()
+        } else {
+            let name = page.layer(pr.source_layer).map_or("?", |l| l.name.as_str());
+            format!("Projected from {name}")
+        })
+    });
     let Some(layer) = page.layer_mut(r.layer) else {
         return;
     };
@@ -119,6 +132,9 @@ fn element(ui: &mut egui::Ui, page: &mut Page, r: ElementRef, unit: Unit) {
     };
     let entity = sketch.resolve(&e);
     heading(ui, e.shape.kind());
+    if let Some(state) = state {
+        ui.label(RichText::new(state).color(T.text_dim));
+    }
     ui.scope(|ui| {
         if e.link.is_some() {
             ui.disable();

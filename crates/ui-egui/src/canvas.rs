@@ -298,7 +298,22 @@ pub fn show(
             } else {
                 None
             };
-            draw_item(&painter, &cam, &entity, &e.style, highlight);
+            // Projected geometry has its own colour; lost geometry is dashed (FR-023).
+            let projected = e.link.map(|id| {
+                let lost = sketch.projections.iter().any(|p| p.id == id && p.lost);
+                Style {
+                    stroke: if lost { T.lost } else { T.projected }.to_array(),
+                    construction: lost,
+                    ..e.style.clone()
+                }
+            });
+            draw_item(
+                &painter,
+                &cam,
+                &entity,
+                projected.as_ref().unwrap_or(&e.style),
+                highlight,
+            );
         }
     }
     if let [r] = tab.selection[..]

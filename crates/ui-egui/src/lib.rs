@@ -296,6 +296,13 @@ impl eframe::App for SketchApp {
         card(&ctx, "page_strip", c.strip, true, |ui| {
             page_strip::show(ui, tab)
         });
+        // After all panels: the next frame shows the source and its projections together
+        // (FR-022, SC-010).
+        if let Some(page) = tab.project.pages.get_mut(tab.page)
+            && page.refresh_projections()
+        {
+            ctx.request_repaint();
+        }
     }
 }
 

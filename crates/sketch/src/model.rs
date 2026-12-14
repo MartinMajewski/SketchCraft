@@ -223,8 +223,11 @@ impl Sketch {
     fn check_shape(&self, shape: &Shape) -> Result<(), SketchError> {
         let points = shape.points();
         for (i, &id) in points.iter().enumerate() {
-            if self.point(id).is_none() {
-                return Err(SketchError::UnknownRef(Ref::Point(id)));
+            match self.point(id) {
+                None => return Err(SketchError::UnknownRef(Ref::Point(id))),
+                // Constraints bind projected points; elements do not own them (FR-021).
+                Some(p) if p.link.is_some() => return Err(SketchError::ReadOnly(id)),
+                Some(_) => {}
             }
             if points[..i].contains(&id) {
                 return Err(SketchError::BadValue(
@@ -342,6 +345,118 @@ impl Sketch {
                 .iter()
                 .any(|r| matches!(r, Ref::Point(p) if gone.contains(p)))
         });
+        Ok(())
+    }
+
+    /// Adds a projection with its read-only parts: one point, or two points and a line named
+    /// `name` (data-model.md, `Projection`). The page checks the source and the cycle rules.
+    pub fn add_projection(
+        &mut self,
+        ids: &mut Ids,
+        source_layer: Id,
+        source: Ref,
+        at: &[Point],
+        name: impl Into<String>,
+    ) -> Result<Id, SketchError> {
+        if !matches!(at.len(), 1 | 2) {
+            return Err(SketchError::BadValue(
+                "Only a point or a line can be projected.",
+            ));
+        }
+        for &p in at {
+            finite(p)?;
+        }
+        let id = ids.fresh();
+        let points: Vec<Id> = at
+            .iter()
+            .map(|&pos| {
+                let pid = ids.fresh();
+                self.points.push(SketchPoint {
+                    id: pid,
+                    pos,
+                    link: Some(id),
+                });
+                pid
+            })
+            .collect();
+        if let [a, b] = points[..] {
+            self.elements.push(Element {
+                id: ids.fresh(),
+                name: name.into(),
+                shape: Shape::Line { a, b },
+                style: Style::default(),
+                visible: true,
+                locked: false,
+                link: Some(id),
+            });
+        }
+        self.projections.push(Projection {
+            id,
+            source_layer,
+            source,
+            lost: false,
+        });
+        Ok(id)
+    }
+
+    /// The owned points of a projection, in source order (a point, or line start and end).
+    pub fn projection_points(&self, id: Id) -> Vec<Id> {
+        match self.elements.iter().find(|e| e.link == Some(id)) {
+            Some(Element {
+                shape: Shape::Line { a, b },
+                ..
+            }) => vec![*a, *b],
+            _ => self
+                .points
+                .iter()
+                .filter(|p| p.link == Some(id))
+                .map(|p| p.id)
+                .collect(),
+        }
+    }
+
+    /// Copies the source positions into a projection, or marks it lost when `at` is `None`.
+    /// Returns true if a position or the lost state changed.
+    pub fn update_projection(&mut self, id: Id, at: Option<&[Point]>) -> bool {
+        let owned = self.projection_points(id);
+        let Some(pr) = self.projections.iter_mut().find(|p| p.id == id) else {
+            return false;
+        };
+        let mut changed = pr.lost != at.is_none();
+        pr.lost = at.is_none();
+        for (pid, &pos) in owned.iter().zip(at.unwrap_or_default()) {
+            if let Some(p) = self.points.iter_mut().find(|p| p.id == *pid)
+                && p.pos != pos
+            {
+                p.pos = pos;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Removes a projection, its parts, and the constraints that bind them (US3 scenario 7).
+    pub fn remove_projection(&mut self, id: Id) -> Result<(), SketchError> {
+        if !self.projections.iter().any(|p| p.id == id) {
+            return Err(SketchError::NotFound(id));
+        }
+        let gone: Vec<Ref> = self
+            .points
+            .iter()
+            .filter(|p| p.link == Some(id))
+            .map(|p| Ref::Point(p.id))
+            .chain(
+                self.elements
+                    .iter()
+                    .filter(|e| e.link == Some(id))
+                    .map(|e| Ref::Element(e.id)),
+            )
+            .collect();
+        self.projections.retain(|p| p.id != id);
+        self.points.retain(|p| p.link != Some(id));
+        self.elements.retain(|e| e.link != Some(id));
+        self.constraints
+            .retain(|c| !c.refs.iter().any(|r| gone.contains(r)));
         Ok(())
     }
 

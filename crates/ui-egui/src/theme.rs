@@ -27,6 +27,10 @@ pub struct Tokens {
     pub card_radius: u8,
     /// The mark of a contextual ribbon tab.
     pub contextual: Color32,
+    /// Projected geometry on the canvas.
+    pub projected: Color32,
+    /// Projected geometry whose source is deleted (drawn dashed).
+    pub lost: Color32,
 }
 
 pub const DARK: Tokens = Tokens {
@@ -51,6 +55,8 @@ pub const DARK: Tokens = Tokens {
     card_gap: 8.0,
     card_radius: 10,
     contextual: Color32::from_rgb(214, 160, 58),
+    projected: Color32::from_rgb(142, 98, 214),
+    lost: Color32::from_rgb(168, 84, 84),
 };
 
 pub fn apply(ctx: &egui::Context, t: &Tokens) {

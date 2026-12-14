@@ -1,10 +1,11 @@
 //! L2: the document. A project holds pages. A page holds a layer tree. Each layer holds one
 //! sketch (`specs/004-datamodel-and-file-operations/data-model.md`, L2).
+mod projection;
 mod sample;
 
 use serde::{Deserialize, Serialize};
 use sketchcraft_geom::{Point, Rect, Unit};
-pub use sketchcraft_sketch::{Element, Id, Ids, Rgba, Sketch, Style};
+pub use sketchcraft_sketch::{Element, Id, Ids, Rgba, Sketch, SketchError, Style};
 
 /// One element on a page: its layer and its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +83,17 @@ fn find_mut(nodes: &mut [LayerNode], id: Id) -> Option<&mut Layer> {
     })
 }
 
+/// Removes the layer `id` from the tree. Returns false if it is not there.
+fn remove_layer(nodes: &mut Vec<LayerNode>, id: Id) -> bool {
+    let before = nodes.len();
+    nodes.retain(|n| !matches!(n, LayerNode::Layer(l) if l.id == id));
+    nodes.len() != before
+        || nodes.iter_mut().any(|n| match n {
+            LayerNode::Group(g) => remove_layer(&mut g.children, id),
+            LayerNode::Layer(_) => false,
+        })
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     pub id: Id,
@@ -120,6 +132,22 @@ impl Page {
 
     pub fn layer_mut(&mut self, id: Id) -> Option<&mut Layer> {
         find_mut(&mut self.layers, id)
+    }
+
+    /// Deletes a layer and its sketch. Projections from it in other layers become lost.
+    /// The last layer of a page cannot be deleted.
+    pub fn delete_layer(&mut self, id: Id) -> Result<(), SketchError> {
+        if self.layer(id).is_none() {
+            return Err(SketchError::NotFound(id));
+        }
+        if self.layers().len() == 1 {
+            return Err(SketchError::BadValue(
+                "A page must have one or more layers.",
+            ));
+        }
+        remove_layer(&mut self.layers, id);
+        self.refresh_projections();
+        Ok(())
     }
 
     pub fn element(&self, r: ElementRef) -> Option<(&Layer, &Element)> {
@@ -235,22 +263,62 @@ mod tests {
         assert!(page.layer_mut(inner.id).is_some());
     }
 
-    /// All constraint refs and all element points exist in their sketch.
+    /// All constraint refs and all element points exist in their sketch. Each projection has
+    /// its parts, and its source exists or it is lost. Each projected part has its projection.
     fn refs_are_valid(p: &Project) -> bool {
+        use sketchcraft_sketch::Ref;
         p.pages.iter().all(|page| {
             page.layers().iter().all(|v| {
                 let s = &v.layer.sketch;
+                let source_exists = |l: Id, r: Ref| {
+                    page.layer(l).is_some_and(|l| match r {
+                        Ref::Point(id) => l.sketch.point(id).is_some(),
+                        Ref::Element(id) => l.sketch.element(id).is_some(),
+                    })
+                };
+                let has_projection = |link: Option<Id>| {
+                    link.is_none_or(|id| s.projections.iter().any(|pr| pr.id == id))
+                };
                 s.constraints
                     .iter()
                     .all(|c| sketchcraft_sketch::check_refs(&c.kind, &c.refs, s).is_ok())
                     && s.elements
                         .iter()
                         .all(|e| e.shape.points().iter().all(|&id| s.point(id).is_some()))
+                    && s.projections.iter().all(|pr| {
+                        matches!(s.projection_points(pr.id).len(), 1 | 2)
+                            && (pr.lost || source_exists(pr.source_layer, pr.source))
+                    })
+                    && s.points.iter().all(|q| has_projection(q.link))
+                    && s.elements.iter().all(|e| has_projection(e.link))
             })
         })
     }
 
-    /// SC-002 and SC-003: 1 000 random operations on the plate outline. Projections come in US3.
+    #[test]
+    fn delete_layer_marks_projections_from_it_lost() {
+        let mut p = Project::sample("t");
+        let page = &mut p.pages[0];
+        let outline = page.layers()[0].layer.id;
+        page.delete_layer(outline).unwrap();
+        let views = page.layers();
+        let holes = &views
+            .iter()
+            .find(|v| v.layer.name == "Holes")
+            .unwrap()
+            .layer;
+        assert!(holes.sketch.projections.iter().all(|pr| pr.lost));
+        assert!(!holes.sketch.projections.is_empty());
+        let mut one = Page::new(&mut p.ids, "one");
+        let only = one.layers()[0].layer.id;
+        assert!(one.delete_layer(only).is_err());
+        assert_eq!(
+            one.delete_layer(Id(u64::MAX)),
+            Err(SketchError::NotFound(Id(u64::MAX)))
+        );
+    }
+
+    /// SC-002 and SC-003: 1 000 random operations on the layers of the plate page.
     #[test]
     fn random_operations_keep_refs_valid_and_refusals_change_nothing() {
         use sketchcraft_sketch::{ConstraintKind as K, Ref, Shape};
@@ -263,12 +331,13 @@ mod tests {
         };
         let ghost = Id(u64::MAX);
         let mut p = Project::sample("t");
-        let layer = p.pages[0].layers()[0].layer.id;
-        let (mut accepted, mut refused) = (0, 0);
+        let (mut accepted, mut refused, mut made, mut lost) = (0, 0, 0, 0);
         for _ in 0..1000 {
             let before = p.clone();
             let Project { ids, pages, .. } = &mut p;
-            let s = &mut pages[0].layer_mut(layer).unwrap().sketch;
+            let page = &mut pages[0];
+            let lids: Vec<Id> = page.layers().iter().map(|v| v.layer.id).collect();
+            let (lid, other) = (lids[rnd(lids.len())], lids[rnd(lids.len())]);
             // One id in ten is a ghost, so that some operations are refused.
             let point = |s: &Sketch, r: &mut dyn FnMut(usize) -> usize| {
                 if s.points.is_empty() || r(10) == 0 {
@@ -289,53 +358,92 @@ mod tests {
                 1 => -5.0,
                 n => n as f64 * 10.0,
             };
-            let ok = match rnd(6) {
-                0 => s
-                    .add_point(ids, Point::new(value(&mut rnd), value(&mut rnd)))
-                    .is_ok(),
-                1 => {
-                    let (a, b) = (point(s, &mut rnd), point(s, &mut rnd));
-                    s.add_element(ids, "l", Shape::Line { a, b }).is_ok()
+            let op = rnd(10);
+            let ok = if op >= 6 {
+                match op {
+                    6 => {
+                        let src = &page.layer(other).unwrap().sketch;
+                        let source = if rnd(2) == 0 {
+                            Ref::Point(point(src, &mut rnd))
+                        } else {
+                            Ref::Element(element(src, &mut rnd))
+                        };
+                        page.project(ids, lid, other, source).is_ok()
+                    }
+                    7 => {
+                        let s = &page.layer(lid).unwrap().sketch;
+                        let id = match s.projections.len() {
+                            0 => ghost,
+                            n => s.projections[rnd(n)].id,
+                        };
+                        page.remove_projection(lid, id).is_ok()
+                    }
+                    8 => {
+                        let n = format!("L{}", ids.next);
+                        page.layers.push(LayerNode::Layer(Layer::new(ids, n)));
+                        true
+                    }
+                    _ => page.delete_layer(lid).is_ok(),
                 }
-                2 => {
-                    let center = point(s, &mut rnd);
-                    let radius = value(&mut rnd);
-                    s.add_element(ids, "c", Shape::Circle { center, radius })
-                        .is_ok()
+            } else {
+                let s = &mut page.layer_mut(lid).unwrap().sketch;
+                match op {
+                    0 => s
+                        .add_point(ids, Point::new(value(&mut rnd), value(&mut rnd)))
+                        .is_ok(),
+                    1 => {
+                        let (a, b) = (point(s, &mut rnd), point(s, &mut rnd));
+                        s.add_element(ids, "l", Shape::Line { a, b }).is_ok()
+                    }
+                    2 => {
+                        let center = point(s, &mut rnd);
+                        let radius = value(&mut rnd);
+                        s.add_element(ids, "c", Shape::Circle { center, radius })
+                            .is_ok()
+                    }
+                    3 => {
+                        let kinds = [
+                            K::Fixed,
+                            K::Coincident,
+                            K::Horizontal,
+                            K::Parallel,
+                            K::Tangent,
+                            K::Equal,
+                            K::Symmetric,
+                            K::Distance(value(&mut rnd)),
+                            K::Radius(value(&mut rnd)),
+                            K::Angle(value(&mut rnd)),
+                        ];
+                        let kind = kinds[rnd(kinds.len())].clone();
+                        let refs = (0..1 + rnd(3))
+                            .map(|_| {
+                                if rnd(2) == 0 {
+                                    Ref::Point(point(s, &mut rnd))
+                                } else {
+                                    Ref::Element(element(s, &mut rnd))
+                                }
+                            })
+                            .collect();
+                        s.add_constraint(ids, kind, refs).is_ok()
+                    }
+                    4 => {
+                        let id = point(s, &mut rnd);
+                        s.move_point(id, Point::new(value(&mut rnd), 1.0)).is_ok()
+                    }
+                    _ => s.delete_element(element(s, &mut rnd)).is_ok(),
                 }
-                3 => {
-                    let kinds = [
-                        K::Fixed,
-                        K::Coincident,
-                        K::Horizontal,
-                        K::Parallel,
-                        K::Tangent,
-                        K::Equal,
-                        K::Symmetric,
-                        K::Distance(value(&mut rnd)),
-                        K::Radius(value(&mut rnd)),
-                        K::Angle(value(&mut rnd)),
-                    ];
-                    let kind = kinds[rnd(kinds.len())].clone();
-                    let refs = (0..1 + rnd(3))
-                        .map(|_| {
-                            if rnd(2) == 0 {
-                                Ref::Point(point(s, &mut rnd))
-                            } else {
-                                Ref::Element(element(s, &mut rnd))
-                            }
-                        })
-                        .collect();
-                    s.add_constraint(ids, kind, refs).is_ok()
-                }
-                4 => {
-                    let id = point(s, &mut rnd);
-                    s.move_point(id, Point::new(value(&mut rnd), 1.0)).is_ok()
-                }
-                _ => s.delete_element(element(s, &mut rnd)).is_ok(),
             };
             if ok {
+                // The UI refreshes at the end of each frame (T027).
+                p.pages[0].refresh_projections();
                 accepted += 1;
+                made += usize::from(op == 6);
+                lost += p.pages[0]
+                    .layers()
+                    .iter()
+                    .flat_map(|v| &v.layer.sketch.projections)
+                    .filter(|pr| pr.lost)
+                    .count();
             } else {
                 refused += 1;
                 assert_eq!(p, before, "a refused operation changed the project");
@@ -343,5 +451,6 @@ mod tests {
             assert!(refs_are_valid(&p));
         }
         assert!(accepted > 100 && refused > 100, "{accepted} / {refused}");
+        assert!(made > 10 && lost > 0, "{made} projections, {lost} lost");
     }
 }

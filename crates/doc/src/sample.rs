@@ -18,6 +18,16 @@ fn points<const N: usize>(
     Ok(out)
 }
 
+fn find(layer: &Layer, name: &str) -> Result<Id, SketchError> {
+    layer
+        .sketch
+        .elements
+        .iter()
+        .find(|e| e.name == name)
+        .map(|e| e.id)
+        .ok_or(SketchError::NotFound(Id(0)))
+}
+
 fn outline(ids: &mut Ids) -> Result<Layer, SketchError> {
     let mut l = Layer::new(ids, "Outline");
     let [a, b, c, d, e, fc] = points(
@@ -185,17 +195,40 @@ impl Project {
 
     fn try_sample(name: String) -> Result<Self, SketchError> {
         let mut ids = Ids::default();
-        let plate = Page {
+        let outline = outline(&mut ids)?;
+        let holes = holes(&mut ids)?;
+        let (outline_id, holes_id) = (outline.id, holes.id);
+        let left = find(&outline, "Left edge")?;
+        let hole_a = match holes.sketch.element(find(&holes, "Hole A")?) {
+            Some(e) => e.shape.points()[0],
+            None => return Err(SketchError::NotFound(Id(0))),
+        };
+        let mut plate = Page {
             id: ids.fresh(),
             name: "Mounting plate".into(),
             width_mm: 297.0,
             height_mm: 210.0,
             layers: vec![
-                LayerNode::Layer(outline(&mut ids)?),
-                LayerNode::Layer(holes(&mut ids)?),
+                LayerNode::Layer(outline),
+                LayerNode::Layer(holes),
                 LayerNode::Layer(construction(&mut ids)?),
             ],
         };
+        let pr = plate.project(&mut ids, holes_id, outline_id, Ref::Element(left))?;
+        if let Some(h) = plate.layer_mut(holes_id) {
+            let edge = h
+                .sketch
+                .elements
+                .iter()
+                .find(|e| e.link == Some(pr))
+                .map(|e| e.id)
+                .ok_or(SketchError::NotFound(pr))?;
+            h.sketch.add_constraint(
+                &mut ids,
+                K::Distance(15.0),
+                vec![Ref::Point(hole_a), Ref::Element(edge)],
+            )?;
+        }
         let logo = Page {
             id: ids.fresh(),
             name: "Logo".into(),
@@ -250,6 +283,11 @@ mod tests {
         assert_eq!(
             page.pick(Point::new(148.5, 45.0), 1.0),
             Some(by_name(&page, "Bottom edge"))
+        );
+        // The Holes layer draws above the Outline, but its projected Left edge is not picked.
+        assert_eq!(
+            page.pick(Point::new(48.5, 100.0), 1.0),
+            Some(by_name(&page, "Left edge"))
         );
     }
 

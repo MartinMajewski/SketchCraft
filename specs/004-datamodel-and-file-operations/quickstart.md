@@ -35,7 +35,7 @@ Start the application: `cargo run -p sketchcraft`.
 1. **Look (SC-001)**: Both sample pages look as in `specs/002-ribbon-structure/screenshot-1440.png`, plus the projected left edge in the Holes layer in the projected colour.
 2. **Shared corner (US1)**: Select the Bottom edge. In the properties panel, change the End x value by 10 mm. The Right edge moves with it.
 3. **Constraint names (US2)**: Select the Right edge. The properties panel shows "Perpendicular — Bottom edge".
-4. **Projection (US3)**: Select the Left edge and change its Start x value. The projected edge in the Holes layer follows in the same frame. Select the projected edge: its fields are read-only.
+4. **Projection (US3)**: Select the Left edge and change its Start x value. The projected edge in the Holes layer follows in the same frame. Click the projected edge: it is not selected (FR-059).
 5. **Save and open (US6)**:
    1. Select Project > Save. Save as `test.sketchcraft`. The "●" mark goes away.
    2. Change a name. The "●" mark shows.
