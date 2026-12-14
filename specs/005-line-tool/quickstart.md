@@ -100,4 +100,18 @@ Two clicks at (155, 155) mm produced the retry prompt. The reviewer changed the 
 
 All five success criteria passed. The [preview screenshot](screenshot-line.png) accompanies the verification commit.
 
-**Low severity** — A separate visibility notice can remain after the user restores visibility with the eye control. Start Line on Centre lines and place the first point. Hide Reference and then show it with the eye control. The [ribbon still reports a hidden layer](screenshot-hidden-notice.png). The geometry becomes visible and Line works. In `crates/ui-egui/src/lib.rs`, `update_sketch_lock` clears only the lock notice.
+## Final verification of 44448f2 on macOS, 2026-12-14
+
+The reviewer ran `cargo run -p sketchcraft` and activated Centre lines in Structure sample. The reviewer made Reference visible and removed its lock. Each test started with a new Line command and one point.
+
+| Action | Result | Result after the reverse action |
+|---|---|---|
+| Hide Reference with the eye control | Line stopped. The ribbon reported a hidden layer. | The [geometry returned and the notice cleared](screenshot-visible.png). |
+| Lock Reference | Line stopped. The ribbon reported a lock and disabled Line. | The notice cleared and Line became available. |
+| Hide Centre lines with its own eye control | Line stopped. The ribbon reported a hidden layer. | The geometry returned and the notice cleared. |
+
+Line stayed inactive after each test. Centre lines retained its five elements. No test added a line.
+
+The format check and strict workspace Clippy check passed. All 123 workspace tests passed, including 66 UI tests. Both notice tests also passed in a separate run of `cargo test -p sketchcraft-ui-egui notice_clears`. Cargo.lock did not change.
+
+All 34 tasks remain complete. The [accepted Line preview](screenshot-line.png) has no changes. No verification issue remains open.
