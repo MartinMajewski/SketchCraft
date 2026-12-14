@@ -1,0 +1,981 @@
+{
+  "format": 1,
+  "app": "SketchCraft",
+  "project": {
+    "name": "Mounting plate",
+    "unit": "Mm",
+    "ids": {
+      "next": 73
+    },
+    "pages": [
+      {
+        "id": 37,
+        "name": "Mounting plate",
+        "width_mm": 297.0,
+        "height_mm": 210.0,
+        "layers": [
+          {
+            "Layer": {
+              "id": 1,
+              "name": "Outline",
+              "visible": true,
+              "locked": false,
+              "sketch": {
+                "points": [
+                  {
+                    "id": 2,
+                    "pos": {
+                      "x": 48.5,
+                      "y": 45.0
+                    }
+                  },
+                  {
+                    "id": 3,
+                    "pos": {
+                      "x": 248.5,
+                      "y": 45.0
+                    }
+                  },
+                  {
+                    "id": 4,
+                    "pos": {
+                      "x": 248.5,
+                      "y": 145.0
+                    }
+                  },
+                  {
+                    "id": 5,
+                    "pos": {
+                      "x": 228.5,
+                      "y": 165.0
+                    }
+                  },
+                  {
+                    "id": 6,
+                    "pos": {
+                      "x": 48.5,
+                      "y": 165.0
+                    }
+                  },
+                  {
+                    "id": 7,
+                    "pos": {
+                      "x": 228.5,
+                      "y": 145.0
+                    }
+                  }
+                ],
+                "elements": [
+                  {
+                    "id": 8,
+                    "name": "Bottom edge",
+                    "shape": {
+                      "Line": {
+                        "a": 2,
+                        "b": 3
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 9,
+                    "name": "Right edge",
+                    "shape": {
+                      "Line": {
+                        "a": 3,
+                        "b": 4
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 10,
+                    "name": "Corner fillet",
+                    "shape": {
+                      "Arc": {
+                        "center": 7,
+                        "start": 4,
+                        "end": 5
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 11,
+                    "name": "Top edge",
+                    "shape": {
+                      "Line": {
+                        "a": 5,
+                        "b": 6
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 12,
+                    "name": "Left edge",
+                    "shape": {
+                      "Line": {
+                        "a": 6,
+                        "b": 2
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  }
+                ],
+                "constraints": [
+                  {
+                    "id": 13,
+                    "kind": "Horizontal",
+                    "refs": [
+                      {
+                        "Element": 8
+                      }
+                    ]
+                  },
+                  {
+                    "id": 14,
+                    "kind": {
+                      "Distance": 200.0
+                    },
+                    "refs": [
+                      {
+                        "Point": 2
+                      },
+                      {
+                        "Point": 3
+                      }
+                    ]
+                  },
+                  {
+                    "id": 15,
+                    "kind": "Vertical",
+                    "refs": [
+                      {
+                        "Element": 9
+                      }
+                    ]
+                  },
+                  {
+                    "id": 16,
+                    "kind": "Perpendicular",
+                    "refs": [
+                      {
+                        "Element": 9
+                      },
+                      {
+                        "Element": 8
+                      }
+                    ]
+                  },
+                  {
+                    "id": 17,
+                    "kind": "Tangent",
+                    "refs": [
+                      {
+                        "Element": 9
+                      },
+                      {
+                        "Element": 10
+                      }
+                    ]
+                  },
+                  {
+                    "id": 18,
+                    "kind": "Tangent",
+                    "refs": [
+                      {
+                        "Element": 11
+                      },
+                      {
+                        "Element": 10
+                      }
+                    ]
+                  },
+                  {
+                    "id": 19,
+                    "kind": {
+                      "Radius": 20.0
+                    },
+                    "refs": [
+                      {
+                        "Element": 10
+                      }
+                    ]
+                  },
+                  {
+                    "id": 20,
+                    "kind": "Horizontal",
+                    "refs": [
+                      {
+                        "Element": 11
+                      }
+                    ]
+                  },
+                  {
+                    "id": 21,
+                    "kind": "Parallel",
+                    "refs": [
+                      {
+                        "Element": 11
+                      },
+                      {
+                        "Element": 8
+                      }
+                    ]
+                  },
+                  {
+                    "id": 22,
+                    "kind": "Vertical",
+                    "refs": [
+                      {
+                        "Element": 12
+                      }
+                    ]
+                  },
+                  {
+                    "id": 23,
+                    "kind": "Fixed",
+                    "refs": [
+                      {
+                        "Element": 12
+                      }
+                    ]
+                  }
+                ],
+                "projections": []
+              }
+            }
+          },
+          {
+            "Layer": {
+              "id": 24,
+              "name": "Holes",
+              "visible": true,
+              "locked": false,
+              "sketch": {
+                "points": [
+                  {
+                    "id": 25,
+                    "pos": {
+                      "x": 63.5,
+                      "y": 60.0
+                    }
+                  },
+                  {
+                    "id": 26,
+                    "pos": {
+                      "x": 233.5,
+                      "y": 60.0
+                    }
+                  },
+                  {
+                    "id": 27,
+                    "pos": {
+                      "x": 63.5,
+                      "y": 150.0
+                    }
+                  },
+                  {
+                    "id": 28,
+                    "pos": {
+                      "x": 148.5,
+                      "y": 105.0
+                    }
+                  },
+                  {
+                    "id": 46,
+                    "pos": {
+                      "x": 48.5,
+                      "y": 165.0
+                    },
+                    "link": 45
+                  },
+                  {
+                    "id": 47,
+                    "pos": {
+                      "x": 48.5,
+                      "y": 45.0
+                    },
+                    "link": 45
+                  }
+                ],
+                "elements": [
+                  {
+                    "id": 29,
+                    "name": "Hole A",
+                    "shape": {
+                      "Circle": {
+                        "center": 25,
+                        "radius": 4.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 30,
+                    "name": "Hole B",
+                    "shape": {
+                      "Circle": {
+                        "center": 26,
+                        "radius": 4.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 31,
+                    "name": "Hole C",
+                    "shape": {
+                      "Circle": {
+                        "center": 27,
+                        "radius": 4.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 32,
+                    "name": "Center bore",
+                    "shape": {
+                      "Circle": {
+                        "center": 28,
+                        "radius": 22.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 48,
+                    "name": "Left edge",
+                    "shape": {
+                      "Line": {
+                        "a": 46,
+                        "b": 47
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false,
+                    "link": 45
+                  }
+                ],
+                "constraints": [
+                  {
+                    "id": 33,
+                    "kind": {
+                      "Radius": 4.0
+                    },
+                    "refs": [
+                      {
+                        "Element": 29
+                      }
+                    ]
+                  },
+                  {
+                    "id": 34,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 29
+                      },
+                      {
+                        "Element": 30
+                      }
+                    ]
+                  },
+                  {
+                    "id": 35,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 29
+                      },
+                      {
+                        "Element": 31
+                      }
+                    ]
+                  },
+                  {
+                    "id": 36,
+                    "kind": {
+                      "Radius": 22.0
+                    },
+                    "refs": [
+                      {
+                        "Element": 32
+                      }
+                    ]
+                  },
+                  {
+                    "id": 49,
+                    "kind": {
+                      "Distance": 15.0
+                    },
+                    "refs": [
+                      {
+                        "Point": 25
+                      },
+                      {
+                        "Element": 48
+                      }
+                    ]
+                  }
+                ],
+                "projections": [
+                  {
+                    "id": 45,
+                    "source_layer": 1,
+                    "source": {
+                      "Element": 12
+                    },
+                    "lost": false
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "Layer": {
+              "id": 38,
+              "name": "Construction",
+              "visible": true,
+              "locked": true,
+              "sketch": {
+                "points": [
+                  {
+                    "id": 39,
+                    "pos": {
+                      "x": 38.5,
+                      "y": 105.0
+                    }
+                  },
+                  {
+                    "id": 40,
+                    "pos": {
+                      "x": 258.5,
+                      "y": 105.0
+                    }
+                  },
+                  {
+                    "id": 41,
+                    "pos": {
+                      "x": 148.5,
+                      "y": 35.0
+                    }
+                  },
+                  {
+                    "id": 42,
+                    "pos": {
+                      "x": 148.5,
+                      "y": 175.0
+                    }
+                  }
+                ],
+                "elements": [
+                  {
+                    "id": 43,
+                    "name": "Center line X",
+                    "shape": {
+                      "Line": {
+                        "a": 39,
+                        "b": 40
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.2,
+                      "stroke": [
+                        214,
+                        132,
+                        32,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": true
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 44,
+                    "name": "Center line Y",
+                    "shape": {
+                      "Line": {
+                        "a": 41,
+                        "b": 42
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.2,
+                      "stroke": [
+                        214,
+                        132,
+                        32,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": true
+                    },
+                    "visible": true,
+                    "locked": false
+                  }
+                ],
+                "constraints": [],
+                "projections": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": 50,
+        "name": "Logo",
+        "width_mm": 210.0,
+        "height_mm": 210.0,
+        "layers": [
+          {
+            "Layer": {
+              "id": 51,
+              "name": "Mark",
+              "visible": true,
+              "locked": false,
+              "sketch": {
+                "points": [
+                  {
+                    "id": 52,
+                    "pos": {
+                      "x": 135.0,
+                      "y": 105.0
+                    }
+                  },
+                  {
+                    "id": 54,
+                    "pos": {
+                      "x": 120.0,
+                      "y": 130.98076211353316
+                    }
+                  },
+                  {
+                    "id": 56,
+                    "pos": {
+                      "x": 90.0,
+                      "y": 130.98076211353316
+                    }
+                  },
+                  {
+                    "id": 58,
+                    "pos": {
+                      "x": 75.0,
+                      "y": 105.0
+                    }
+                  },
+                  {
+                    "id": 60,
+                    "pos": {
+                      "x": 89.99999999999999,
+                      "y": 79.01923788646684
+                    }
+                  },
+                  {
+                    "id": 62,
+                    "pos": {
+                      "x": 119.99999999999999,
+                      "y": 79.01923788646683
+                    }
+                  },
+                  {
+                    "id": 64,
+                    "pos": {
+                      "x": 105.0,
+                      "y": 105.0
+                    }
+                  }
+                ],
+                "elements": [
+                  {
+                    "id": 53,
+                    "name": "Petal 1",
+                    "shape": {
+                      "Circle": {
+                        "center": 52,
+                        "radius": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 55,
+                    "name": "Petal 2",
+                    "shape": {
+                      "Circle": {
+                        "center": 54,
+                        "radius": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 57,
+                    "name": "Petal 3",
+                    "shape": {
+                      "Circle": {
+                        "center": 56,
+                        "radius": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 59,
+                    "name": "Petal 4",
+                    "shape": {
+                      "Circle": {
+                        "center": 58,
+                        "radius": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 61,
+                    "name": "Petal 5",
+                    "shape": {
+                      "Circle": {
+                        "center": 60,
+                        "radius": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 63,
+                    "name": "Petal 6",
+                    "shape": {
+                      "Circle": {
+                        "center": 62,
+                        "radius": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 65,
+                    "name": "Hexagon",
+                    "shape": {
+                      "Polygon": {
+                        "center": 64,
+                        "radius": 70.0,
+                        "sides": 6,
+                        "rotation_deg": 30.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 0.35,
+                      "stroke": [
+                        35,
+                        110,
+                        173,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  },
+                  {
+                    "id": 66,
+                    "name": "Ring",
+                    "shape": {
+                      "Circle": {
+                        "center": 64,
+                        "radius": 80.0
+                      }
+                    },
+                    "style": {
+                      "stroke_mm": 1.0,
+                      "stroke": [
+                        30,
+                        34,
+                        40,
+                        255
+                      ],
+                      "fill": null,
+                      "construction": false
+                    },
+                    "visible": true,
+                    "locked": false
+                  }
+                ],
+                "constraints": [
+                  {
+                    "id": 67,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 53
+                      },
+                      {
+                        "Element": 55
+                      }
+                    ]
+                  },
+                  {
+                    "id": 68,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 53
+                      },
+                      {
+                        "Element": 57
+                      }
+                    ]
+                  },
+                  {
+                    "id": 69,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 53
+                      },
+                      {
+                        "Element": 59
+                      }
+                    ]
+                  },
+                  {
+                    "id": 70,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 53
+                      },
+                      {
+                        "Element": 61
+                      }
+                    ]
+                  },
+                  {
+                    "id": 71,
+                    "kind": "Equal",
+                    "refs": [
+                      {
+                        "Element": 53
+                      },
+                      {
+                        "Element": 63
+                      }
+                    ]
+                  },
+                  {
+                    "id": 72,
+                    "kind": {
+                      "Radius": 80.0
+                    },
+                    "refs": [
+                      {
+                        "Element": 66
+                      }
+                    ]
+                  }
+                ],
+                "projections": []
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

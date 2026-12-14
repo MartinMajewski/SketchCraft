@@ -1,0 +1,245 @@
+//! L3: the project file, its format versions and migration steps, and the clipboard text
+//! (`specs/004-datamodel-and-file-operations/contracts/project-file.md`).
+mod clipboard;
+mod migrate;
+
+pub use clipboard::{GEOMETRY_VERSION, geometry_from_text, geometry_to_text};
+pub use migrate::{FORMAT_VERSION, MIGRATIONS, Step, migrate};
+use serde::Serialize;
+use sketchcraft_doc::Project;
+use std::fmt;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+const APP: &str = "SketchCraft";
+/// Files larger than this are refused before they are read (research D11).
+pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FileError {
+    Io(String),
+    TooLarge,
+    NotSketchCraft,
+    Damaged(String),
+    Newer { file: u32, supported: u32 },
+    Migration { from: u32, reason: String },
+    Invalid(String),
+}
+
+impl fmt::Display for FileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FileError::Io(e) => write!(f, "The file operation failed: {e}"),
+            FileError::TooLarge => {
+                f.write_str("The file is larger than 256 MiB. SketchCraft does not open it.")
+            }
+            FileError::NotSketchCraft => f.write_str("This file is not a SketchCraft project."),
+            FileError::Damaged(e) => write!(f, "The file is damaged: {e}"),
+            FileError::Newer { file, supported } => write!(
+                f,
+                "This file has format version {file}. This SketchCraft opens files up to version \
+                 {supported}. Update SketchCraft to open this file."
+            ),
+            FileError::Migration { from, reason } => write!(
+                f,
+                "SketchCraft cannot change this file from format version {from}: {reason}"
+            ),
+            FileError::Invalid(e) => write!(f, "The file is not a correct project. {e}"),
+        }
+    }
+}
+
+impl std::error::Error for FileError {}
+
+impl From<std::io::Error> for FileError {
+    fn from(e: std::io::Error) -> Self {
+        FileError::Io(e.to_string())
+    }
+}
+
+/// A project that was read from a file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opened {
+    pub project: Project,
+    /// The format version of the file, if it was older than [`FORMAT_VERSION`].
+    pub upgraded_from: Option<u32>,
+}
+
+#[derive(Serialize)]
+struct FileOut<'a> {
+    format: u32,
+    app: &'a str,
+    project: &'a Project,
+}
+
+/// The file text of `project`, in the current format version.
+pub fn to_json(project: &Project) -> Result<String, FileError> {
+    serde_json::to_string_pretty(&FileOut {
+        format: FORMAT_VERSION,
+        app: APP,
+        project,
+    })
+    .map_err(|e| FileError::Io(e.to_string()))
+}
+
+/// Reads file text. The text is hostile input: each step can refuse it.
+pub fn from_json(text: &str) -> Result<Opened, FileError> {
+    let mut value: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| FileError::Damaged(e.to_string()))?;
+    if value.get("app").and_then(|a| a.as_str()) != Some(APP) {
+        return Err(FileError::NotSketchCraft);
+    }
+    let format = value
+        .get("format")
+        .and_then(|f| f.as_u64())
+        .and_then(|f| u32::try_from(f).ok())
+        .filter(|&f| f >= 1)
+        .ok_or_else(|| FileError::Damaged("The format version is missing.".into()))?;
+    if format > FORMAT_VERSION {
+        return Err(FileError::Newer {
+            file: format,
+            supported: FORMAT_VERSION,
+        });
+    }
+    migrate(&mut value, format, MIGRATIONS)?;
+    let project: Project = serde_json::from_value(value["project"].take())
+        .map_err(|e| FileError::Damaged(e.to_string()))?;
+    project.validate().map_err(FileError::Invalid)?;
+    Ok(Opened {
+        project,
+        upgraded_from: (format < FORMAT_VERSION).then_some(format),
+    })
+}
+
+/// Opens a project file. Refuses files larger than [`MAX_FILE_BYTES`] before it reads them.
+pub fn open(path: &Path) -> Result<Opened, FileError> {
+    if std::fs::metadata(path)?.len() > MAX_FILE_BYTES {
+        return Err(FileError::TooLarge);
+    }
+    from_json(&std::fs::read_to_string(path)?)
+}
+
+/// Saves atomically: writes a temporary file in the same folder, then renames it over `path`.
+/// If a step fails, the old file stays as it was (research D10, FR-046).
+pub fn save(path: &Path, project: &Project) -> Result<(), FileError> {
+    let text = to_json(project)?;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    let write = || -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)
+    };
+    write().map_err(|e| {
+        // The temporary file can be missing; that is not a second error.
+        let _ = std::fs::remove_file(&tmp);
+        FileError::from(e)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sketchcraft_geom::Point;
+    use sketchcraft_sketch::Shape;
+    use std::time::Instant;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("sketchcraft-io-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn save_then_open_is_equal() {
+        let d = dir("roundtrip");
+        for p in [
+            Project::sample("Mounting plate"),
+            Project::showcase("Structure sample"),
+        ] {
+            let path = d.join("p.sketchcraft");
+            save(&path, &p).unwrap();
+            let o = open(&path).unwrap();
+            assert_eq!(o.project, p);
+            assert_eq!(o.upgraded_from, None);
+        }
+    }
+
+    #[test]
+    fn ten_thousand_elements_in_less_than_one_second() {
+        let mut p = Project::new("big");
+        let layer = p.pages[0].layers()[0].layer.id;
+        let s = &mut p.pages[0].layer_mut(layer).unwrap().sketch;
+        for i in 0..10_000 {
+            let y = f64::from(i) * 0.01;
+            let a = s.add_point(&mut p.ids, Point::new(0.0, y)).unwrap();
+            let b = s.add_point(&mut p.ids, Point::new(10.0, y)).unwrap();
+            s.add_element(&mut p.ids, "l", Shape::Line { a, b })
+                .unwrap();
+        }
+        let path = dir("big").join("big.sketchcraft");
+        let t = Instant::now();
+        save(&path, &p).unwrap();
+        let o = open(&path).unwrap();
+        let took = t.elapsed();
+        assert_eq!(o.project, p);
+        // Debug builds are slower; SC-005 is for the release build.
+        if !cfg!(debug_assertions) {
+            assert!(took.as_secs_f64() < 1.0, "{took:?}");
+        }
+    }
+
+    /// The fixture of format 1 must open in all later versions (FR-055).
+    #[test]
+    fn format_1_fixture_opens() {
+        let o = from_json(include_str!("../tests/fixtures/format-1-sample.json")).unwrap();
+        assert_eq!(o.project, Project::sample("Mounting plate"));
+        assert_eq!(
+            o.upgraded_from,
+            (FORMAT_VERSION > 1).then_some(1),
+            "the fixture is format 1"
+        );
+    }
+
+    #[test]
+    fn hostile_files_are_refused() {
+        let good = to_json(&Project::sample("t")).unwrap();
+        assert_eq!(
+            from_json(&good.replace("\"SketchCraft\"", "\"Other\"")),
+            Err(FileError::NotSketchCraft)
+        );
+        assert!(matches!(
+            from_json(&good[..good.len() / 2]),
+            Err(FileError::Damaged(_))
+        ));
+        assert!(matches!(
+            from_json(&good.replace("\"width_mm\": 297.0", "\"width_mm\": -1.0")),
+            Err(FileError::Invalid(_))
+        ));
+        assert!(matches!(
+            from_json(r#"{"app":"SketchCraft","project":{}}"#),
+            Err(FileError::Damaged(_))
+        ));
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_old_file() {
+        let d = dir("failed");
+        assert!(matches!(
+            save(
+                &d.join("missing").join("p.sketchcraft"),
+                &Project::sample("t")
+            ),
+            Err(FileError::Io(_))
+        ));
+        let path = d.join("p.sketchcraft");
+        std::fs::write(&path, "old").unwrap();
+        // A folder in place of the temporary file makes the write fail.
+        std::fs::create_dir(d.join("p.sketchcraft.tmp")).unwrap();
+        assert!(save(&path, &Project::sample("t")).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    }
+}

@@ -207,7 +207,7 @@ During text edit, a **Text** tab shows after the fixed tabs. It has a contextual
 - **FR-001**: The ribbon MUST start at the far left with a workspace button. The button shows the icon and the name of the current workspace and opens the workspace list.
 - **FR-002**: The workspaces MUST be **Sketching** (default) and **Exporting**. All workspaces MUST use the same open projects, pages, layers, selection and view. Only the ribbon tabs change.
 - **FR-003**: The Sketching workspace MUST have two fixed tabs in this sequence: **Sketch**, **Analyse**.
-- **FR-004**: The Sketch tab MUST have the categories **Draw, Modify, Constrain, Align** in this sequence. The Analyse tab MUST have the categories **Measure, Check**.
+- **FR-004**: The Sketch tab MUST have the categories **Draw, Modify, Constrain, Align, Insert** in this sequence (Insert added by spec 004). The Analyse tab MUST have the categories **Measure, Check**.
 - **FR-005**: The Exporting workspace MUST exist. Its tabs and commands come from a separate Exporting specification. Until then, it MUST show a minimum of one tab with "Coming later" commands.
 - **FR-006**: A category MUST show a maximum of 4 promoted commands. The category label MUST open a menu with all commands of the category. If a category has more than 8 commands, the menu MUST divide them under subheadings. The user MUST be able to pin and unpin promoted commands and to reset a category. The application MUST keep these settings after a restart.
 - **FR-007**: Each command MUST have a label of 1 to 3 words in title case, an icon, a description of one sentence, and a keyboard shortcut if its specification gives one. The label MUST be unique in its workspace. The tooltip MUST show the description and the shortcut.
@@ -265,6 +265,7 @@ During text edit, a **Text** tab shows after the fixed tabs. It has a contextual
   - *Modify*: changes the shape or position of existing geometry: trim, extend, split, join, boolean operations, offset, fillet, chamfer, move, rotate, scale.
   - *Constrain*: makes relations and dimensions that control geometry.
   - *Align*: puts existing elements in position relative to other elements, or by a rule: mirror, align, distribute, place next to, and patterns of the user's own elements (linear, circular, grid, along a path, spiral).
+  - *Insert* (spec 004): brings geometry from a different sketch into the active sketch, as a copy or as a linked projection.
 - **FR-030 (R5, Analyse location)**: A command that measures or checks the sketch MUST go into the Analyse tab. FR-018 controls its effect on the document.
 - **FR-031 (R6, one location)**: Each command MUST have one location: one category in one workspace. A contextual tab can show a command again when its context needs it. Search, shortcuts and context menus connect to commands in other locations.
 - **FR-032 (R7, limits)**: A fixed tab MUST have 2 to 5 categories. A category MUST have 1 to 24 commands. A specification MUST NOT add a fixed tab unless the tab has a minimum of 2 categories and 6 commands that do not agree with a different tab. A specification MUST NOT add a workspace unless the workspace is for a work stage that no workspace has.
@@ -282,6 +283,7 @@ During text edit, a **Text** tab shows after the fixed tabs. It has a contextual
 | Sketch | Modify | **Trim**, **Extend**, **Offset**, **Fillet**. Menu: Chamfer, Split, Join · *Boolean*: Union, Subtract, Intersect, Exclude · *Transform*: Move, Rotate, Scale, Copy |
 | Sketch | Constrain | **Dimension**, **Horizontal / Vertical**, **Coincident**, **Perpendicular**. Menu: Parallel, Tangent, Equal, Symmetric, Concentric, Midpoint, Fix · Distance, Radius / Diameter, Angle, Reference Dimension · Auto Constrain, Remove Constraints |
 | Sketch | Align | **Mirror**, **Linear Pattern**, **Circular Pattern**, **Align**. Menu: Grid Pattern, Pattern Along Path, Spiral Pattern, Distribute, Place Next To |
+| Sketch | Insert (spec 004) | **Insert from Sketch**, **Project** |
 | Analyse | Measure | **Measure**, **Measure Angle**, **Area**. Menu: Perimeter, Ruler |
 | Analyse | Check | **Constraint Status**, **Open Paths**, **Duplicates**. Menu: Overlaps, Self-Intersections, Minimum Feature Size |
 | *Text (contextual)* | Text | **Convert to Paths**, **Text on Path**, **Finish Text** |
@@ -293,7 +295,7 @@ During text edit, a **Text** tab shows after the fixed tabs. It has a contextual
 - **Workspace**: name, icon, description, tabs, last open tab.
 - **Tab**: name, fixed or contextual, categories. A contextual tab also has its context.
 - **Category**: name, commands in sequence with optional subheadings, promoted commands at the start, pins of the user.
-- **Command**: name, type (tool or action), icon, description, synonyms, shortcut, location (workspace, tab, category), status (available, disabled with reason, "Coming later"), selection input that it needs.
+- **Command**: name, type (tool or action), icon, description, synonyms, shortcut, location (workspace, tab, category), status (implemented, placeholder, disabled with reason, "Coming later"), selection input that it needs.
 - **Tree group**: a parent node in the scene tree with child elements or child groups. Hide, deactivate, delete and move apply to all children. The same is true for a layer.
 - **Analyse tool content**: the content that an Analyse tool shows in the properties panel: settings of the tool and the list of findings.
 - **Command catalogue**: the list of all commands and their locations.

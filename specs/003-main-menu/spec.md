@@ -83,17 +83,17 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 - **FR-001a**: The title of the SketchCraft menu MUST show the current SketchCraft logo, the "◆ SketchCraft" mark in the accent colour. The project tab bar MUST NOT show this mark. (User decision.)
 - **FR-002**: The menu bar MUST show these menus in this sequence: SketchCraft, Project, View, Window, Help.
 - **FR-003**: The SketchCraft menu MUST contain these commands in this sequence: About, a separator, Settings, Update, a separator, Quit.
-- **FR-004**: The Project menu MUST contain these commands in this sequence: New, Open, Open Recent, a separator, Project Settings, a separator, Close Project.
+- **FR-004**: The Project menu MUST contain these commands in this sequence: New, Open, Open Recent, a separator, Save, Save As, a separator, Project Settings, a separator, Delete Current Page, a separator, Close Project. (Spec 004 added Save, Save As and Delete Current Page.)
 - **FR-005**: Open Recent MUST be a submenu. While no saved project exists, it MUST show one disabled entry "No recent projects".
 - **FR-006**: View, Window and Help MUST each contain one disabled entry "Coming later".
-- **FR-007**: A command without a function in this feature MUST show as disabled with the text "Coming later". These commands are Settings, Update, Open and Project Settings. Open Recent is a submenu (FR-005). A later specification delivers the project file with save, open and the recent list. (User decision.)
+- **FR-007**: A command without a function in this feature MUST show as disabled with the text "Coming later". These commands are Settings, Update and Project Settings. (Spec 004 enabled Open.) Open Recent is a submenu (FR-005). A later specification delivers the project file with save, open and the recent list. (User decision.)
 - **FR-008**: New MUST do the same function as the "+" button in the project tab bar.
 - **FR-009**: Close Project MUST do the same function as the "×" button of the active project tab.
 - **FR-010**: Quit MUST stop the application. The application MUST save the ribbon preferences before it stops, as it does when the user closes the window.
 - **FR-011**: About MUST open a window with the application name, the version, the licence names (MIT or Apache-2.0) and a reference to the NOTICE file.
-- **FR-012**: Each enabled command MUST show its shortcut in the menu. The shortcuts are: New `Cmd/Ctrl+N`, Close Project `Cmd/Ctrl+W`, Quit `Cmd/Ctrl+Q`. Open (`Cmd/Ctrl+O`) and Settings (`Cmd/Ctrl+,`) show their shortcut when they become enabled.
+- **FR-012**: Each enabled command MUST show its shortcut in the menu. The shortcuts are: New `Cmd/Ctrl+N`, Open `Cmd/Ctrl+O`, Save `Cmd/Ctrl+S`, Save As `Cmd/Ctrl+Shift+S`, Close Project `Cmd/Ctrl+W`, Quit `Cmd/Ctrl+Q`. Settings (`Cmd/Ctrl+,`) shows its shortcut when it becomes enabled.
 - **FR-013**: A shortcut MUST NOT do a function while its command is disabled.
-- **FR-014**: Menu shortcuts MUST NOT use a key that the ribbon or the command search uses (spec 002: `S`, `Cmd/Ctrl+K`, Esc).
+- **FR-014**: Menu shortcuts MUST NOT use a key that the ribbon or the command search uses (spec 002: `S` with no modifier, `Cmd/Ctrl+K`, Esc).
 - **FR-015**: The menus MUST use the menu look of spec 002 (the card look of menus and popups).
 - **FR-016**: The menu bar MUST be in the window on all platforms, macOS included. It MUST NOT use the macOS system menu bar. (User decision.)
 - **FR-017**: The menu bar MUST NOT contain ribbon commands. A sketch or export command goes into the ribbon with the rules of spec 002 (FR-026 to FR-035).

@@ -11,6 +11,7 @@
 - **Decision**: Quit sends `ViewportCommand::Close`.
 - **Rationale**: In eframe 0.37, a close of the window ends the event loop. On `LoopExiting`, eframe calls `save_and_destroy`, which calls `App::save` (see `eframe/src/native/run.rs`). Thus the ribbon preferences are saved (FR-010).
 - **Note**: On macOS, the default application menu of the system also has Quit with `Cmd+Q`. That path also ends the event loop and saves. The result is the same as the in-window Quit. The quickstart checks both.
+- **Changed by spec 004 (research D15)**: That system path ended the application with no question about changes. Spec 004 turns the default system menu off, so `Cmd+Q` uses the in-window Quit.
 - **Alternatives considered**: `std::process::exit`. It does not save. Rejected.
 
 ## R3: Shortcuts

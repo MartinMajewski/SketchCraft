@@ -5,12 +5,29 @@ Layered Cargo workspace, modelled on SolidCraft's layout (`crates/*` by layer, `
 | Layer | Crate | Role |
 |---|---|---|
 | L0 | `crates/geom` (`sketchcraft-geom`) | `Point`, `Rect`, display `Unit`s; distances. No deps. |
-| L1 | `crates/sketch` (`sketchcraft-sketch`) | `Entity` (point, line, circle, arc, polygon), `Constraint`; picking distance, bounds. **The constraint solver goes here.** |
-| L2 | `crates/doc` (`sketchcraft-doc`) | `Project` → `Page` → `Layer` → `Item` (entity + style + constraints); picking, extents; sample content. |
-| L3 | *(planned)* `crates/io` | SVG / DXF / DWG / PDF export and import. |
+| L1 | `crates/sketch` (`sketchcraft-sketch`) | `Sketch`: shared points with ids, elements, constraints and projections; `Entity` for picking and bounds; `extract` and `insert` for copies. **The constraint solver goes here.** |
+| L2 | `crates/doc` (`sketchcraft-doc`) | `Project` → `Page` → layer tree (`Layer`, `Group`); projections between the sketches of a page; `Project::validate`; sample content. |
+| L3 | `crates/io` (`sketchcraft-io`) | The project file (JSON, format version, migration steps, atomic save) and the clipboard text. Later: SVG / DXF / DWG / PDF export and import. |
 | L4 | *(planned)* `crates/engine` | Commands, undo/redo, session ("everything is a command", as in SolidCraft). |
 | L5 | `crates/ui-egui` (`sketchcraft-ui-egui`) | The egui front end. |
 | app | `apps/sketchcraft` | `main.rs`: window + `SketchApp`. |
+
+## Data model (spec 004)
+
+```text
+Project ─┬─ name, unit, next_id
+         └─ pages: [Page] (1 or more)
+              └─ layers: [LayerNode] (tree, drawing order, 1 or more layers)
+                   ├─ Layer ── sketch: Sketch
+                   └─ Group ── children: [LayerNode]
+
+Sketch ─┬─ points:      [SketchPoint]   shared by elements and constraints
+        ├─ elements:    [Element]       refer to points
+        ├─ constraints: [Constraint]    refer to points and elements of this sketch
+        └─ projections: [Projection]    own read-only points and elements of this sketch
+```
+
+The project file is `{format, app, project}`. A file of an older format goes through the migration steps of `crates/io/src/migrate.rs`. Then `Project::validate` checks it. See `specs/004-datamodel-and-file-operations/contracts/project-file.md`.
 
 ## UI layout (`crates/ui-egui/src`)
 
@@ -42,5 +59,8 @@ Row 1 is the menu bar. Row 2 is the project tab bar. The canvas fills the window
 - `search.rs`: the command search with its rank (`Cmd/Ctrl+K` or `S`).
 - `cards.rs`: `card_layout` gives the card rectangles with one gap. `card_frame` gives the card look. Menus and popups get the same look from `theme.rs`.
 - `theme.rs`: all colour and card tokens (dark theme), applied one time to egui `Visuals`.
-- State: `SketchApp { tabs: Vec<Tab>, active, ribbon, ribbon_height, about_open }`. Each `Tab` has its `Project`, current page, selection and `View` (camera, grid and snap settings).
+- State: `SketchApp { tabs: Vec<Tab>, active, ribbon, ribbon_height, about_open, modal, quit_confirmed, layer_tool }`.
+- Each `Tab` has its `Project`, the `saved` copy (a different project shows "●"), the file `path`, `upgraded_from`, the current page, the selection, the active layer of each page and the `View` (camera, grid and snap settings).
+- `layer_tool` is the active tool that depends on the layer tree: Project (`project_tool.rs`) or Insert from Sketch (`insert_tool.rs`). While it is active, the lock rules of `lock_reason` disable the layer and page changes.
+- `modal` is the one open modal window: remove a projection, close or quit with changes, delete a page, save over an older format, or a message. Esc does the same as Cancel.
 - Canvas camera: model mm, y up. `zoom` = screen points per mm. Scroll pans. Pinch or Cmd+scroll zooms around the cursor. Middle or right drag pans. With no active tool, a click selects and a right-click opens the context menu. If a menu or the About window was open at the frame start, the click only closes it. The canvas gets the pointer input in the gaps between the cards.

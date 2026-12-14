@@ -2,7 +2,7 @@
 
 **Source of truth**: `crates/ui-egui/src/catalogue.rs` (research R-2). This table copies it. A change to one MUST change the other in the same commit (FR-033).
 
-**Status values**: `P` = Placeholder (the click-dummy command; a click makes it the active tool). `L` = "Coming later". **Bold** = promoted at the start.
+**Status values**: `I` = Implemented (the command works). `P` = Placeholder (the click-dummy command; a click makes it the active tool). `L` = "Coming later". **Bold** = promoted at the start.
 
 ## Sketching › Sketch
 
@@ -69,6 +69,8 @@
 | Align | Patterns | Spiral Pattern | Tool | L | — | all |
 | Align | Arrange | Distribute | Tool | P | spacing | all |
 | Align | Arrange | Place Next To | Tool | L | neighbour, snap to | all |
+| Insert | — | **Insert from Sketch** | Tool | I | copy, import, other page | — |
+| Insert | — | **Project** | Tool | I | projection, reference, link, include | — |
 
 ## Sketching › Analyse
 
@@ -109,5 +111,6 @@ No command has a shortcut in this feature. The spec of each command gives its sh
 
 ## Changes from spec.md
 
+- Spec 004 (FR-032, FR-033, FR-060) adds the category Insert to the Sketch tab, with Insert from Sketch and Project.
 - "Circle" uses the synonym "round", and "Fillet" also uses it. The search rank puts a label match before a synonym match. Thus "round" finds Fillet and Circle.
 - The spec catalogue counts Measure and Check commands without kinds. This table gives all of them the kind `Tool`, because each one shows content in the properties panel (FR-016).

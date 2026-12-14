@@ -27,6 +27,12 @@ pub struct Tokens {
     pub card_radius: u8,
     /// The mark of a contextual ribbon tab.
     pub contextual: Color32,
+    /// Projected geometry on the canvas.
+    pub projected: Color32,
+    /// Projected geometry whose source is deleted (drawn dashed).
+    pub lost: Color32,
+    /// Project tool candidates (research D20).
+    pub candidate: Color32,
 }
 
 pub const DARK: Tokens = Tokens {
@@ -51,6 +57,9 @@ pub const DARK: Tokens = Tokens {
     card_gap: 8.0,
     card_radius: 10,
     contextual: Color32::from_rgb(214, 160, 58),
+    projected: Color32::from_rgb(142, 98, 214),
+    lost: Color32::from_rgb(168, 84, 84),
+    candidate: Color32::from_rgb(38, 166, 154),
 };
 
 pub fn apply(ctx: &egui::Context, t: &Tokens) {
@@ -89,4 +98,30 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
         s.spacing.item_spacing = egui::vec2(6.0, 4.0);
         s.spacing.button_padding = egui::vec2(6.0, 3.0);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The candidate look differs from all other geometry looks (FR-063).
+    #[test]
+    fn candidate_differs_from_the_other_geometry_colours() {
+        let t = &DARK;
+        // The construction stroke of the samples (crates/doc/src/sample.rs).
+        let construction = Color32::from_rgb(214, 132, 32);
+        for other in [
+            t.accent,
+            t.selection,
+            t.constraint,
+            t.projected,
+            t.lost,
+            construction,
+        ] {
+            let d: i32 = (0..3)
+                .map(|i| (i32::from(t.candidate[i]) - i32::from(other[i])).abs())
+                .sum();
+            assert!(d > 90, "{other:?} is too near");
+        }
+    }
 }

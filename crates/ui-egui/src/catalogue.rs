@@ -16,6 +16,8 @@ pub enum Status {
     Placeholder,
     /// Planned. The command shows, but does not start.
     ComingLater,
+    /// The command works. A click makes a tool the active tool (spec 002, catalogue contract).
+    Implemented,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +59,7 @@ pub struct Workspace {
 }
 
 use Kind::{Action as A, Tool as T};
-use Status::{ComingLater as L, Placeholder as P};
+use Status::{ComingLater as L, Implemented as I, Placeholder as P};
 
 const fn c(
     label: &'static str,
@@ -535,6 +537,29 @@ const ALIGN: Category = Category {
     ],
 };
 
+/// Brings geometry from a different sketch into the active sketch, as a copy or as a linked
+/// projection (spec 004, FR-033).
+const INSERT: Category = Category {
+    name: "Insert",
+    promoted: &["Insert from Sketch", "Project"],
+    commands: &[
+        c(
+            "Insert from Sketch",
+            "📥",
+            T,
+            I,
+            "Insert from Other Page and Sketch",
+        )
+        .syn(&["copy", "import", "other page"]),
+        c("Project", "⤓", T, I, "Project Geometry from Other Sketch").syn(&[
+            "projection",
+            "reference",
+            "link",
+            "include",
+        ]),
+    ],
+};
+
 const MEASURE: Category = Category {
     name: "Measure",
     promoted: &["Measure", "Measure Angle", "Area"],
@@ -665,7 +690,7 @@ pub static CATALOGUE: &[Workspace] = &[
             RibbonTab {
                 name: "Sketch",
                 context: None,
-                categories: &[DRAW, MODIFY, CONSTRAIN, ALIGN],
+                categories: &[DRAW, MODIFY, CONSTRAIN, ALIGN, INSERT],
             },
             RibbonTab {
                 name: "Analyse",
@@ -726,7 +751,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const JOINING: &[&str] = &["to", "on", "of", "/"];
+    const JOINING: &[&str] = &["to", "on", "of", "from", "/"];
 
     fn fixed_tabs(ws: &Workspace) -> impl Iterator<Item = &RibbonTab> {
         ws.tabs.iter().filter(|t| t.context.is_none())
@@ -809,7 +834,10 @@ mod tests {
         let tabs: Vec<_> = fixed_tabs(ws).map(|t| t.name).collect();
         assert_eq!(tabs, ["Sketch", "Analyse"]);
         let names = |t: &RibbonTab| t.categories.iter().map(|c| c.name).collect::<Vec<_>>();
-        assert_eq!(names(&ws.tabs[0]), ["Draw", "Modify", "Constrain", "Align"]);
+        assert_eq!(
+            names(&ws.tabs[0]),
+            ["Draw", "Modify", "Constrain", "Align", "Insert"]
+        );
         assert_eq!(names(&ws.tabs[1]), ["Measure", "Check"]);
     }
 

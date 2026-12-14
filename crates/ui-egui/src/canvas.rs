@@ -1,15 +1,16 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
 use crate::catalogue::{Status, commands_for};
+use crate::project_tool::{ProjectTool, State};
 use crate::ribbon::RibbonState;
 use crate::{Tab, View, theme::DARK as T};
 use egui::{
     Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, pos2,
     vec2,
 };
-use sketchcraft_doc::Item;
+use sketchcraft_doc::{Page, Style};
 use sketchcraft_geom::Point;
-use sketchcraft_sketch::Entity;
+use sketchcraft_sketch::{Entity, Ref};
 
 /// Model ↔ screen mapping for one frame.
 struct Camera {
@@ -104,16 +105,24 @@ fn draw_grid(painter: &egui::Painter, cam: &Camera, view: &View, sheet: Rect, cl
     }
 }
 
-fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Option<Color32>) {
-    let s = &item.style;
-    let to_c = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+fn draw_item(
+    painter: &egui::Painter,
+    cam: &Camera,
+    entity: &Entity,
+    s: &Style,
+    highlight: Option<Color32>,
+    opacity: f32,
+) {
+    let to_c = |c: [u8; 4]| {
+        Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]).gamma_multiply(opacity)
+    };
     let width = (s.stroke_mm * cam.zoom).max(1.0);
     let strokes = highlight
         .map(|c| Stroke::new(width + 4.0, c.gamma_multiply(0.45)))
         .into_iter()
         .chain([Stroke::new(width, to_c(s.stroke))]);
     for stroke in strokes {
-        match item.entity {
+        match *entity {
             Entity::Circle { center, radius } => {
                 let (c, r) = (cam.to_screen(center), radius as f32 * cam.zoom);
                 if let Some(fill) = s.fill {
@@ -137,13 +146,12 @@ fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Opti
                 painter.circle_filled(cam.to_screen(p), 2.5 + stroke.width / 2.0, stroke.color);
             }
             _ => {
-                let pts: Vec<Pos2> = item
-                    .entity
+                let pts: Vec<Pos2> = entity
                     .polyline(96)
                     .into_iter()
                     .map(|p| cam.to_screen(p))
                     .collect();
-                if let (Some(fill), Entity::Polygon { .. }) = (s.fill, &item.entity) {
+                if let (Some(fill), Entity::Polygon { .. }) = (s.fill, entity) {
                     painter.add(Shape::convex_polygon(pts.clone(), to_c(fill), Stroke::NONE));
                 }
                 if s.construction {
@@ -160,11 +168,11 @@ fn draw_item(painter: &egui::Painter, cam: &Camera, item: &Item, highlight: Opti
 fn dimension_label(
     painter: &egui::Painter,
     cam: &Camera,
-    item: &Item,
+    entity: &Entity,
     unit: sketchcraft_geom::Unit,
 ) {
     let f = |mm: f64| format!("{:.2} {}", unit.from_mm(mm), unit.suffix());
-    let (anchor, text) = match item.entity {
+    let (anchor, text) = match *entity {
         Entity::Line { a, b } => (
             Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
             f(a.distance(b)),
@@ -192,6 +200,63 @@ fn dimension_label(
     painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
 }
 
+/// The candidate preview of the Project tool in place of the source layer (FR-063).
+fn draw_candidates(painter: &egui::Painter, cam: &Camera, page: &Page, tool: &ProjectTool) {
+    let Some(sketch) = tool.source.and_then(|id| page.layer(id)).map(|l| &l.sketch) else {
+        return;
+    };
+    for c in tool.candidates(page) {
+        let (color, opacity, picked) = match c.state {
+            State::Free => (T.candidate, 0.6, false),
+            State::Picked => (T.candidate, 1.0, true),
+            State::Done => (T.projected, 1.0, false),
+        };
+        match c.source {
+            Ref::Element(id) => {
+                let Some(entity) = sketch.element(id).and_then(|e| sketch.resolve(e)) else {
+                    continue;
+                };
+                let style = Style {
+                    // 0 mm gives the minimum width of 1 point; picked is 2.5 points.
+                    stroke_mm: if picked { 2.5 / cam.zoom } else { 0.0 },
+                    stroke: color.to_array(),
+                    fill: None,
+                    construction: false,
+                };
+                draw_item(
+                    painter,
+                    cam,
+                    &entity,
+                    &style,
+                    picked.then_some(color),
+                    opacity,
+                );
+            }
+            Ref::Point(id) => {
+                if let Some(p) = sketch.point(id) {
+                    let r = if picked { 4.0 } else { 2.5 };
+                    painter.circle_filled(cam.to_screen(p.pos), r, color.gamma_multiply(opacity));
+                }
+            }
+        }
+    }
+}
+
+/// A clipboard command of the context menu (FR-026, FR-027).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clip {
+    Copy,
+    Paste,
+}
+
+/// What the canvas asks the application to do.
+#[derive(Default)]
+pub struct Out {
+    /// Enter finishes the Project tool.
+    pub finish: bool,
+    pub clip: Option<Clip>,
+}
+
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
 /// a menu or the About window was open at the frame start: the click was for it, not for the canvas.
 pub fn show(
@@ -200,13 +265,15 @@ pub fn show(
     ribbon: &mut RibbonState,
     clear: Rect,
     menu_open: bool,
-) {
+    mut project: Option<&mut ProjectTool>,
+) -> Out {
     let tool = ribbon.tool;
+    let active = tab.active_layer();
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
     let Some(page) = tab.project.pages.get(tab.page) else {
-        return;
+        return Out::default();
     };
     let view = &mut tab.view;
 
@@ -249,39 +316,115 @@ pub fn show(
     );
 
     // Hover, pick and draw. Picking tolerance is 6 screen points.
+    // Only the active sketch reacts; other layers are visual reference (FR-064, FR-065).
     let cursor = response.hover_pos().map(|s| cam.to_model(s));
-    let hovered = cursor.and_then(|c| {
-        page.pick(
+    let at = cursor.zip(active).map(|(c, a)| {
+        (
             Point::new(f64::from(c.x), f64::from(c.y)),
             f64::from(6.0 / cam.zoom),
+            a,
         )
     });
+    let hovered = at.and_then(|(p, tol, a)| page.pick(p, tol, a));
+    let reference = at
+        .filter(|_| hovered.is_none())
+        .and_then(|(p, tol, a)| page.hit(p, tol, a));
+    tab.hover_layer = reference.as_ref().map(|(id, _)| *id);
+    if let Some((_, name)) = &reference {
+        response.clone().on_hover_text_at_pointer(name);
+    }
+    // The Project tool: a click picks or clears a candidate (FR-064); Enter finishes (FR-068).
+    let mut finish = false;
+    if let Some(tool) = project.as_deref_mut().filter(|t| t.source.is_some()) {
+        if response.clicked()
+            && !menu_open
+            && let Some(r) = cursor.and_then(|c| {
+                tool.candidate_at(
+                    page,
+                    Point::new(f64::from(c.x), f64::from(c.y)),
+                    f64::from(6.0 / cam.zoom),
+                )
+            })
+        {
+            tool.toggle(page, r);
+        }
+        finish = !menu_open
+            && !tool.picked.is_empty()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    }
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
     // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
-    if (response.clicked() || response.secondary_clicked()) && tool.is_none() && !menu_open {
-        tab.selection = hovered;
+    // A right-click on a selected element keeps the selection for its context menu.
+    if tool.is_none() && !menu_open {
+        let shift = ui.input(|i| i.modifiers.shift);
+        if response.clicked() {
+            crate::select(&mut tab.selection, hovered, shift);
+        } else if response.secondary_clicked()
+            && !hovered.is_some_and(|h| tab.selection.contains(&h))
+        {
+            crate::select(&mut tab.selection, hovered, false);
+        }
     }
     let selected_kind = tab
         .selection
-        .and_then(|r| page.item(r))
-        .map(|i| i.entity.kind());
+        .first()
+        .and_then(|&r| page.element(r))
+        .map(|(_, e)| e.shape.kind());
+    let mut clip = None;
     if tool.is_none() {
-        response.context_menu(|ui| context_menu(ui, ribbon, selected_kind));
+        response.context_menu(|ui| clip = context_menu(ui, ribbon, selected_kind));
     }
-    for (l, layer) in page.layers.iter().enumerate().filter(|(_, l)| l.visible) {
-        for (i, item) in layer.items.iter().enumerate().filter(|(_, i)| i.visible) {
-            let highlight = if tab.selection == Some((l, i)) {
+    let preview = project.as_deref().and_then(|t| t.source);
+    for v in page
+        .layers()
+        .into_iter()
+        .filter(|v| v.visible && Some(v.layer.id) != preview)
+    {
+        let sketch = &v.layer.sketch;
+        for e in sketch.elements.iter().filter(|e| e.visible) {
+            let Some(entity) = sketch.resolve(e) else {
+                continue;
+            };
+            let r = sketchcraft_doc::ElementRef {
+                layer: v.layer.id,
+                element: e.id,
+            };
+            let highlight = if tab.selection.contains(&r) {
                 Some(T.selection)
-            } else if hovered == Some((l, i)) {
+            } else if hovered == Some(r) {
                 Some(T.axis)
             } else {
                 None
             };
-            draw_item(&painter, &cam, item, highlight);
+            // Projected geometry has its own colour; lost geometry is dashed (FR-023).
+            let projected = e.link.map(|id| {
+                let lost = sketch.projections.iter().any(|p| p.id == id && p.lost);
+                Style {
+                    stroke: if lost { T.lost } else { T.projected }.to_array(),
+                    construction: lost,
+                    ..e.style.clone()
+                }
+            });
+            let opacity = if Some(v.layer.id) == active { 1.0 } else { 0.5 };
+            draw_item(
+                &painter,
+                &cam,
+                &entity,
+                projected.as_ref().unwrap_or(&e.style),
+                highlight,
+                opacity,
+            );
         }
     }
-    if let Some(item) = tab.selection.and_then(|r| page.item(r)) {
-        dimension_label(&painter, &cam, item, tab.project.unit);
+    if let Some(tool) = project.as_deref() {
+        draw_candidates(&painter, &cam, page, tool);
+    }
+    if let [r] = tab.selection[..]
+        && let Some((layer, e)) = page.element(r)
+        && let Some(entity) = layer.sketch.resolve(e)
+    {
+        dimension_label(&painter, &cam, &entity, tab.project.unit);
     }
 
     // Snapped cursor marker; its coordinates show in the page strip.
@@ -299,9 +442,20 @@ pub fn show(
         painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
     }
 
-    let hint = match tool {
-        None => "Click an element to select it.".to_owned(),
-        Some(t) => format!("{t}: placeholder tool"),
+    let hint = match (tool, project.as_deref()) {
+        (_, Some(p)) if p.source.is_some() => {
+            "Project: click geometry to select it, then push Enter. Esc cancels.".to_owned()
+        }
+        (_, Some(_)) => {
+            "Project: click Choose Sketch, then a layer in the layers panel.".to_owned()
+        }
+        (Some(crate::INSERT), None) => {
+            "Insert from Sketch: click Choose Page and Sketch, go to a page, then click a layer. \
+             Esc cancels."
+                .to_owned()
+        }
+        (None, None) => "Click an element to select it.".to_owned(),
+        (Some(t), None) => format!("{t}: placeholder tool"),
     };
     painter.text(
         clear.left_top() + vec2(12.0, 10.0),
@@ -310,13 +464,31 @@ pub fn show(
         FontId::proportional(12.0),
         T.text_dim,
     );
+    Out { finish, clip }
 }
 
-/// The commands for the selected element kind (FR-014). With no selection, the menu closes.
-fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>) {
+fn command_key(ui: &egui::Ui, key: egui::Key) -> String {
+    ui.ctx()
+        .format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key))
+}
+
+/// The commands for the selected element kind (FR-014), then Copy Sketch Geometry. With no
+/// selection: Paste Sketch Geometry Here (contracts/ui-changes.md, Context menus).
+fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>) -> Option<Clip> {
     let Some(kind) = kind else {
-        ui.close();
-        return;
+        let lock = crate::lock_reason(None, ribbon.sketch_locked, crate::Guarded::SketchTool);
+        let paste = ui
+            .add_enabled(
+                lock.is_none(),
+                egui::Button::new("Paste Sketch Geometry Here")
+                    .shortcut_text(command_key(ui, egui::Key::V)),
+            )
+            .on_disabled_hover_text(lock.unwrap_or_default())
+            .clicked();
+        return paste.then(|| {
+            ui.close();
+            Clip::Paste
+        });
     };
     ui.label(egui::RichText::new(kind).small().color(T.text_dim));
     for cmd in commands_for(ribbon.ws(), kind) {
@@ -329,6 +501,14 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
             ui.close();
         }
     }
+    ui.separator();
+    let copy = ui
+        .add(egui::Button::new("Copy Sketch Geometry").shortcut_text(command_key(ui, egui::Key::C)))
+        .clicked();
+    copy.then(|| {
+        ui.close();
+        Clip::Copy
+    })
 }
 
 #[cfg(test)]

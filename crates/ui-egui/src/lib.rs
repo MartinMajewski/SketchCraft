@@ -3,16 +3,20 @@
 mod canvas;
 mod cards;
 mod catalogue;
+mod insert_tool;
 mod layers;
 mod menu_bar;
 mod page_strip;
+mod project_tool;
 mod properties;
 mod ribbon;
 mod search;
 mod theme;
 
 use egui::{Frame, Margin, Panel, RichText};
-use sketchcraft_doc::{ItemRef, Project};
+use sketchcraft_doc::{ElementRef, Id, Project, SketchError};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use theme::DARK as T;
 
 const PREFS_KEY: &str = "ribbon";
@@ -53,20 +57,251 @@ impl Default for View {
 
 pub struct Tab {
     pub project: Project,
+    /// A copy of the project at the last save or open (research D7).
+    pub saved: Project,
+    /// The file of the project. `None`: never saved.
+    pub path: Option<PathBuf>,
+    /// The format version of an older file that was opened. A save clears it.
+    pub upgraded_from: Option<u32>,
     pub page: usize,
-    pub selection: Option<ItemRef>,
+    /// The selected elements of the current page.
+    pub selection: Vec<ElementRef>,
+    /// The active layer of each page: page id → layer id. UI state, not saved (research D14).
+    pub active_layers: BTreeMap<Id, Id>,
+    /// The layer of the reference geometry under the pointer, for the underline in the layers
+    /// panel (FR-065). UI state.
+    pub hover_layer: Option<Id>,
     pub view: View,
 }
 
 impl Tab {
     fn new(project: Project) -> Self {
         Self {
+            saved: project.clone(),
             project,
+            path: None,
+            upgraded_from: None,
             page: 0,
-            selection: None,
+            selection: Vec::new(),
+            active_layers: BTreeMap::new(),
+            hover_layer: None,
             view: View::default(),
         }
     }
+
+    /// True if the project has changes that are not saved. A compare of the full project is
+    /// fast enough for each frame (research D7).
+    // shortcut: compares the full project, use a change counter when the command engine (L4) exists.
+    pub fn changed(&self) -> bool {
+        self.project != self.saved
+    }
+
+    /// The layer of the active sketch of the current page. The default is the first layer.
+    pub fn active_layer(&self) -> Option<Id> {
+        let page = self.project.pages.get(self.page)?;
+        self.active_layers
+            .get(&page.id)
+            .copied()
+            .filter(|&id| page.layer(id).is_some())
+            .or_else(|| page.layers().first().map(|v| v.layer.id))
+    }
+
+    /// Shows a different page, with no selection.
+    pub fn show_page(&mut self, index: usize) {
+        self.page = index;
+        self.selection.clear();
+        self.view.fit_pending = true;
+    }
+}
+
+/// A click on `r` replaces the selection. With `add` (Shift), it adds or removes `r`.
+pub(crate) fn select(selection: &mut Vec<ElementRef>, r: Option<ElementRef>, add: bool) {
+    match (r, add) {
+        (Some(r), true) => {
+            if let Some(i) = selection.iter().position(|&s| s == r) {
+                selection.remove(i);
+            } else {
+                selection.push(r);
+            }
+        }
+        (None, true) => {}
+        (r, false) => *selection = r.into_iter().collect(),
+    }
+}
+
+/// A tool that depends on the layer tree (research D18).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ToolKind {
+    Project,
+    Insert,
+}
+
+/// The ribbon label of the Insert from Sketch tool.
+const INSERT: &str = "Insert from Sketch";
+
+/// The state of the active layer tool.
+pub(crate) enum LayerTool {
+    Project(project_tool::ProjectTool),
+    Insert(insert_tool::InsertTool),
+}
+
+impl LayerTool {
+    const fn kind(&self) -> ToolKind {
+        match self {
+            LayerTool::Project(_) => ToolKind::Project,
+            LayerTool::Insert(_) => ToolKind::Insert,
+        }
+    }
+}
+
+/// A command that a lock rule can disable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Guarded {
+    /// A Sketch tab command: it changes the active sketch.
+    SketchTool,
+    /// Add, delete, lock, unlock, rename or move a layer or a group.
+    LayerChange,
+    /// Add or delete a page.
+    PageChange,
+    /// Go to a different page.
+    OtherPage,
+}
+
+/// Why a command is disabled, if it is (FR-069, FR-070).
+pub(crate) fn lock_reason(
+    tool: Option<ToolKind>,
+    active_locked: bool,
+    what: Guarded,
+) -> Option<&'static str> {
+    const STOP: &str = "Stop the active tool first.";
+    match what {
+        Guarded::SketchTool => active_locked.then_some("The active layer is locked."),
+        Guarded::LayerChange | Guarded::PageChange => tool.map(|_| STOP),
+        // A projection stays on one page (FR-018); Insert from Sketch goes to other pages.
+        Guarded::OtherPage => (tool == Some(ToolKind::Project)).then_some(STOP),
+    }
+}
+
+/// Why Delete This Page and Delete Current Page are disabled, if they are (FR-041, FR-070).
+pub(crate) fn delete_page_lock(pages: usize, tool: Option<ToolKind>) -> Option<&'static str> {
+    (pages < 2)
+        .then_some("A project must have one or more pages.")
+        .or_else(|| lock_reason(tool, false, Guarded::PageChange))
+}
+
+/// The current page after the delete of page `deleted` of `len` pages. If the current page is
+/// deleted, the next page becomes current, else the previous one (US5 scenario 3).
+fn page_after_delete(current: usize, deleted: usize, len: usize) -> usize {
+    match current.cmp(&deleted) {
+        std::cmp::Ordering::Less => current,
+        std::cmp::Ordering::Greater => current - 1,
+        std::cmp::Ordering::Equal if deleted + 1 < len => deleted,
+        std::cmp::Ordering::Equal => deleted.saturating_sub(1),
+    }
+}
+
+/// The one modal window that is open (contracts/ui-changes.md, Modal windows). Esc and a click
+/// outside do the same as Cancel.
+pub(crate) enum Modal {
+    /// Remove a projection of the current page of tab `tab` (FR-067).
+    ConfirmRemoveProjection {
+        tab: usize,
+        page: usize,
+        layer: Id,
+        projection: Id,
+        name: String,
+    },
+    /// Close the project of tab `tab`, which has changes that are not saved.
+    ConfirmClose {
+        tab: usize,
+    },
+    /// Quit with projects that have changes that are not saved (research D15).
+    ConfirmQuit,
+    /// Delete page `page` of tab `tab` (FR-040).
+    ConfirmDeletePage {
+        tab: usize,
+        page: usize,
+    },
+    /// Save over a file of an older format version (FR-054).
+    ConfirmUpgrade {
+        tab: usize,
+    },
+    /// A message with an OK button, for example after the open of an older file.
+    Info(String),
+    Error(String),
+}
+
+const FILE_FILTER: (&str, &[&str]) = ("SketchCraft project", &["sketchcraft"]);
+
+/// The same file always gives the same path, so an open file is found again (US6 scenario 6).
+fn canonical(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&path).unwrap_or(path)
+}
+
+/// Adds the extension `.sketchcraft` if the file window did not add it.
+fn with_extension(path: PathBuf) -> PathBuf {
+    if path.extension().is_some_and(|e| e == "sketchcraft") {
+        path
+    } else {
+        let mut s = path.into_os_string();
+        s.push(".sketchcraft");
+        PathBuf::from(s)
+    }
+}
+
+/// The modal window that removes the projection of the selected element, if it is projected.
+fn remove_request(tab: &Tab, index: usize) -> Option<Modal> {
+    let [r] = tab.selection[..] else {
+        return None;
+    };
+    let (_, e) = tab.project.pages.get(tab.page)?.element(r)?;
+    Some(Modal::ConfirmRemoveProjection {
+        tab: index,
+        page: tab.page,
+        layer: r.layer,
+        projection: e.link?,
+        name: e.name.clone(),
+    })
+}
+
+/// The clipboard text of the selection (FR-026). The selection is in one layer (FR-064).
+fn copy_text(tab: &Tab) -> Option<String> {
+    let layer = tab.selection.first()?.layer;
+    let ids: Vec<Id> = tab
+        .selection
+        .iter()
+        .filter(|r| r.layer == layer)
+        .map(|r| r.element)
+        .collect();
+    let sketch = &tab.project.pages.get(tab.page)?.layer(layer)?.sketch;
+    Some(sketchcraft_io::geometry_to_text(&sketch.extract(&ids)))
+}
+
+/// Inserts `copy` into the active sketch of the current page and selects the result (FR-027,
+/// FR-037).
+fn paste_into(tab: &mut Tab, copy: &sketchcraft_sketch::Sketch) -> Result<(), SketchError> {
+    let layer = tab.active_layer().ok_or(SketchError::LockedLayer)?;
+    let Project { pages, ids, .. } = &mut tab.project;
+    let page = pages
+        .get_mut(tab.page)
+        .ok_or(SketchError::NotFound(layer))?;
+    if page
+        .layers()
+        .into_iter()
+        .any(|v| v.layer.id == layer && v.locked)
+    {
+        return Err(SketchError::LockedLayer);
+    }
+    let sketch = &mut page
+        .layer_mut(layer)
+        .ok_or(SketchError::NotFound(layer))?
+        .sketch;
+    let made = sketch.insert(ids, copy)?;
+    tab.selection = made
+        .into_iter()
+        .map(|element| ElementRef { layer, element })
+        .collect();
+    Ok(())
 }
 
 pub struct SketchApp {
@@ -77,6 +312,11 @@ pub struct SketchApp {
     /// The ribbon card height of the last frame.
     ribbon_height: f32,
     about_open: bool,
+    modal: Option<Modal>,
+    /// Set after Save All or Discard All: the next close request quits.
+    quit_confirmed: bool,
+    /// The active layer tool and the index of its tab.
+    layer_tool: Option<(usize, LayerTool)>,
 }
 
 impl SketchApp {
@@ -91,12 +331,16 @@ impl SketchApp {
             tabs: vec![
                 Tab::new(Project::sample("Mounting plate")),
                 Tab::new(Project::sample("Logo study")),
+                Tab::new(Project::showcase("Structure sample")),
             ],
             active: 0,
             ribbon: ribbon::RibbonState::from_prefs(prefs),
             untitled: 0,
             ribbon_height: 90.0,
             about_open: false,
+            modal: None,
+            quit_confirmed: false,
+            layer_tool: None,
         }
     }
 
@@ -115,15 +359,19 @@ impl SketchApp {
                     })
                     .inner_margin(Margin::symmetric(10, 5))
                     .show(ui, |ui| {
-                        let text = RichText::new(&tab.project.name).color(if selected {
-                            T.text
+                        let name = if tab.changed() {
+                            format!("{} ●", tab.project.name)
                         } else {
-                            T.text_dim
-                        });
-                        if ui
-                            .add(egui::Label::new(text).sense(egui::Sense::click()))
-                            .clicked()
-                        {
+                            tab.project.name.clone()
+                        };
+                        let text =
+                            RichText::new(name).color(if selected { T.text } else { T.text_dim });
+                        let label = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+                        let label = match &tab.path {
+                            Some(p) => label.on_hover_text(p.display().to_string()),
+                            None => label,
+                        };
+                        if label.clicked() {
                             self.active = i;
                         }
                         if ui
@@ -139,7 +387,7 @@ impl SketchApp {
                 self.new_project();
             }
             if let Some(i) = close {
-                self.close_project(i);
+                self.request_close(i);
             }
         });
     }
@@ -170,9 +418,175 @@ impl SketchApp {
         match action {
             About => self.about_open = true,
             NewProject => self.new_project(),
-            CloseProject => self.close_project(self.active),
-            // eframe saves the preferences when the window closes (FR-010).
+            Open => self.open(),
+            Save => {
+                self.save_or_report(self.active, false);
+            }
+            SaveAs => {
+                self.save_or_report(self.active, true);
+            }
+            DeletePage => {
+                if let Some(t) = self.tabs.get(self.active) {
+                    self.modal = Some(Modal::ConfirmDeletePage {
+                        tab: self.active,
+                        page: t.page,
+                    });
+                }
+            }
+            CloseProject => self.request_close(self.active),
+            // The close request comes back in the next frame and asks for changes (research
+            // D15). eframe saves the preferences when the window closes (FR-010).
             Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        }
+    }
+
+    /// Stops an active tool with no change, before a close or a quit (spec edge cases).
+    fn stop_tool(&mut self) {
+        self.ribbon.stop_tool();
+        self.drop_layer_tool();
+    }
+
+    /// Stops the layer tool with no change. Insert from Sketch goes back to its target page.
+    fn drop_layer_tool(&mut self) {
+        if let Some((i, LayerTool::Insert(t))) = self.layer_tool.take()
+            && let Some(tab) = self.tabs.get_mut(i)
+            && let Some(index) = t.target_index(&tab.project)
+            && index != tab.page
+        {
+            tab.show_page(index);
+        }
+    }
+
+    /// Copy and paste with the shortcuts and the context menu (FR-026, FR-027). Only with no
+    /// ribbon tool, as the context menu.
+    fn clipboard(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.events.contains(&egui::Event::Copy)) {
+            self.copy(ctx);
+        }
+        let paste = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Paste(text) => Some(text.clone()),
+                _ => None,
+            })
+        });
+        let (Some(text), Some(tab)) = (paste, self.tabs.get_mut(self.active)) else {
+            return;
+        };
+        let result = match sketchcraft_io::geometry_from_text(&text) {
+            None => Ok(()),
+            Some(Err(e)) => Err(e.to_string()),
+            Some(Ok(copy)) => paste_into(tab, &copy).map_err(|e| e.to_string()),
+        };
+        if let Err(e) = result {
+            self.modal = Some(Modal::Error(e));
+        }
+    }
+
+    fn copy(&self, ctx: &egui::Context) {
+        if let Some(text) = self.tabs.get(self.active).and_then(copy_text) {
+            ctx.copy_text(text);
+        }
+    }
+
+    /// Close Project and "×": asks first if the project has changes (FR-047).
+    fn request_close(&mut self, i: usize) {
+        self.stop_tool();
+        match self.tabs.get(i) {
+            Some(t) if t.changed() => self.modal = Some(Modal::ConfirmClose { tab: i }),
+            _ => self.close_project(i),
+        }
+    }
+
+    /// Opens a project file in a new tab. If the file is open already, its tab becomes active.
+    fn open(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter(FILE_FILTER.0, FILE_FILTER.1)
+            .pick_file()
+        else {
+            return;
+        };
+        let path = canonical(path);
+        if let Some(i) = self
+            .tabs
+            .iter()
+            .position(|t| t.path.as_deref() == Some(&*path))
+        {
+            self.active = i;
+            return;
+        }
+        match sketchcraft_io::open(&path) {
+            Ok(o) => {
+                if let Some(old) = o.upgraded_from {
+                    self.modal = Some(Modal::Info(format!(
+                        "This file has format version {old}. SketchCraft changed it to version {}. \
+                         When you save, older SketchCraft versions cannot open the file.",
+                        sketchcraft_io::FORMAT_VERSION
+                    )));
+                }
+                let mut tab = Tab::new(o.project);
+                tab.path = Some(path);
+                tab.upgraded_from = o.upgraded_from;
+                self.tabs.push(tab);
+                self.active = self.tabs.len() - 1;
+            }
+            Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+        }
+    }
+
+    /// Saves tab `i`. `ask` or a project with no file opens the file window first. `Ok(false)`:
+    /// the user cancelled the file window.
+    fn save_tab(&mut self, i: usize, ask: bool) -> Result<bool, sketchcraft_io::FileError> {
+        let Some(tab) = self.tabs.get_mut(i) else {
+            return Ok(false);
+        };
+        let path = match (&tab.path, ask) {
+            (Some(p), false) => p.clone(),
+            _ => match rfd::FileDialog::new()
+                .add_filter(FILE_FILTER.0, FILE_FILTER.1)
+                .set_file_name(format!("{}.sketchcraft", tab.project.name))
+                .save_file()
+            {
+                Some(p) => with_extension(p),
+                None => return Ok(false),
+            },
+        };
+        sketchcraft_io::save(&path, &tab.project)?;
+        tab.saved = tab.project.clone();
+        tab.path = Some(canonical(path));
+        tab.upgraded_from = None;
+        Ok(true)
+    }
+
+    /// [`Self::save_tab`], with an error window if the save fails. True if the file is saved.
+    /// A save over a file of an older format asks first (FR-054); Save As writes a new file.
+    // shortcut: after this question, Close and Quit do not continue; the user selects them again.
+    fn save_or_report(&mut self, i: usize, ask: bool) -> bool {
+        if !ask && self.tabs.get(i).is_some_and(|t| t.upgraded_from.is_some()) {
+            self.modal = Some(Modal::ConfirmUpgrade { tab: i });
+            return false;
+        }
+        self.write_or_report(i, ask)
+    }
+
+    fn write_or_report(&mut self, i: usize, ask: bool) -> bool {
+        match self.save_tab(i, ask) {
+            Ok(saved) => saved,
+            Err(e) => {
+                self.modal = Some(Modal::Error(e.to_string()));
+                false
+            }
+        }
+    }
+
+    /// Quit and the window close button: if a project has changes, stop the close and ask.
+    fn check_quit(&mut self, ctx: &egui::Context) {
+        if self.quit_confirmed || !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        self.stop_tool();
+        if self.tabs.iter().any(Tab::changed) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.modal = Some(Modal::ConfirmQuit);
         }
     }
 }
@@ -184,9 +598,11 @@ impl eframe::App for SketchApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.check_quit(&ctx);
         // The state at the frame start tells if a click or Esc was for a menu or About (R4).
-        let menu_open = egui::Popup::is_any_open(&ctx) || self.about_open;
+        let menu_open = egui::Popup::is_any_open(&ctx) || self.about_open || self.modal.is_some();
         if !self.about_open
+            && self.modal.is_none()
             && let Some(action) = menu_bar::shortcuts(&ctx)
         {
             egui::Popup::close_all(&ctx);
@@ -195,8 +611,12 @@ impl eframe::App for SketchApp {
         if !menu_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.ribbon.stop_tool();
         }
-        // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
+        self.sync_layer_tool();
         let typing = ui.ctx().egui_wants_keyboard_input();
+        if !menu_open && !typing && self.ribbon.tool.is_none() {
+            self.clipboard(&ctx);
+        }
+        // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
         if ui.input_mut(|i| {
             i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
                 || (!typing && i.consume_key(egui::Modifiers::NONE, egui::Key::S))
@@ -211,7 +631,18 @@ impl eframe::App for SketchApp {
                     .inner_margin(Margin::symmetric(8, 0)),
             )
             .exact_size(MENU_HEIGHT)
-            .show(ui, |ui| action = menu_bar::show(ui));
+            .show(ui, |ui| {
+                let pages = self
+                    .tabs
+                    .get(self.active)
+                    .map_or(0, |t| t.project.pages.len());
+                let tool = self.blocked();
+                let disabled = |a| match a {
+                    menu_bar::MenuAction::DeletePage => delete_page_lock(pages, tool),
+                    _ => None,
+                };
+                action = menu_bar::show(ui, &disabled);
+            });
         if let Some(action) = action {
             self.apply(action, &ctx);
         }
@@ -225,6 +656,13 @@ impl eframe::App for SketchApp {
             .show(ui, |ui| self.project_tabs(ui));
 
         menu_bar::about(&ctx, &mut self.about_open);
+        self.show_modal(&ctx);
+        let delete = !menu_open
+            && !typing
+            && ui
+                .input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
+        let index = self.active;
+        let blocked = self.blocked();
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -236,9 +674,15 @@ impl eframe::App for SketchApp {
             SIDE_WIDTHS,
             T.card_gap,
         );
+        let mut out = canvas::Out::default();
         egui::CentralPanel::no_frame().show(ui, |ui| {
-            canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open)
+            let tool = match &mut self.layer_tool {
+                Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+                _ => None,
+            };
+            out = canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open, tool);
         });
+        let finish = out.finish;
 
         // The ribbon height comes from the content. The next frame uses it for the layout.
         let ribbon = card(&ctx, "ribbon", c.ribbon, false, |ui| self.ribbon.show(ui));
@@ -252,13 +696,275 @@ impl eframe::App for SketchApp {
         card(&ctx, "workspace", c.workspace, true, |ui| {
             ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
         });
-        card(&ctx, "layers", c.layers, false, |ui| layers::show(ui, tab));
+        let tool = match &mut self.layer_tool {
+            Some((i, t)) if *i == index => Some(t),
+            _ => None,
+        };
+        card(&ctx, "layers", c.layers, false, |ui| {
+            layers::show(ui, tab, tool, blocked)
+        });
+        let mut ask = properties::Ask::Nothing;
+        let analyse = self.ribbon.analyse_tool();
+        let tool = match &mut self.layer_tool {
+            Some((i, t)) if *i == index => Some(t),
+            _ => None,
+        };
         card(&ctx, "properties", c.properties, false, |ui| {
-            properties::show(ui, tab, self.ribbon.analyse_tool())
+            ask = properties::show(ui, tab, analyse, tool);
         });
+        if ask == properties::Ask::RemoveProjection || (delete && self.layer_tool.is_none()) {
+            self.modal = remove_request(tab, index).or(self.modal.take());
+        }
+        if ask == properties::Ask::StopTool {
+            self.ribbon.stop_tool();
+        }
+        if (finish || ask == properties::Ask::Project)
+            && let Some((_, LayerTool::Project(t))) = &self.layer_tool
+        {
+            match tab
+                .project
+                .pages
+                .get_mut(tab.page)
+                .ok_or(SketchError::NotFound(t.target_page))
+                .and_then(|page| t.finish(page, &mut tab.project.ids))
+            {
+                Ok(_) => {
+                    tab.selection.clear();
+                    self.ribbon.stop_tool();
+                    self.layer_tool = None;
+                }
+                Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+            }
+        }
+        if ask == properties::Ask::Insert
+            && let Some((_, LayerTool::Insert(t))) = &self.layer_tool
+        {
+            match t.take(&mut tab.project) {
+                Ok((page, refs)) => {
+                    tab.show_page(page);
+                    tab.selection = refs;
+                    self.ribbon.stop_tool();
+                    self.layer_tool = None;
+                }
+                Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+            }
+        }
+        match out.clip {
+            Some(canvas::Clip::Copy) => self.copy(&ctx),
+            Some(canvas::Clip::Paste) => ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+            None => {}
+        }
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let mut delete_page = None;
         card(&ctx, "page_strip", c.strip, true, |ui| {
-            page_strip::show(ui, tab)
+            delete_page = page_strip::show(ui, tab, blocked);
         });
+        if let Some(page) = delete_page {
+            self.modal = Some(Modal::ConfirmDeletePage { tab: index, page });
+        }
+        // After all panels: the next frame shows the source and its projections together
+        // (FR-022, SC-010).
+        if let Some(page) = tab.project.pages.get_mut(tab.page)
+            && page.refresh_projections()
+        {
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl SketchApp {
+    /// The kind of the active layer tool, for the lock rules (FR-070).
+    fn blocked(&self) -> Option<ToolKind> {
+        self.layer_tool.as_ref().map(|(_, t)| t.kind())
+    }
+
+    /// Keeps the layer tool and the locked state in step with the ribbon tool, the tab and the
+    /// page (research D18). A different ribbon tool stops the layer tool with no change (FR-071).
+    fn sync_layer_tool(&mut self) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            self.layer_tool = None;
+            return;
+        };
+        let page = tab.project.pages.get(tab.page);
+        let active = tab.active_layer();
+        self.ribbon.sketch_locked = page
+            .zip(active)
+            .and_then(|(p, a)| p.layers().into_iter().find(|v| v.layer.id == a))
+            .is_some_and(|v| v.locked);
+        let wanted = match self.ribbon.tool {
+            Some("Project") => Some(ToolKind::Project),
+            Some(INSERT) => Some(ToolKind::Insert),
+            _ => None,
+        };
+        // Insert from Sketch goes to other pages (FR-035); its target page must stay.
+        let keep = matches!(&self.layer_tool, Some((i, t)) if *i == self.active
+        && Some(t.kind()) == wanted
+        && page.is_some_and(|p| match t {
+            LayerTool::Project(pt) => pt.target_page == p.id,
+            LayerTool::Insert(it) => it.target_index(&tab.project).is_some(),
+        }));
+        let started = match (&self.layer_tool, keep, wanted) {
+            (_, true, _) | (_, false, None) => None,
+            (_, false, Some(kind)) => Some(page.zip(active).map(|(p, a)| match kind {
+                ToolKind::Project => project_tool::ProjectTool::start(p, a).map(LayerTool::Project),
+                ToolKind::Insert => insert_tool::InsertTool::start(p, a).map(LayerTool::Insert),
+            })),
+        };
+        if !keep {
+            self.drop_layer_tool();
+        }
+        match started {
+            Some(Some(Ok(t))) => self.layer_tool = Some((self.active, t)),
+            Some(Some(Err(e))) => {
+                self.ribbon.notice = Some(e.to_string());
+                self.ribbon.stop_tool();
+            }
+            Some(None) => self.ribbon.stop_tool(),
+            None => {}
+        }
+    }
+
+    fn show_modal(&mut self, ctx: &egui::Context) {
+        let Some(modal) = &self.modal else {
+            return;
+        };
+        let name = |i: usize| self.tabs.get(i).map_or("", |t| t.project.name.as_str());
+        let (text, buttons): (String, &[&str]) = match modal {
+            Modal::ConfirmRemoveProjection { name, .. } => (
+                format!(
+                    "Remove the projection of \"{name}\"? Its constraints in this sketch go away too."
+                ),
+                &["Cancel", "Remove"],
+            ),
+            Modal::ConfirmClose { tab } => (
+                format!("Save the changes to \"{}\"?", name(*tab)),
+                &["Save", "Discard", "Cancel"],
+            ),
+            Modal::ConfirmQuit => (
+                std::iter::once("These projects have changes that are not saved:".to_owned())
+                    .chain(
+                        self.tabs
+                            .iter()
+                            .filter(|t| t.changed())
+                            .map(|t| format!("  • {}", t.project.name)),
+                    )
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                &["Save All", "Discard All", "Cancel"],
+            ),
+            Modal::ConfirmUpgrade { tab } => (
+                format!(
+                    "This file has format version {v}. After the save, SketchCraft versions that \
+                     only open version {v} cannot open it.",
+                    v = self
+                        .tabs
+                        .get(*tab)
+                        .and_then(|t| t.upgraded_from)
+                        .unwrap_or(0)
+                ),
+                &["Cancel", "Save"],
+            ),
+            Modal::ConfirmDeletePage { tab, page } => (
+                format!(
+                    "Delete the page \"{}\"? The page, all its layers and all its sketches go \
+                     away. You cannot undo this.",
+                    self.tabs
+                        .get(*tab)
+                        .and_then(|t| t.project.pages.get(*page))
+                        .map_or("", |p| p.name.as_str())
+                ),
+                &["Cancel", "Delete"],
+            ),
+            Modal::Info(text) | Modal::Error(text) => (text.clone(), &["OK"]),
+        };
+        let response = egui::Modal::new(egui::Id::unique("modal")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.label(text);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let mut choice = None;
+                for &b in buttons {
+                    if ui.button(b).clicked() {
+                        choice = Some(b);
+                    }
+                }
+                choice
+            })
+            .inner
+        });
+        // Esc and a click outside do the same as Cancel.
+        let Some(choice) = response
+            .inner
+            .or_else(|| response.should_close().then_some("Cancel"))
+        else {
+            return;
+        };
+        let Some(modal) = self.modal.take() else {
+            return;
+        };
+        match (modal, choice) {
+            (
+                Modal::ConfirmRemoveProjection {
+                    tab,
+                    page,
+                    layer,
+                    projection,
+                    ..
+                },
+                "Remove",
+            ) => {
+                if let Some(t) = self.tabs.get_mut(tab) {
+                    let result = t
+                        .project
+                        .pages
+                        .get_mut(page)
+                        .map(|p| p.remove_projection(layer, projection));
+                    t.selection.clear();
+                    if let Some(Err(e)) = result {
+                        self.modal = Some(Modal::Error(e.to_string()));
+                    }
+                }
+            }
+            (Modal::ConfirmClose { tab }, "Save") => {
+                if self.save_or_report(tab, false) {
+                    self.close_project(tab);
+                }
+            }
+            (Modal::ConfirmClose { tab }, "Discard") => self.close_project(tab),
+            (Modal::ConfirmQuit, "Save All") => {
+                let changed: Vec<usize> = (0..self.tabs.len())
+                    .filter(|&i| self.tabs[i].changed())
+                    .collect();
+                // A cancelled or failed save stops the quit.
+                if changed.into_iter().all(|i| self.save_or_report(i, false)) {
+                    self.quit(ctx);
+                }
+            }
+            (Modal::ConfirmQuit, "Discard All") => self.quit(ctx),
+            (Modal::ConfirmDeletePage { tab, page }, "Delete") => {
+                if let Some(t) = self.tabs.get_mut(tab) {
+                    let len = t.project.pages.len();
+                    match t.project.delete_page(page) {
+                        Ok(()) => {
+                            let current = page_after_delete(t.page, page, len);
+                            t.show_page(current);
+                        }
+                        Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+                    }
+                }
+            }
+            (Modal::ConfirmUpgrade { tab }, "Save") => {
+                self.write_or_report(tab, false);
+            }
+            _ => {}
+        }
+    }
+
+    fn quit(&mut self, ctx: &egui::Context) {
+        self.quit_confirmed = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 
@@ -306,4 +1012,170 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
             .color(T.text_dim),
     );
     ui.add_space(2.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The id of the layer `name` of page `page`.
+    fn layer_id(tab: &Tab, page: usize, name: &str) -> Id {
+        tab.project.pages[page]
+            .layers()
+            .iter()
+            .find(|v| v.layer.name == name)
+            .unwrap()
+            .layer
+            .id
+    }
+
+    #[test]
+    fn copy_then_paste_two_times_gives_two_copies_and_a_locked_layer_refuses() {
+        let mut tab = Tab::new(Project::sample("t"));
+        let holes = layer_id(&tab, 0, "Holes");
+        let sketch = &tab.project.pages[0].layer(holes).unwrap().sketch;
+        tab.selection = sketch
+            .elements
+            .iter()
+            .map(|e| ElementRef {
+                layer: holes,
+                element: e.id,
+            })
+            .collect();
+        let text = copy_text(&tab).unwrap();
+        let copy = sketchcraft_io::geometry_from_text(&text).unwrap().unwrap();
+        // The projected edge does not come along (FR-028).
+        assert_eq!(copy.elements.len(), 4);
+
+        tab.show_page(1);
+        let mark = layer_id(&tab, 1, "Mark");
+        tab.active_layers.insert(tab.project.pages[1].id, mark);
+        let before = tab.project.pages[1]
+            .layer(mark)
+            .unwrap()
+            .sketch
+            .elements
+            .len();
+        paste_into(&mut tab, &copy).unwrap();
+        let first = tab.selection.clone();
+        paste_into(&mut tab, &copy).unwrap();
+        assert_eq!(first.len(), 4);
+        assert!(first.iter().all(|r| !tab.selection.contains(r)));
+        let after = &tab.project.pages[1].layer(mark).unwrap().sketch;
+        assert_eq!(after.elements.len(), before + 8);
+        assert_eq!(tab.project.validate(), Ok(()));
+
+        tab.project.pages[1].layer_mut(mark).unwrap().locked = true;
+        let locked = tab.project.clone();
+        assert_eq!(paste_into(&mut tab, &copy), Err(SketchError::LockedLayer));
+        assert_eq!(tab.project, locked);
+    }
+
+    #[test]
+    fn lock_reason_for_each_state() {
+        use Guarded::*;
+        let stop = Some("Stop the active tool first.");
+        let locked = Some("The active layer is locked.");
+        let p = Some(ToolKind::Project);
+        assert_eq!(lock_reason(None, false, SketchTool), None);
+        assert_eq!(lock_reason(p, true, SketchTool), locked);
+        assert_eq!(lock_reason(None, false, LayerChange), None);
+        assert_eq!(lock_reason(p, false, LayerChange), stop);
+        assert_eq!(lock_reason(p, false, PageChange), stop);
+        assert_eq!(lock_reason(p, false, OtherPage), stop);
+        assert_eq!(lock_reason(None, true, OtherPage), None);
+    }
+
+    #[test]
+    fn remove_request_only_for_one_projected_element() {
+        let mut tab = Tab::new(Project::sample("t"));
+        let page = &tab.project.pages[0];
+        let refs: Vec<ElementRef> = page
+            .layers()
+            .iter()
+            .flat_map(|v| {
+                v.layer.sketch.elements.iter().map(|e| ElementRef {
+                    layer: v.layer.id,
+                    element: e.id,
+                })
+            })
+            .collect();
+        let projected = *refs
+            .iter()
+            .find(|&&r| page.element(r).is_some_and(|(_, e)| e.link.is_some()))
+            .unwrap();
+        let plain = refs[0];
+        tab.selection = vec![projected];
+        assert!(matches!(
+            remove_request(&tab, 3),
+            Some(Modal::ConfirmRemoveProjection {
+                tab: 3,
+                page: 0,
+                ..
+            })
+        ));
+        tab.selection = vec![plain];
+        assert!(remove_request(&tab, 3).is_none());
+        tab.selection = vec![projected, plain];
+        assert!(remove_request(&tab, 3).is_none());
+    }
+
+    #[test]
+    fn page_after_delete_picks_next_then_previous() {
+        // The current page is deleted: the next page, else the previous one.
+        assert_eq!(page_after_delete(1, 1, 3), 1);
+        assert_eq!(page_after_delete(2, 2, 3), 1);
+        // A different page is deleted: the current page stays the same page.
+        assert_eq!(page_after_delete(2, 0, 3), 1);
+        assert_eq!(page_after_delete(0, 2, 3), 0);
+    }
+
+    #[test]
+    fn delete_page_lock_for_each_state() {
+        assert_eq!(
+            delete_page_lock(1, None),
+            Some("A project must have one or more pages.")
+        );
+        assert_eq!(delete_page_lock(2, None), None);
+        assert_eq!(
+            delete_page_lock(2, Some(ToolKind::Project)),
+            Some("Stop the active tool first.")
+        );
+    }
+
+    #[test]
+    fn changed_follows_the_saved_copy() {
+        let mut tab = Tab::new(Project::sample("t"));
+        assert!(!tab.changed());
+        tab.project.pages[0].name.push('x');
+        assert!(tab.changed());
+        tab.saved = tab.project.clone();
+        assert!(!tab.changed());
+    }
+
+    #[test]
+    fn save_path_gets_the_extension_once() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(with_extension(p("/a/b")), p("/a/b.sketchcraft"));
+        assert_eq!(with_extension(p("/a/b.sketchcraft")), p("/a/b.sketchcraft"));
+        assert_eq!(with_extension(p("/a/b.v2")), p("/a/b.v2.sketchcraft"));
+    }
+
+    #[test]
+    fn shift_click_adds_and_removes() {
+        let r = |n| ElementRef {
+            layer: Id(1),
+            element: Id(n),
+        };
+        let mut sel = Vec::new();
+        select(&mut sel, Some(r(1)), false);
+        select(&mut sel, Some(r(2)), true);
+        assert_eq!(sel, vec![r(1), r(2)]);
+        select(&mut sel, Some(r(1)), true);
+        assert_eq!(sel, vec![r(2)]);
+        select(&mut sel, None, true);
+        assert_eq!(sel, vec![r(2)]);
+        select(&mut sel, None, false);
+        assert!(sel.is_empty());
+    }
 }
