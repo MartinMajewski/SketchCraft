@@ -272,23 +272,42 @@ mod tests {
         assert!(Project::try_sample("t".into()).is_ok());
     }
 
+    fn layer(page: &Page, name: &str) -> Id {
+        page.layers()
+            .iter()
+            .find(|v| v.layer.name == name)
+            .unwrap()
+            .layer
+            .id
+    }
+
     #[test]
-    fn pick_skips_locked_and_hidden() {
+    fn pick_finds_only_the_active_layer() {
         let mut page = Project::sample("t").pages.remove(0);
-        // On the construction centre line, but that layer is locked: the centre bore wins.
-        let bore = by_name(&page, "Center bore");
-        assert_eq!(page.pick(Point::new(126.5, 105.0), 1.0), Some(bore));
-        page.layer_mut(bore.layer).unwrap().visible = false;
-        assert_eq!(page.pick(Point::new(126.5, 105.0), 1.0), None);
-        assert_eq!(
-            page.pick(Point::new(148.5, 45.0), 1.0),
-            Some(by_name(&page, "Bottom edge"))
+        let (outline, holes, construction) = (
+            layer(&page, "Outline"),
+            layer(&page, "Holes"),
+            layer(&page, "Construction"),
         );
-        // The Holes layer draws above the Outline, but its projected Left edge is not picked.
+        let left = Point::new(48.5, 100.0);
+        let top = Point::new(100.0, 165.0);
         assert_eq!(
-            page.pick(Point::new(48.5, 100.0), 1.0),
+            page.pick(left, 1.0, outline),
             Some(by_name(&page, "Left edge"))
         );
+        // The projected Left edge in Holes is picked, the Top edge of Outline is not.
+        let projected = page.pick(left, 1.0, holes).unwrap();
+        assert_eq!(projected.layer, holes);
+        assert!(page.element(projected).unwrap().1.link.is_some());
+        assert_eq!(page.pick(top, 1.0, holes), None);
+        assert_eq!(page.hit(top, 1.0, holes), Some((outline, "Outline".into())));
+        assert_eq!(page.hit(top, 1.0, outline), None);
+        // A locked or hidden active layer picks nothing.
+        assert_eq!(page.pick(Point::new(148.5, 80.0), 1.0, construction), None);
+        let bore = by_name(&page, "Center bore");
+        assert_eq!(page.pick(Point::new(126.5, 105.0), 1.0, holes), Some(bore));
+        page.layer_mut(holes).unwrap().visible = false;
+        assert_eq!(page.pick(Point::new(126.5, 105.0), 1.0, holes), None);
     }
 
     #[test]

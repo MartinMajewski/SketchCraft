@@ -155,32 +155,58 @@ impl Page {
         Some((layer, layer.sketch.element(r.element)?))
     }
 
-    /// The visible, unlocked element nearest to `p` within `tolerance_mm`; top layers win ties.
-    /// Projected elements are not picked (spec FR-059).
-    pub fn pick(&self, p: Point, tolerance_mm: f64) -> Option<ElementRef> {
-        let mut best: Option<(f64, ElementRef)> = None;
-        for v in self.layers().into_iter().filter(|v| v.visible && !v.locked) {
+    /// The nearest element within `tolerance_mm` and the layer that holds it. Only visible
+    /// layers and elements count; later (top) elements win ties.
+    fn nearest<'a>(
+        &'a self,
+        p: Point,
+        tolerance_mm: f64,
+        layer_ok: impl Fn(&LayerView<'a>) -> bool,
+        element_ok: impl Fn(&Element) -> bool,
+    ) -> Option<(&'a Layer, Id)> {
+        let mut best: Option<(f64, &Layer, Id)> = None;
+        for v in self
+            .layers()
+            .into_iter()
+            .filter(|v| v.visible && layer_ok(v))
+        {
             let sketch = &v.layer.sketch;
             for e in sketch
                 .elements
                 .iter()
-                .filter(|e| e.visible && !e.locked && e.link.is_none())
+                .filter(|e| e.visible && element_ok(e))
             {
                 let Some(d) = sketch.resolve(e).map(|g| g.distance(p)) else {
                     continue;
                 };
-                if d <= tolerance_mm && best.is_none_or(|(bd, _)| d <= bd) {
-                    best = Some((
-                        d,
-                        ElementRef {
-                            layer: v.layer.id,
-                            element: e.id,
-                        },
-                    ));
+                if d <= tolerance_mm && best.is_none_or(|(bd, ..)| d <= bd) {
+                    best = Some((d, v.layer, e.id));
                 }
             }
         }
-        best.map(|(_, r)| r)
+        best.map(|(_, l, e)| (l, e))
+    }
+
+    /// The unlocked element of the active layer nearest to `p`, projected elements included.
+    /// Other layers are visual reference only (FR-064, FR-067).
+    pub fn pick(&self, p: Point, tolerance_mm: f64, active: Id) -> Option<ElementRef> {
+        self.nearest(
+            p,
+            tolerance_mm,
+            |v| v.layer.id == active && !v.locked,
+            |e| !e.locked,
+        )
+        .map(|(l, element)| ElementRef {
+            layer: l.id,
+            element,
+        })
+    }
+
+    /// The id and the name of a different layer with geometry near `p`, for the tooltip of a
+    /// reference layer (FR-065).
+    pub fn hit(&self, p: Point, tolerance_mm: f64, active: Id) -> Option<(Id, String)> {
+        self.nearest(p, tolerance_mm, |v| v.layer.id != active, |_| true)
+            .map(|(l, _)| (l.id, l.name.clone()))
     }
 
     /// Bounds of the page sheet and everything visible on it.
@@ -264,7 +290,7 @@ mod tests {
     }
 
     /// All constraint refs and all element points exist in their sketch. Each projection has
-    /// its parts, and its source exists or it is lost. Each projected part has its projection.
+    /// its parts, and its source exists with the shape kind of the copy, or it is lost. Each projected part has its projection.
     fn refs_are_valid(p: &Project) -> bool {
         use sketchcraft_sketch::Ref;
         p.pages.iter().all(|page| {
@@ -286,8 +312,18 @@ mod tests {
                         .iter()
                         .all(|e| e.shape.points().iter().all(|&id| s.point(id).is_some()))
                     && s.projections.iter().all(|pr| {
-                        matches!(s.projection_points(pr.id).len(), 1 | 2)
-                            && (pr.lost || source_exists(pr.source_layer, pr.source))
+                        let copy = s.elements.iter().find(|e| e.link == Some(pr.id));
+                        let source_kind =
+                            page.layer(pr.source_layer).and_then(|l| match pr.source {
+                                Ref::Element(id) => {
+                                    l.sketch.element(id).map(|e| Some(e.shape.kind()))
+                                }
+                                Ref::Point(id) => l.sketch.point(id).map(|_| None),
+                            });
+                        !s.projection_points(pr.id).is_empty()
+                            && (pr.lost
+                                || (source_exists(pr.source_layer, pr.source)
+                                    && source_kind == Some(copy.map(|e| e.shape.kind()))))
                     })
                     && s.points.iter().all(|q| has_projection(q.link))
                     && s.elements.iter().all(|e| has_projection(e.link))

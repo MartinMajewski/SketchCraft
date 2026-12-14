@@ -110,8 +110,11 @@ fn draw_item(
     entity: &Entity,
     s: &Style,
     highlight: Option<Color32>,
+    opacity: f32,
 ) {
-    let to_c = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+    let to_c = |c: [u8; 4]| {
+        Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]).gamma_multiply(opacity)
+    };
     let width = (s.stroke_mm * cam.zoom).max(1.0);
     let strokes = highlight
         .map(|c| Stroke::new(width + 4.0, c.gamma_multiply(0.45)))
@@ -206,6 +209,7 @@ pub fn show(
     menu_open: bool,
 ) {
     let tool = ribbon.tool;
+    let active = tab.active_layer();
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
@@ -253,13 +257,23 @@ pub fn show(
     );
 
     // Hover, pick and draw. Picking tolerance is 6 screen points.
+    // Only the active sketch reacts; other layers are visual reference (FR-064, FR-065).
     let cursor = response.hover_pos().map(|s| cam.to_model(s));
-    let hovered = cursor.and_then(|c| {
-        page.pick(
+    let at = cursor.zip(active).map(|(c, a)| {
+        (
             Point::new(f64::from(c.x), f64::from(c.y)),
             f64::from(6.0 / cam.zoom),
+            a,
         )
     });
+    let hovered = at.and_then(|(p, tol, a)| page.pick(p, tol, a));
+    let reference = at
+        .filter(|_| hovered.is_none())
+        .and_then(|(p, tol, a)| page.hit(p, tol, a));
+    tab.hover_layer = reference.as_ref().map(|(id, _)| *id);
+    if let Some((_, name)) = &reference {
+        response.clone().on_hover_text_at_pointer(name);
+    }
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
     // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
     // A right-click on a selected element keeps the selection for its context menu.
@@ -307,12 +321,14 @@ pub fn show(
                     ..e.style.clone()
                 }
             });
+            let opacity = if Some(v.layer.id) == active { 1.0 } else { 0.5 };
             draw_item(
                 &painter,
                 &cam,
                 &entity,
                 projected.as_ref().unwrap_or(&e.style),
                 highlight,
+                opacity,
             );
         }
     }

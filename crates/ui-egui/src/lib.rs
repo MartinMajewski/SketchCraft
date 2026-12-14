@@ -59,6 +59,9 @@ pub struct Tab {
     pub selection: Vec<ElementRef>,
     /// The active layer of each page: page id → layer id. UI state, not saved (research D14).
     pub active_layers: BTreeMap<Id, Id>,
+    /// The layer of the reference geometry under the pointer, for the underline in the layers
+    /// panel (FR-065). UI state.
+    pub hover_layer: Option<Id>,
     pub view: View,
 }
 
@@ -69,6 +72,7 @@ impl Tab {
             page: 0,
             selection: Vec::new(),
             active_layers: BTreeMap::new(),
+            hover_layer: None,
             view: View::default(),
         }
     }
@@ -106,6 +110,35 @@ pub(crate) fn select(selection: &mut Vec<ElementRef>, r: Option<ElementRef>, add
     }
 }
 
+/// The one modal window that is open (contracts/ui-changes.md, Modal windows). Esc and a click
+/// outside do the same as Cancel.
+pub(crate) enum Modal {
+    /// Remove a projection of the current page of tab `tab` (FR-067).
+    RemoveProjection {
+        tab: usize,
+        page: usize,
+        layer: Id,
+        projection: Id,
+        name: String,
+    },
+    Error(String),
+}
+
+/// The modal window that removes the projection of the selected element, if it is projected.
+fn remove_request(tab: &Tab, index: usize) -> Option<Modal> {
+    let [r] = tab.selection[..] else {
+        return None;
+    };
+    let (_, e) = tab.project.pages.get(tab.page)?.element(r)?;
+    Some(Modal::RemoveProjection {
+        tab: index,
+        page: tab.page,
+        layer: r.layer,
+        projection: e.link?,
+        name: e.name.clone(),
+    })
+}
+
 pub struct SketchApp {
     tabs: Vec<Tab>,
     active: usize,
@@ -114,6 +147,7 @@ pub struct SketchApp {
     /// The ribbon card height of the last frame.
     ribbon_height: f32,
     about_open: bool,
+    modal: Option<Modal>,
 }
 
 impl SketchApp {
@@ -134,6 +168,7 @@ impl SketchApp {
             untitled: 0,
             ribbon_height: 90.0,
             about_open: false,
+            modal: None,
         }
     }
 
@@ -222,8 +257,9 @@ impl eframe::App for SketchApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // The state at the frame start tells if a click or Esc was for a menu or About (R4).
-        let menu_open = egui::Popup::is_any_open(&ctx) || self.about_open;
+        let menu_open = egui::Popup::is_any_open(&ctx) || self.about_open || self.modal.is_some();
         if !self.about_open
+            && self.modal.is_none()
             && let Some(action) = menu_bar::shortcuts(&ctx)
         {
             egui::Popup::close_all(&ctx);
@@ -262,6 +298,12 @@ impl eframe::App for SketchApp {
             .show(ui, |ui| self.project_tabs(ui));
 
         menu_bar::about(&ctx, &mut self.about_open);
+        self.show_modal(&ctx);
+        let delete = !menu_open
+            && !typing
+            && ui
+                .input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
+        let index = self.active;
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -290,9 +332,13 @@ impl eframe::App for SketchApp {
             ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
         });
         card(&ctx, "layers", c.layers, false, |ui| layers::show(ui, tab));
+        let mut remove = false;
         card(&ctx, "properties", c.properties, false, |ui| {
-            properties::show(ui, tab, self.ribbon.analyse_tool())
+            remove = properties::show(ui, tab, self.ribbon.analyse_tool());
         });
+        if remove || delete {
+            self.modal = remove_request(tab, index).or(self.modal.take());
+        }
         card(&ctx, "page_strip", c.strip, true, |ui| {
             page_strip::show(ui, tab)
         });
@@ -302,6 +348,66 @@ impl eframe::App for SketchApp {
             && page.refresh_projections()
         {
             ctx.request_repaint();
+        }
+    }
+}
+
+impl SketchApp {
+    fn show_modal(&mut self, ctx: &egui::Context) {
+        let Some(modal) = &self.modal else {
+            return;
+        };
+        let mut confirmed = false;
+        let response = egui::Modal::new(egui::Id::unique("modal")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            let (text, ok) = match modal {
+                Modal::RemoveProjection { name, .. } => (
+                    format!(
+                        "Remove the projection of \"{name}\"? Its constraints in this sketch go away too."
+                    ),
+                    Some("Remove"),
+                ),
+                Modal::Error(text) => (text.clone(), None),
+            };
+            ui.label(text);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| match ok {
+                Some(ok) => {
+                    let cancel = ui.button("Cancel").clicked();
+                    confirmed = ui.button(ok).clicked();
+                    cancel || confirmed
+                }
+                None => ui.button("OK").clicked(),
+            })
+            .inner
+        });
+        if !(response.inner || response.should_close()) {
+            return;
+        }
+        let Some(modal) = self.modal.take() else {
+            return;
+        };
+        if let (
+            true,
+            Modal::RemoveProjection {
+                tab,
+                page,
+                layer,
+                projection,
+                ..
+            },
+        ) = (confirmed, modal)
+            && let Some(t) = self.tabs.get_mut(tab)
+        {
+            let result = t
+                .project
+                .pages
+                .get_mut(page)
+                .map(|p| p.remove_projection(layer, projection));
+            t.selection.clear();
+            if let Some(Err(e)) = result {
+                self.modal = Some(Modal::Error(e.to_string()));
+            }
         }
     }
 }
@@ -355,6 +461,40 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remove_request_only_for_one_projected_element() {
+        let mut tab = Tab::new(Project::sample("t"));
+        let page = &tab.project.pages[0];
+        let refs: Vec<ElementRef> = page
+            .layers()
+            .iter()
+            .flat_map(|v| {
+                v.layer.sketch.elements.iter().map(|e| ElementRef {
+                    layer: v.layer.id,
+                    element: e.id,
+                })
+            })
+            .collect();
+        let projected = *refs
+            .iter()
+            .find(|&&r| page.element(r).is_some_and(|(_, e)| e.link.is_some()))
+            .unwrap();
+        let plain = refs[0];
+        tab.selection = vec![projected];
+        assert!(matches!(
+            remove_request(&tab, 3),
+            Some(Modal::RemoveProjection {
+                tab: 3,
+                page: 0,
+                ..
+            })
+        ));
+        tab.selection = vec![plain];
+        assert!(remove_request(&tab, 3).is_none());
+        tab.selection = vec![projected, plain];
+        assert!(remove_request(&tab, 3).is_none());
+    }
 
     #[test]
     fn shift_click_adds_and_removes() {

@@ -103,6 +103,19 @@ impl Shape {
         }
     }
 
+    /// A copy with other points, in [`Shape::points`] order. `None` if the count is wrong.
+    pub fn with_points(&self, ids: &[Id]) -> Option<Shape> {
+        let mut s = self.clone();
+        match (&mut s, ids) {
+            (Shape::Point { p }, &[q]) => *p = q,
+            (Shape::Line { a, b }, &[x, y]) => (*a, *b) = (x, y),
+            (Shape::Circle { center, .. } | Shape::Polygon { center, .. }, &[c]) => *center = c,
+            (Shape::Arc { center, start, end }, &[c, x, y]) => (*center, *start, *end) = (c, x, y),
+            _ => return None,
+        }
+        Some(s)
+    }
+
     pub const fn kind(&self) -> &'static str {
         match self {
             Shape::Point { .. } => "Point",
@@ -348,20 +361,22 @@ impl Sketch {
         Ok(())
     }
 
-    /// Adds a projection with its read-only parts: one point, or two points and a line named
-    /// `name` (data-model.md, `Projection`). The page checks the source and the cycle rules.
+    /// Adds a projection with its read-only parts: one point for each position in `at`, and
+    /// for an element source a copy of `shape` named `name` that uses these points
+    /// (data-model.md, `Projection`; research D16). The page checks the source and the cycle rules.
     pub fn add_projection(
         &mut self,
         ids: &mut Ids,
         source_layer: Id,
         source: Ref,
         at: &[Point],
+        shape: Option<&Shape>,
         name: impl Into<String>,
     ) -> Result<Id, SketchError> {
-        if !matches!(at.len(), 1 | 2) {
-            return Err(SketchError::BadValue(
-                "Only a point or a line can be projected.",
-            ));
+        let wrong = SketchError::BadValue("The projected geometry does not agree with its source.");
+        let count = shape.map_or(1, |s| s.points().len());
+        if at.len() != count {
+            return Err(wrong);
         }
         for &p in at {
             finite(p)?;
@@ -379,11 +394,12 @@ impl Sketch {
                 pid
             })
             .collect();
-        if let [a, b] = points[..] {
+        if let Some(shape) = shape {
+            let shape = shape.with_points(&points).ok_or(wrong)?;
             self.elements.push(Element {
                 id: ids.fresh(),
                 name: name.into(),
-                shape: Shape::Line { a, b },
+                shape,
                 style: Style::default(),
                 visible: true,
                 locked: false,
@@ -399,13 +415,10 @@ impl Sketch {
         Ok(id)
     }
 
-    /// The owned points of a projection, in source order (a point, or line start and end).
+    /// The owned points of a projection, in source order ([`Shape::points`] of its element).
     pub fn projection_points(&self, id: Id) -> Vec<Id> {
         match self.elements.iter().find(|e| e.link == Some(id)) {
-            Some(Element {
-                shape: Shape::Line { a, b },
-                ..
-            }) => vec![*a, *b],
+            Some(e) => e.shape.points(),
             _ => self
                 .points
                 .iter()
@@ -415,16 +428,37 @@ impl Sketch {
         }
     }
 
-    /// Copies the source positions into a projection, or marks it lost when `at` is `None`.
-    /// Returns true if a position or the lost state changed.
-    pub fn update_projection(&mut self, id: Id, at: Option<&[Point]>) -> bool {
+    /// Copies the source positions and shape values (radius, sides, rotation) into a
+    /// projection. `None`, or a source that no longer agrees with the copy, marks it lost.
+    /// Returns true if a position, a value or the lost state changed.
+    pub fn update_projection(&mut self, id: Id, at: Option<(&[Point], Option<&Shape>)>) -> bool {
         let owned = self.projection_points(id);
+        let shape = match at {
+            Some((pos, src)) if pos.len() == owned.len() => match src {
+                None => Some(None),
+                Some(src) => src.with_points(&owned).map(Some),
+            },
+            _ => None,
+        };
+        let lost = shape.is_none();
         let Some(pr) = self.projections.iter_mut().find(|p| p.id == id) else {
             return false;
         };
-        let mut changed = pr.lost != at.is_none();
-        pr.lost = at.is_none();
-        for (pid, &pos) in owned.iter().zip(at.unwrap_or_default()) {
+        let mut changed = pr.lost != lost;
+        pr.lost = lost;
+        if let Some(Some(shape)) = shape
+            && let Some(e) = self.elements.iter_mut().find(|e| e.link == Some(id))
+            && e.shape != shape
+        {
+            e.shape = shape;
+            changed = true;
+        }
+        let positions = if lost {
+            &[][..]
+        } else {
+            at.map_or(&[][..], |(p, _)| p)
+        };
+        for (pid, &pos) in owned.iter().zip(positions) {
             if let Some(p) = self.points.iter_mut().find(|p| p.id == *pid)
                 && p.pos != pos
             {

@@ -38,7 +38,8 @@ fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 /// An active Analyse tool shows its content in place of the selection settings (FR-016).
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) {
+/// Returns true when the user asks to remove the selected projection (FR-067).
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) -> bool {
     side_header(ui, "Properties", |_| {});
     if let Some(cmd) = analyse_tool {
         // shortcut: no Analyse tool exists, fill the slot in the first Analyse tool spec.
@@ -46,9 +47,10 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) {
         ui.label(RichText::new(cmd.description).color(T.text_dim));
         ui.add_space(8.0);
         ui.label("No findings.");
-        return;
+        return false;
     }
     let unit = tab.project.unit;
+    let mut remove = false;
     egui::ScrollArea::vertical()
         .auto_shrink([false, true])
         .max_height(ui.available_height())
@@ -64,13 +66,14 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) {
             };
             match selection[..] {
                 [] => page_view(ui, page, &mut project.unit),
-                [r] => element(ui, page, r, unit),
+                [r] => remove = element(ui, page, r, unit),
                 _ => {
                     heading(ui, "Selection");
                     ui.label(format!("{} elements selected", selection.len()));
                 }
             }
         });
+    remove
 }
 
 /// The page and project settings, shown when nothing is selected.
@@ -109,7 +112,7 @@ fn page_view(ui: &mut egui::Ui, page: &mut Page, unit: &mut Unit) {
 
 /// The settings of one element. Point fields move the shared point: all elements that use it
 /// change. Projected elements are read-only.
-fn element(ui: &mut egui::Ui, page: &mut Page, r: ElementRef, unit: Unit) {
+fn element(ui: &mut egui::Ui, page: &mut Page, r: ElementRef, unit: Unit) -> bool {
     let state = page.element(r).and_then(|(layer, e)| {
         let pr = layer
             .sketch
@@ -124,16 +127,21 @@ fn element(ui: &mut egui::Ui, page: &mut Page, r: ElementRef, unit: Unit) {
         })
     });
     let Some(layer) = page.layer_mut(r.layer) else {
-        return;
+        return false;
     };
     let sketch = &mut layer.sketch;
     let Some(e) = sketch.element(r.element).cloned() else {
-        return;
+        return false;
     };
     let entity = sketch.resolve(&e);
     heading(ui, e.shape.kind());
+    let mut remove = false;
     if let Some(state) = state {
         ui.label(RichText::new(state).color(T.text_dim));
+        remove = ui
+            .button("Remove Projection")
+            .on_hover_text("Remove the projected geometry and its constraints (Delete)")
+            .clicked();
     }
     ui.scope(|ui| {
         if e.link.is_some() {
@@ -277,4 +285,5 @@ fn element(ui: &mut egui::Ui, page: &mut Page, r: ElementRef, unit: Unit) {
             .small()
             .color(T.text_dim),
     );
+    remove
 }

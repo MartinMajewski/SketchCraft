@@ -3,21 +3,28 @@ use crate::{Ids, Page};
 use sketchcraft_geom::Point;
 use sketchcraft_sketch::{Id, Ref, Shape, Sketch, SketchError};
 
-/// The positions that a projection of `source` copies, or `None` if the source is gone or is
-/// not a point or a line.
-fn source_positions(sketch: &Sketch, source: Ref) -> Option<Vec<Point>> {
+/// The positions and the shape that a projection of `source` copies, or `None` if the source
+/// is gone (research D16).
+fn source_geometry(sketch: &Sketch, source: Ref) -> Option<(Vec<Point>, Option<Shape>)> {
     match source {
-        Ref::Point(id) => Some(vec![sketch.point(id)?.pos]),
-        Ref::Element(id) => match sketch.element(id)?.shape {
-            Shape::Line { a, b } => Some(vec![sketch.point(a)?.pos, sketch.point(b)?.pos]),
-            _ => None,
-        },
+        Ref::Point(id) => Some((vec![sketch.point(id)?.pos], None)),
+        Ref::Element(id) => {
+            let shape = &sketch.element(id)?.shape;
+            let at = shape
+                .points()
+                .iter()
+                .map(|&p| sketch.point(p).map(|p| p.pos))
+                .collect::<Option<Vec<_>>>()?;
+            Some((at, Some(shape.clone())))
+        }
     }
 }
 
+type Geometry = Option<(Vec<Point>, Option<Shape>)>;
+
 impl Page {
-    /// Projects a point or a line of `source_layer` into the sketch of `target`. Refuses the
-    /// same layer (FR-025), a locked target, a loop of projections (FR-024), and other sources.
+    /// Projects a point or an element of `source_layer` into the sketch of `target`
+    /// (FR-018, FR-019).
     pub fn project(
         &mut self,
         ids: &mut Ids,
@@ -25,6 +32,24 @@ impl Page {
         source_layer: Id,
         source: Ref,
     ) -> Result<Id, SketchError> {
+        self.can_project_from(target, source_layer)?;
+        let s = self
+            .layer(source_layer)
+            .ok_or(SketchError::NotFound(source_layer))?;
+        let (at, shape) =
+            source_geometry(&s.sketch, source).ok_or(SketchError::UnknownRef(source))?;
+        let name = s.sketch.ref_name(source);
+        let layer = self
+            .layer_mut(target)
+            .ok_or(SketchError::NotFound(target))?;
+        layer
+            .sketch
+            .add_projection(ids, source_layer, source, &at, shape.as_ref(), name)
+    }
+
+    /// The checks of [`Page::project`] that do not depend on the source part: refuses the same
+    /// layer (FR-025), a locked target, and a loop of projections (FR-024). Changes nothing.
+    pub fn can_project_from(&self, target: Id, source_layer: Id) -> Result<(), SketchError> {
         if target == source_layer {
             return Err(SketchError::SameSketch);
         }
@@ -36,24 +61,13 @@ impl Page {
         if t.locked {
             return Err(SketchError::LockedLayer);
         }
-        let s = self
-            .layer(source_layer)
-            .ok_or(SketchError::NotFound(source_layer))?;
-        let at = source_positions(&s.sketch, source).ok_or(match source {
-            Ref::Point(_) => SketchError::UnknownRef(source),
-            Ref::Element(id) if s.sketch.element(id).is_none() => SketchError::UnknownRef(source),
-            Ref::Element(_) => SketchError::BadValue("Only a point or a line can be projected."),
-        })?;
-        let name = s.sketch.ref_name(source);
+        if self.layer(source_layer).is_none() {
+            return Err(SketchError::NotFound(source_layer));
+        }
         if self.reaches(source_layer, target) {
             return Err(SketchError::Cycle);
         }
-        let layer = self
-            .layer_mut(target)
-            .ok_or(SketchError::NotFound(target))?;
-        layer
-            .sketch
-            .add_projection(ids, source_layer, source, &at, name)
+        Ok(())
     }
 
     /// True if `from` projects from `to`, directly or through other layers (depth-first).
@@ -90,14 +104,14 @@ impl Page {
         let mut any = false;
         // A projection of a projection needs one pass per link; there are no loops (FR-024).
         for _ in 0..=self.layers().len() {
-            let updates: Vec<(Id, Id, Option<Vec<Point>>)> = self
+            let updates: Vec<(Id, Id, Geometry)> = self
                 .layers()
                 .iter()
                 .flat_map(|v| {
                     v.layer.sketch.projections.iter().map(|p| {
                         let at = self
                             .layer(p.source_layer)
-                            .and_then(|s| source_positions(&s.sketch, p.source));
+                            .and_then(|s| source_geometry(&s.sketch, p.source));
                         (v.layer.id, p.id, at)
                     })
                 })
@@ -105,7 +119,8 @@ impl Page {
             let mut changed = false;
             for (layer, id, at) in updates {
                 if let Some(l) = self.layer_mut(layer) {
-                    changed |= l.sketch.update_projection(id, at.as_deref());
+                    let at = at.as_ref().map(|(p, s)| (p.as_slice(), s.as_ref()));
+                    changed |= l.sketch.update_projection(id, at);
                 }
             }
             if !changed {
@@ -247,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn same_layer_cycle_locked_and_bad_sources_are_refused() {
+    fn same_layer_cycle_locked_and_unknown_sources_are_refused() {
         let (mut page, mut ids, a, b, line) = page();
         let before = page.clone();
         let e = Ref::Element(line);
@@ -270,23 +285,6 @@ mod tests {
         );
         let mut page = before;
         let p = page.layer(a).unwrap().sketch.points[0].id;
-        let circle = page
-            .layer_mut(a)
-            .unwrap()
-            .sketch
-            .add_element(
-                &mut ids,
-                "c",
-                Shape::Circle {
-                    center: p,
-                    radius: 1.0,
-                },
-            )
-            .unwrap();
-        assert!(matches!(
-            page.project(&mut ids, b, a, Ref::Element(circle)),
-            Err(SketchError::BadValue(_))
-        ));
         assert_eq!(
             page.project(&mut ids, b, a, Ref::Point(Id(999))),
             Err(SketchError::UnknownRef(Ref::Point(Id(999))))
@@ -296,6 +294,87 @@ mod tests {
         let s = &page.layer(b).unwrap().sketch;
         assert_eq!(s.projection_points(pp).len(), 1);
         assert!(s.elements.is_empty());
+    }
+
+    /// Each shape kind follows the positions and the values of its source (FR-018, FR-019).
+    #[test]
+    fn each_shape_kind_follows_its_source() {
+        let (mut page, mut ids, a, b, _) = page();
+        let s = &mut page.layer_mut(a).unwrap().sketch;
+        let [c, p1, p2] =
+            [20.0, 25.0, 20.0].map(|x| s.add_point(&mut ids, Point::new(x, 1.0)).unwrap());
+        let p2 = {
+            s.move_point(p2, Point::new(20.0, 6.0)).unwrap();
+            p2
+        };
+        let shapes = [
+            Shape::Point { p: c },
+            Shape::Circle {
+                center: c,
+                radius: 3.0,
+            },
+            Shape::Arc {
+                center: c,
+                start: p1,
+                end: p2,
+            },
+            Shape::Polygon {
+                center: c,
+                radius: 4.0,
+                sides: 6,
+                rotation_deg: 0.0,
+            },
+        ];
+        let sources: Vec<Id> = shapes
+            .into_iter()
+            .map(|sh| s.add_element(&mut ids, "e", sh).unwrap())
+            .collect();
+        let mut projections = Vec::new();
+        for r in sources
+            .iter()
+            .map(|&e| Ref::Element(e))
+            .chain([Ref::Point(p1)])
+        {
+            projections.push(page.project(&mut ids, b, a, r).unwrap());
+        }
+        // Move the shared centre and change all values.
+        let s = &mut page.layer_mut(a).unwrap().sketch;
+        s.move_point(c, Point::new(-7.0, 2.0)).unwrap();
+        s.move_point(p1, Point::new(9.0, 9.0)).unwrap();
+        for (&e, sh) in sources.iter().zip([
+            None,
+            Some(Shape::Circle {
+                center: c,
+                radius: 5.0,
+            }),
+            None,
+            Some(Shape::Polygon {
+                center: c,
+                radius: 8.0,
+                sides: 5,
+                rotation_deg: 30.0,
+            }),
+        ]) {
+            if let Some(sh) = sh {
+                s.set_shape(e, sh).unwrap();
+            }
+        }
+        assert!(page.refresh_projections());
+        let src = &page.layer(a).unwrap().sketch;
+        let dst = &page.layer(b).unwrap().sketch;
+        for (&e, &pr) in sources.iter().zip(&projections) {
+            let copy = dst.elements.iter().find(|x| x.link == Some(pr)).unwrap();
+            let original = src.element(e).unwrap();
+            assert_eq!(
+                dst.resolve(copy),
+                src.resolve(original),
+                "{}",
+                copy.shape.kind()
+            );
+            assert!(!dst.projections.iter().any(|p| p.lost));
+        }
+        let point = dst.projection_points(projections[4]);
+        assert_eq!(dst.point(point[0]).unwrap().pos, Point::new(9.0, 9.0));
     }
 
     #[test]
