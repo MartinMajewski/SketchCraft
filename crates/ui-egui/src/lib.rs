@@ -1334,28 +1334,90 @@ mod tests {
     }
 
     fn app_frame(app: &mut SketchApp, ctx: &egui::Context, key: Option<(egui::Key, bool)>) {
+        frame_events(
+            app,
+            ctx,
+            key.into_iter()
+                .map(|(key, pressed)| key_event(key, pressed))
+                .collect(),
+        );
+    }
+
+    fn key_event(key: egui::Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            pressed,
+            physical_key: None,
+            modifiers: egui::Modifiers::NONE,
+            repeat: false,
+        }
+    }
+
+    fn frame_events(
+        app: &mut SketchApp,
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+    ) -> egui::FullOutput {
         use eframe::App;
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
                 egui::vec2(1280.0, 800.0),
             )),
-            events: key
-                .into_iter()
-                .map(|(key, pressed)| egui::Event::Key {
-                    key,
-                    pressed,
-                    physical_key: None,
-                    modifiers: egui::Modifiers::NONE,
-                    repeat: false,
-                })
-                .collect(),
+            events,
             ..egui::RawInput::default()
         };
         let mut frame = eframe::Frame::_new_kittest();
-        ctx.run_ui(input, |ui| app.ui(ui, &mut frame))
-            .textures_delta
-            .clear();
+        let mut output = ctx.run_ui(input, |ui| app.ui(ui, &mut frame));
+        output.textures_delta.clear();
+        output
+    }
+
+    fn click(pos: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn selection_and_deselection_keep_the_standard_pointer() {
+        for snap in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = SketchApp::new(&ctx, None);
+            app.tabs[0] = Tab::new(Project::new("Test"));
+            app_frame(&mut app, &ctx, None);
+            let hit = egui::pos2(640.0, 400.0);
+            let empty = egui::pos2(640.0, 450.0);
+            app.tabs[0].view.snap_grid = false;
+            frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(hit)]);
+            let point = app.tabs[0].view.cursor_mm.unwrap();
+            app.ribbon.start_command(LINE);
+            app.sync_line_tool();
+            app.place_line_point(Point::new(point.x - 5.0, point.y));
+            app.place_line_point(Point::new(point.x + 5.0, point.y));
+            app.tabs[0].view.snap_grid = snap;
+
+            for (pos, expected) in [(hit, 1), (empty, 0)] {
+                let previous = app.tabs[0].selection.len();
+                for (events, count) in [
+                    (vec![egui::Event::PointerMoved(pos)], previous),
+                    (vec![click(pos, true)], previous),
+                    (vec![click(pos, false)], expected),
+                    (vec![], expected),
+                ] {
+                    let output = frame_events(&mut app, &ctx, events);
+                    assert_eq!(
+                        output.platform_output.cursor_icon,
+                        egui::CursorIcon::Default
+                    );
+                    assert_eq!(canvas::tests::cross_count(&output), 0);
+                    assert_eq!(app.tabs[0].selection.len(), count);
+                }
+            }
+        }
     }
 
     #[test]

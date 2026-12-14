@@ -454,7 +454,7 @@ pub fn show(
         dimension_label(&painter, &cam, &entity, tab.project.unit);
     }
 
-    // Snapped cursor marker; its coordinates show in the page strip.
+    // Use the tool position for the page strip coordinates.
     let cancel_line = line.is_some()
         && !menu_open
         && (response.secondary_clicked()
@@ -473,7 +473,7 @@ pub fn show(
         response.hover_pos()
     };
     view.cursor_mm = screen.map(|screen| cursor_position(&cam, view, screen));
-    if let Some(c) = view.cursor_mm {
+    if let Some(c) = view.cursor_mm.filter(|_| line.is_some()) {
         let s = cam.to_screen(c);
         let st = Stroke::new(1.0, T.accent);
         painter.line_segment([s - vec2(6.0, 0.0), s + vec2(6.0, 0.0)], st);
@@ -564,7 +564,7 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 
     use crate::line_tool::{LINE, LineTarget};
     use egui::{Context, Event, Key, Modifiers, RawInput};
@@ -633,11 +633,38 @@ mod tests {
         );
     }
 
+    pub(crate) fn cross_count(output: &egui::FullOutput) -> usize {
+        output
+            .shapes
+            .iter()
+            .filter(|shape| {
+                matches!(&shape.shape, egui::Shape::LineSegment { points, stroke }
+                if *stroke == Stroke::new(1.0, T.accent)
+                    && points[1] - points[0] == vec2(12.0, 0.0))
+            })
+            .count()
+    }
+
+    #[test]
+    fn idle_canvas_keeps_the_pointer_and_coordinates_with_either_snap_state() {
+        let mut fixture = CanvasTest::new(false);
+        fixture.ribbon.stop_tool();
+        for snap in [false, true] {
+            fixture.tab.view.snap_grid = snap;
+            fixture.frame(vec![Event::PointerMoved(pos2(312.0, 210.0))], false);
+            assert_eq!(fixture.cursor, egui::CursorIcon::Default);
+            assert_eq!(fixture.crosses, 0);
+            assert!(fixture.tab.view.cursor_mm.is_some());
+        }
+    }
+
     struct CanvasTest {
         ctx: Context,
         tab: Tab,
         ribbon: RibbonState,
         line: LineTool,
+        cursor: egui::CursorIcon,
+        crosses: usize,
     }
 
     impl CanvasTest {
@@ -654,6 +681,8 @@ mod tests {
                 tab,
                 ribbon,
                 line,
+                cursor: egui::CursorIcon::Default,
+                crosses: 0,
             };
             fixture.frame(Vec::new(), false);
             fixture.frame(Vec::new(), false);
@@ -675,6 +704,7 @@ mod tests {
                 events,
                 ..RawInput::default()
             };
+            let line = self.ribbon.tool.map(|_| &self.line);
             let mut output = self.ctx.run_ui(input, |ui| {
                 egui::CentralPanel::no_frame().show(ui, |ui| {
                     out = show(
@@ -684,7 +714,7 @@ mod tests {
                         rect,
                         menu_open,
                         None,
-                        Some(&self.line),
+                        line,
                     );
                 });
                 egui::Area::new(egui::Id::unique("line_canvas_test_card"))
@@ -694,6 +724,8 @@ mod tests {
                         ui.allocate_exact_size(vec2(90.0, 80.0), Sense::click());
                     });
             });
+            self.cursor = output.platform_output.cursor_icon;
+            self.crosses = cross_count(&output);
             output.textures_delta.clear();
             out
         }
