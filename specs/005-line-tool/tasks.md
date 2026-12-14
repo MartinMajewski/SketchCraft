@@ -36,7 +36,7 @@ Complete this phase before the first story. The command remains a placeholder un
 - [X] T013 [US1] Add the [canvas prompts and preview](contracts/line-tool.md#canvas) in `crates/ui-egui/src/canvas.rs`. Use theme tokens and the current cursor position. Preserve selection over geometry. Return each primary click through `canvas::Out`.
 - [X] T014 [US1] Recheck the target after the controls and before the [Layer.sketch change](data-model.md#permanent-records) in `crates/ui-egui/src/lib.rs`. Commit once and stop Line. On failure, report the reason and stop Line. Preserve the existing save comparison and projection refresh.
 - [X] T015 [US1] Change Line from P to I in `crates/ui-egui/src/catalogue.rs` and `specs/002-ribbon-structure/contracts/command-catalogue.md` in one commit. Keep its location, icon and synonym.
-- [ ] T016 [US1] Run `cargo test --workspace`. Run the US1 test in `specs/005-line-tool/quickstart.md`. Verify SC-001, SC-004 and SC-005.
+- [x] T016 [US1] Run `cargo test --workspace`. Run the US1 test in `specs/005-line-tool/quickstart.md`. Verify SC-001, SC-004 and SC-005.
 
 ## Phase 4 — US2. Place both points on the grid (P1)
 
@@ -53,7 +53,7 @@ Complete this phase before the first story. The command remains a placeholder un
 
 - [X] T019 [US2] Apply the [position contract](contracts/line-tool.md#position) in `crates/ui-egui/src/canvas.rs`. Use one current [View.cursor_mm position](data-model.md#temporary-state-in-the-user-interface) for the marker, preview and placement. Preserve [LineTool.first](data-model.md#temporary-state-in-the-user-interface) across view changes.
 - [X] T020 [US2] Check display conversion and precision in `crates/ui-egui/src/page_strip.rs`. Add a test for display units without a change to the model point.
-- [ ] T021 [US2] Run `cargo test -p sketchcraft-ui-egui`. Verify SC-002 with the grid checks in `specs/005-line-tool/quickstart.md`.
+- [x] T021 [US2] Run `cargo test -p sketchcraft-ui-egui`. Verify SC-002 with the grid checks in `specs/005-line-tool/quickstart.md`.
 
 ## Phase 5 — US3. Cancel a line and protect the target sketch (P1)
 
@@ -75,13 +75,13 @@ Complete this phase before the first story. The command remains a placeholder un
 - [X] T028 [US3] Implement [ShowDialog.target](data-model.md#temporary-state-in-the-user-interface) in `crates/ui-egui/src/lib.rs`. Identify hidden groups and recheck the target before Show. Handle Cancel and Escape. Start Line only after a successful reveal.
 - [X] T029 [US3] Apply the [cancellation transitions](data-model.md#state-transitions) in `crates/ui-egui/src/lib.rs` and `crates/ui-egui/src/line_tool.rs`. Handle tab changes before canvas input. Recheck access after panel actions. Preserve a replacement tool and report lost access.
 - [X] T030 [US3] Route Escape and secondary clicks in `crates/ui-egui/src/lib.rs` and `crates/ui-egui/src/canvas.rs`. Respect popup, window, search and card input. Keep pan and zoom available. Suppress selection and context menus for the cancellation click.
-- [ ] T031 [US3] Run `cargo test -p sketchcraft-doc` and `cargo test -p sketchcraft-ui-egui`. Verify SC-003 with the access checks in `specs/005-line-tool/quickstart.md`.
+- [x] T031 [US3] Run `cargo test -p sketchcraft-doc` and `cargo test -p sketchcraft-ui-egui`. Verify SC-003 with the access checks in `specs/005-line-tool/quickstart.md`.
 
 ## Phase 6 — Final checks and UI evidence
 
 - [X] T032 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from the directory of `Cargo.toml`. If `Cargo.lock` changes, run `scripts/third-party-licenses.sh --check`.
-- [ ] T033 Run `cargo run -p sketchcraft`. Inspect the application and repeat `specs/005-line-tool/quickstart.md`. Capture `specs/005-line-tool/screenshot-line.png` with the preview, marker, prompt, ribbon and page strip. Attach the screenshot to the commit description or pull request.
-- [ ] T034 Compare the results with SC-001 through SC-005 in `specs/005-line-tool/spec.md`. Record the results in `specs/005-line-tool/quickstart.md`. Check `specs/005-line-tool/tasks.md` for open tasks before delivery.
+- [x] T033 Run `cargo run -p sketchcraft`. Inspect the application and repeat `specs/005-line-tool/quickstart.md`. Capture `specs/005-line-tool/screenshot-line.png` with the preview, marker, prompt, ribbon and page strip. Attach the screenshot to the commit description or pull request.
+- [x] T034 Compare the results with SC-001 through SC-005 in `specs/005-line-tool/spec.md`. Record the results in `specs/005-line-tool/quickstart.md`. Check `specs/005-line-tool/tasks.md` for open tasks before delivery.
 
 ## Dependencies and execution order
 

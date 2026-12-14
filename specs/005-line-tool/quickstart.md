@@ -56,3 +56,48 @@ Use the automated coordinate tests for exact input positions and half intervals.
 10. After Show, cancel Line. Check that the layer stays visible without a new line.
 11. Repeat the lock and visibility checks with a parent group in Structure sample.
 12. Capture a screenshot of the preview with the marker, prompt, ribbon and page strip visible.
+
+## Verification of 744d4e0 on macOS, 2026-12-14
+
+The reviewer ran `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`. Both checks passed. All 122 workspace tests passed. A separate run passed all 27 document tests and 65 UI tests. Cargo.lock did not change.
+
+The reviewer ran `cargo run -p sketchcraft` and used temporary project files. The [Line preview screenshot](screenshot-line.png) shows Hole C, the ribbon, the second prompt, the marker and the page strip.
+
+### T016 — Placement and files (SC-001, SC-004, SC-005)
+
+The promoted Line button showed the first prompt. A click on Hole C kept the selection and showed the second prompt. Both prompts gave the Escape action. The project tab showed no change. The original file and the Save As copy during the preview matched byte for byte.
+
+The second click stopped Line. Holes gained one selectable line. The file comparison showed two new points with IDs 73 and 74 and one line with ID 75. The next ID advanced from 73 to 76. No other sketch changed.
+
+The reviewer closed the project and used the native Open dialog. In Holes, the selected line retained its start at (63.404, 150.468) mm and end at (220.247, 88.732) mm. When the reviewer hid Holes, the line disappeared. Outline retained five elements.
+
+### T021 — Grid (SC-002)
+
+Search for `segment` started Line. With the grid hidden, both clicks used the 5 mm interval. The saved points matched the cursor at the display precision.
+
+| Zoom | Snap grid | First point in mm | Second point in mm |
+|---|---|---|---|
+| 32% | On | (−5, 5) | (10, 10) |
+| 32% | Off | (−5.84, 3.64) | (9.18, 11.14) |
+| 25% | On | (−5, 5) | (10, 10) |
+| 25% | Off | (−5.84, 3.32) | (8.76, 10.62) |
+
+The desktop clicks used positions near the specification coordinates. The test `cursor_positions_match_both_snap_states_at_two_zooms` checked the exact specification coordinates and half intervals.
+
+Two clicks at (155, 155) mm produced the retry prompt. The reviewer changed the interval to 10 mm and switched off Snap grid. The next click added one line. The saved first point remained at (155, 155) mm. The second point was (249.655, 46.080) mm.
+
+### T031 — Cancellation and access (SC-003)
+
+- Escape and a right-click stopped Line at each prompt. No context menu appeared.
+- A right drag moved the sheet by 60 points horizontally and 35 points vertically. The preview retained its first point after pan and zoom. It disappeared over Properties and returned on the canvas.
+- A canvas click dismissed the Draw menu without a new point. The preview remained active.
+- A change of tool, layer, page or project stopped Line. A lock or hide action also stopped it.
+- The Line button, Draw menu and search result each showed “The active layer is locked.” Enter on the locked result started no tool.
+- Cancel left Holes hidden. Show revealed Holes. Escape then left Holes visible. After the cancellation checks, the saved project matched the prior copy byte for byte.
+- In Structure sample, the Show dialog identified Reference as the hidden parent of Centre lines. Show revealed the group. A lock on Reference stopped the preview and disabled Line. After unlock, the notice disappeared and Line became available. The tool stayed inactive. The regression test `line_lock_notice_clears_after_the_parent_group_unlocks` also passed.
+
+### T033 and T034 — Result
+
+All five success criteria passed. The [preview screenshot](screenshot-line.png) accompanies the verification commit.
+
+**Low severity** — A separate visibility notice can remain after the user restores visibility with the eye control. Start Line on Centre lines and place the first point. Hide Reference and then show it with the eye control. The [ribbon still reports a hidden layer](screenshot-hidden-notice.png). The geometry becomes visible and Line works. In `crates/ui-egui/src/lib.rs`, `update_sketch_lock` clears only the lock notice.

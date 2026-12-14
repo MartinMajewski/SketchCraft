@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Approved on 2026-12-14
+**Status**: Implemented on 2026-12-14
 
 **Input**: "a Line tool that creates geometry in the active sketch and uses the existing grid snap"
 
