@@ -345,7 +345,7 @@ The application opens files of all older format versions. It migrates them to th
 - **SC-005**: A project with 10 000 elements saves and opens in less than 1 second.
 - **SC-006**: 100% of the sample files of older format versions open, and save as the current format version.
 - **SC-007**: 100% of the files with a newer format version are refused, and no open project changes.
-- **SC-008**: A copy from one page to a different page takes a maximum of 4 clicks with the context menu, and a maximum of 5 clicks with the Insert tool.
+- **SC-008**: A copy from one page to a different page takes a maximum of 5 clicks with the context menu and a maximum of 5 clicks with the Insert tool. The click on the page tab counts (user decision).
 - **SC-009**: The user deletes a page with a maximum of 3 clicks.
 - **SC-010**: When a source line moves, its projections show the new position in the same frame.
 - **SC-011**: The user projects one line from a different layer with a maximum of 4 clicks and 1 key: Project, Choose Sketch, the layer, the line, then Enter.
