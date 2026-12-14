@@ -79,7 +79,7 @@ Complete this phase before the first story. The command remains a placeholder un
 
 ## Phase 6 — Final checks and UI evidence
 
-- [ ] T032 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from the directory of `Cargo.toml`. If `Cargo.lock` changes, run `scripts/third-party-licenses.sh --check`.
+- [X] T032 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from the directory of `Cargo.toml`. If `Cargo.lock` changes, run `scripts/third-party-licenses.sh --check`.
 - [ ] T033 Run `cargo run -p sketchcraft`. Inspect the application and repeat `specs/005-line-tool/quickstart.md`. Capture `specs/005-line-tool/screenshot-line.png` with the preview, marker, prompt, ribbon and page strip. Attach the screenshot to the commit description or pull request.
 - [ ] T034 Compare the results with SC-001 through SC-005 in `specs/005-line-tool/spec.md`. Record the results in `specs/005-line-tool/quickstart.md`. Check `specs/005-line-tool/tasks.md` for open tasks before delivery.
 
