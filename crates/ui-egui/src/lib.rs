@@ -897,6 +897,9 @@ impl SketchApp {
         self.ribbon.sketch_locked = self
             .line_target()
             .is_some_and(|target| self.line_access(target) == Access::Locked);
+        if !self.ribbon.sketch_locked && self.ribbon.notice.as_deref() == Access::Locked.reason() {
+            self.ribbon.notice = None;
+        }
     }
 
     fn line_target(&self) -> Option<LineTarget> {
@@ -1203,6 +1206,60 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn line_lock_notice_clears_after_the_parent_group_unlocks() {
+        use sketchcraft_doc::LayerNode;
+
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        app.activate_project(2);
+        let tab = &mut app.tabs[2];
+        let layer = layer_id(tab, 0, "Centre lines");
+        let page = &tab.project.pages[0];
+        tab.active_layers.insert(page.id, layer);
+        let set_reference_lock = |app: &mut SketchApp, locked| {
+            let reference = app.tabs[2].project.pages[0]
+                .layers
+                .iter_mut()
+                .find_map(|node| match node {
+                    LayerNode::Group(group) if group.name == "Reference" => Some(group),
+                    _ => None,
+                })
+                .unwrap();
+            reference.visible = true;
+            reference.locked = locked;
+        };
+
+        set_reference_lock(&mut app, false);
+        app_frame(&mut app, &ctx, None);
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(Point::default());
+        assert!(app.line_tool.is_some());
+
+        set_reference_lock(&mut app, true);
+        app_frame(&mut app, &ctx, None);
+        assert!(app.line_tool.is_none());
+        assert!(app.ribbon.sketch_locked);
+        assert_eq!(
+            app.ribbon.notice.as_deref(),
+            Some("The active layer is locked.")
+        );
+
+        set_reference_lock(&mut app, false);
+        app_frame(&mut app, &ctx, None);
+        assert!(!app.ribbon.sketch_locked);
+        assert!(app.line_tool.is_none());
+        assert_eq!(app.ribbon.notice, None);
+
+        app.ribbon.notice = Some("The position is invalid.".into());
+        app_frame(&mut app, &ctx, None);
+        assert_eq!(
+            app.ribbon.notice.as_deref(),
+            Some("The position is invalid.")
+        );
+    }
 
     #[test]
     fn search_enter_obeys_access_and_escape_reaches_search_before_line() {
