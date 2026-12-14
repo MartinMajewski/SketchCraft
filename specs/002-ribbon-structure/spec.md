@@ -294,7 +294,7 @@ During text edit, a **Text** tab shows after the fixed tabs. It has a contextual
 - **Workspace**: name, icon, description, tabs, last open tab.
 - **Tab**: name, fixed or contextual, categories. A contextual tab also has its context.
 - **Category**: name, commands in sequence with optional subheadings, promoted commands at the start, pins of the user.
-- **Command**: name, type (tool or action), icon, description, synonyms, shortcut, location (workspace, tab, category), status (available, disabled with reason, "Coming later"), selection input that it needs.
+- **Command**: name, type (tool or action), icon, description, synonyms, shortcut, location (workspace, tab, category), status (implemented, placeholder, disabled with reason, "Coming later"), selection input that it needs.
 - **Tree group**: a parent node in the scene tree with child elements or child groups. Hide, deactivate, delete and move apply to all children. The same is true for a layer.
 - **Analyse tool content**: the content that an Analyse tool shows in the properties panel: settings of the tool and the list of findings.
 - **Command catalogue**: the list of all commands and their locations.

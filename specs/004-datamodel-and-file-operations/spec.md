@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft (revision 5)
+**Status**: Approved (revision 5)
 
 **Input**: User description: "Implement the first version of the data model that will be used to represent the sketches drawn." Revision 2: "Hold one Sketch per Layer and one Layer-graph per page, and multiple pages per project. Constraint only within one sketch but project points and lines onto other sketches on demand. […] this feature includes opening, saving and closing a project […]. Moreover, a model versioning system is needed […]. Backward compatibility is a requirement. Forward compatibility is not supported." Revision 3: layer graph confirmed. No projection across pages; in its place, a copy of sketch geometry with the clipboard and an Insert tool. An older file is written over after a warning. Revision 4: delete a page; short label for the Insert tool; Move, Scale and Rotate can stay "Coming later". Revision 5: a Project tool in the Insert category; all geometry can be projected; only the active sketch and its projected geometry can be used for snapping and constraints; other layers are visual reference.
 
@@ -85,7 +85,7 @@ The user works in the active sketch (the target). The user starts the Project to
 1. **Given** an active sketch on a layer that is not locked, **When** the user clicks Project in the ribbon, **Then** the tool starts, and the properties panel shows the Choose Sketch button.
 2. **Given** the active Project tool, **When** the user clicks Choose Sketch and then a layer in the layers panel, **Then** that layer becomes the source, and the canvas shows all source geometry as unselected candidates. The target shows as before.
 3. **Given** the active Project tool, **When** the user points to the target layer or to a layer that would make a cycle in the layers panel, **Then** the layer shows dimmed with the reason as a tooltip, and a click does not choose it.
-4. **Given** a source with candidates, **When** the user clicks a candidate curve, **Then** the element and its points become selected candidates. A second click clears them. A click near a point selects only that point.
+4. **Given** a source with candidates, **When** the user clicks a candidate curve, **Then** the element becomes a selected candidate. Its points are part of it. A second click clears it. A click near a point selects only that point.
 5. **Given** selected candidates, **When** the user clicks Project or pushes Enter, **Then** the target holds one projection for each selected candidate, the preview goes away, and the tool stops.
 6. **Given** geometry that is already projected into the target, **When** the source preview shows, **Then** this geometry shows in the projected colour and cannot be selected.
 7. **Given** the active Project tool, **When** the user pushes Escape or clicks Cancel, **Then** the tool stops, and the project does not change.
@@ -309,7 +309,7 @@ The application opens files of all older format versions. It migrates them to th
   - each candidate that is already projected into the target in the projected colour, not selectable;
   - all other layers as outside the tool (FR-065).
   The preview MUST replace the normal drawing of the source layer, also when the source layer is hidden or locked. The candidate looks MUST differ from the target geometry, the selection, the constraint, the construction, the projected and the lost looks.
-- **FR-064**: A click MUST select only geometry of the active sketch, with its projected geometry. While the Project tool has a source, a click MUST select only candidates: a click on a curve selects or clears the element with its points; a click near a point selects or clears only that point. No modifier key is needed. A click on an element in the layers panel MUST make its layer active and select the element.
+- **FR-064**: A click MUST select only geometry of the active sketch, with its projected geometry. While the Project tool has a source, a click MUST select only candidates: a click on a curve selects or clears the element (its points are part of it); a click near a point selects or clears only that point. No modifier key is needed. A click on an element in the layers panel MUST make its layer active and select the element, except while a layer tool is active (FR-070).
 - **FR-065**: Layers that are not active MUST show dimmed (50 % opacity) and are visual reference only. Their geometry MUST NOT react to a click. When the pointer is on their geometry, a tooltip MUST give the layer name, and the layers panel MUST underline that layer, or its group when the group is collapsed.
 - **FR-066**: Snapping and the constraint tools MUST use only the geometry of the active sketch and its projected geometry. Geometry of other layers MUST NOT be a snap target or a constraint reference.
 - **FR-067**: Projected geometry MUST be selectable in its target sketch as a reference. The properties panel MUST show it read-only, with "Projected from <layer>" or "Lost: the source is deleted". The layers panel MUST underline the source layer, or its group when the group is collapsed. Delete MUST remove the full projection after a confirmation (FR-020).

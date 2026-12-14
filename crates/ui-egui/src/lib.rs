@@ -162,7 +162,7 @@ pub(crate) fn lock_reason(
 /// outside do the same as Cancel.
 pub(crate) enum Modal {
     /// Remove a projection of the current page of tab `tab` (FR-067).
-    RemoveProjection {
+    ConfirmRemoveProjection {
         tab: usize,
         page: usize,
         layer: Id,
@@ -178,7 +178,7 @@ fn remove_request(tab: &Tab, index: usize) -> Option<Modal> {
         return None;
     };
     let (_, e) = tab.project.pages.get(tab.page)?.element(r)?;
-    Some(Modal::RemoveProjection {
+    Some(Modal::ConfirmRemoveProjection {
         tab: index,
         page: tab.page,
         layer: r.layer,
@@ -494,7 +494,7 @@ impl SketchApp {
         let response = egui::Modal::new(egui::Id::unique("modal")).show(ctx, |ui| {
             ui.set_max_width(360.0);
             let (text, ok) = match modal {
-                Modal::RemoveProjection { name, .. } => (
+                Modal::ConfirmRemoveProjection { name, .. } => (
                     format!(
                         "Remove the projection of \"{name}\"? Its constraints in this sketch go away too."
                     ),
@@ -522,7 +522,7 @@ impl SketchApp {
         };
         if let (
             true,
-            Modal::RemoveProjection {
+            Modal::ConfirmRemoveProjection {
                 tab,
                 page,
                 layer,
@@ -632,7 +632,7 @@ mod tests {
         tab.selection = vec![projected];
         assert!(matches!(
             remove_request(&tab, 3),
-            Some(Modal::RemoveProjection {
+            Some(Modal::ConfirmRemoveProjection {
                 tab: 3,
                 page: 0,
                 ..
