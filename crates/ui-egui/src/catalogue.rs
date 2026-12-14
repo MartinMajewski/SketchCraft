@@ -541,8 +541,16 @@ const ALIGN: Category = Category {
 /// projection (spec 004, FR-033).
 const INSERT: Category = Category {
     name: "Insert",
-    promoted: &["Project"],
+    promoted: &["Insert from Sketch", "Project"],
     commands: &[
+        c(
+            "Insert from Sketch",
+            "📥",
+            T,
+            I,
+            "Insert from Other Page and Sketch",
+        )
+        .syn(&["copy", "import", "other page"]),
         c("Project", "⤓", T, I, "Project Geometry from Other Sketch").syn(&[
             "projection",
             "reference",
@@ -743,7 +751,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const JOINING: &[&str] = &["to", "on", "of", "/"];
+    const JOINING: &[&str] = &["to", "on", "of", "from", "/"];
 
     fn fixed_tabs(ws: &Workspace) -> impl Iterator<Item = &RibbonTab> {
         ws.tabs.iter().filter(|t| t.context.is_none())

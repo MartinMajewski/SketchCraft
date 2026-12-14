@@ -1,7 +1,7 @@
 //! Left panel: the layer tree of the page and the elements of each sketch, with visibility and
 //! lock toggles. A click on a layer name makes its sketch the active sketch.
-use crate::project_tool::{ProjectTool, reason};
-use crate::{Guarded, Tab, ToolKind, cards::side_header, lock_reason, theme::DARK as T};
+use crate::project_tool::reason;
+use crate::{Guarded, LayerTool, Tab, ToolKind, cards::side_header, lock_reason, theme::DARK as T};
 use egui::{RichText, collapsing_header::CollapsingState};
 use sketchcraft_doc::{ElementRef, Id, Layer, LayerNode};
 use std::collections::BTreeMap;
@@ -50,10 +50,12 @@ struct Rows<'a> {
     /// The layer to underline: the reference layer under the pointer, or the source of a
     /// selected projected element.
     underline: Option<Id>,
-    /// While the Project tool waits for a source: each layer, with the reason if it cannot be
-    /// chosen (FR-062).
+    /// While a layer tool waits for a sketch: each layer, with the reason if it cannot be
+    /// chosen (FR-035, FR-062).
     choose: Option<BTreeMap<Id, Option<String>>>,
-    /// The source of the Project tool, shown in the candidate colour.
+    /// The tooltip of a layer that can be chosen.
+    choose_tip: &'static str,
+    /// The chosen sketch of the layer tool, shown in the candidate colour.
     source: Option<Id>,
     /// The reason why layer changes are disabled (FR-070).
     lock: Option<&'static str>,
@@ -66,7 +68,7 @@ struct Rows<'a> {
 struct Clicks {
     layer: Option<Id>,
     element: Option<(ElementRef, bool)>,
-    /// The layer chosen as the source of the Project tool.
+    /// The layer chosen for the layer tool.
     choose: Option<Id>,
 }
 
@@ -103,7 +105,7 @@ fn layer_ui(ui: &mut egui::Ui, layer: &mut Layer, shown: bool, rows: &Rows, clic
             }
             let tip = match (&rows.choose, &refused) {
                 (Some(_), Some(why)) => why.as_str(),
-                (Some(_), None) => "Project from this sketch",
+                (Some(_), None) => rows.choose_tip,
                 (None, _) if rows.tool_active => "Stop the active tool first.",
                 (None, _) => "Make this the active sketch",
             };
@@ -195,12 +197,12 @@ fn nodes_ui(
     }
 }
 
-/// `tool` is the Project tool of this tab, if it is active. `blocked` is the kind of the active
-/// layer tool (FR-062, FR-070).
+/// `tool` is the layer tool of this tab, if it is active. `blocked` is the kind of the active
+/// layer tool (FR-035, FR-062, FR-070).
 pub fn show(
     ui: &mut egui::Ui,
     tab: &mut Tab,
-    tool: Option<&mut ProjectTool>,
+    tool: Option<&mut LayerTool>,
     blocked: Option<ToolKind>,
 ) {
     let active = tab.active_layer();
@@ -240,13 +242,24 @@ pub fn show(
         }),
         _ => None,
     };
-    let choose = tool.as_ref().filter(|t| t.choosing).map(|t| {
+    let why = |id: Id| match tool.as_deref() {
+        Some(LayerTool::Project(t)) => t.choosable(page, id).err().map(|e| reason(&e)),
+        Some(LayerTool::Insert(t)) => t.refused(page.id, id).map(str::to_owned),
+        None => None,
+    };
+    let (choosing, choose_tip, chosen) = match tool.as_deref() {
+        Some(LayerTool::Project(t)) => (t.choosing, "Project from this sketch", t.source),
+        Some(LayerTool::Insert(t)) => (
+            t.choosing,
+            "Insert from this sketch",
+            t.chosen.filter(|c| c.0 == page.id).map(|c| c.1),
+        ),
+        None => (false, "", None),
+    };
+    let choose = choosing.then(|| {
         page.layers()
             .iter()
-            .map(|v| {
-                let why = t.choosable(page, v.layer.id).err().map(|e| reason(&e));
-                (v.layer.id, why)
-            })
+            .map(|v| (v.layer.id, why(v.layer.id)))
             .collect()
     });
     let rows = Rows {
@@ -254,7 +267,8 @@ pub fn show(
         selection,
         underline: hover_layer.or(source),
         choose,
-        source: tool.as_ref().and_then(|t| t.source),
+        choose_tip,
+        source: chosen,
         lock,
         tool_active: blocked.is_some(),
     };
@@ -266,9 +280,15 @@ pub fn show(
         .show(ui, |ui| {
             nodes_ui(ui, &mut page.layers, true, &rows, &mut clicks)
         });
-    if let (Some(layer), Some(t)) = (clicks.choose, tool) {
-        // The rows offer only layers that `choosable` accepts.
-        let _ = t.choose(page, layer);
+    // The rows offer only layers that the tool accepts.
+    match (clicks.choose, tool) {
+        (Some(layer), Some(LayerTool::Project(t))) => {
+            let _ = t.choose(page, layer);
+        }
+        (Some(layer), Some(LayerTool::Insert(t))) => {
+            let _ = t.choose(page.id, layer);
+        }
+        _ => {}
     }
     // A new active layer keeps only the selection in it (FR-064).
     let element_layer = clicks.element.map(|(r, _)| r.layer);

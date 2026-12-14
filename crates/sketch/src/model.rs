@@ -3,6 +3,7 @@
 use crate::{Constraint, ConstraintKind, Entity, SketchError, check_refs};
 use serde::{Deserialize, Serialize};
 use sketchcraft_geom::Point;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The identity of a part. Unique in one project, and it does not change (spec FR-004).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -577,6 +578,97 @@ impl Sketch {
     }
 }
 
+impl Sketch {
+    /// A copy of the elements `ids`, the points that they use and the constraints that bind only
+    /// copied parts. Projected elements do not come along (FR-028).
+    pub fn extract(&self, ids: &[Id]) -> Sketch {
+        let elements: Vec<Element> = self
+            .elements
+            .iter()
+            .filter(|e| ids.contains(&e.id) && e.link.is_none())
+            .cloned()
+            .collect();
+        let used: BTreeSet<Id> = elements.iter().flat_map(|e| e.shape.points()).collect();
+        let inside = |r: &Ref| match r {
+            Ref::Point(p) => used.contains(p),
+            Ref::Element(id) => elements.iter().any(|e| e.id == *id),
+        };
+        Sketch {
+            points: self
+                .points
+                .iter()
+                .filter(|p| used.contains(&p.id))
+                .cloned()
+                .collect(),
+            constraints: self
+                .constraints
+                .iter()
+                .filter(|c| c.refs.iter().all(inside))
+                .cloned()
+                .collect(),
+            elements,
+            projections: Vec::new(),
+        }
+    }
+
+    /// Adds a copy of `copy` with fresh ids, at the same coordinates, not linked to its source
+    /// (FR-029, FR-030). All or nothing: a refused part leaves the sketch unchanged. The text can
+    /// come from the clipboard, so each part is checked. Returns the new element ids.
+    pub fn insert(&mut self, ids: &mut Ids, copy: &Sketch) -> Result<Vec<Id>, SketchError> {
+        let (mut next, mut new_ids) = (self.clone(), ids.clone());
+        let mut points = BTreeMap::new();
+        for p in &copy.points {
+            let id = next.add_point(&mut new_ids, p.pos)?;
+            points.insert(p.id, id);
+        }
+        let point = |p: &Id| {
+            points
+                .get(p)
+                .copied()
+                .ok_or(SketchError::UnknownRef(Ref::Point(*p)))
+        };
+        let mut elements = BTreeMap::new();
+        let mut made = Vec::new();
+        for e in &copy.elements {
+            let at = e
+                .shape
+                .points()
+                .iter()
+                .map(point)
+                .collect::<Result<Vec<_>, _>>()?;
+            let shape = e
+                .shape
+                .with_points(&at)
+                .ok_or(SketchError::BadValue("The copied element is damaged."))?;
+            let id = next.add_element(&mut new_ids, e.name.clone(), shape)?;
+            if let Some(el) = next.element_mut(id) {
+                el.style = e.style.clone();
+                el.visible = e.visible;
+                el.locked = e.locked;
+            }
+            elements.insert(e.id, id);
+            made.push(id);
+        }
+        for c in &copy.constraints {
+            let refs = c
+                .refs
+                .iter()
+                .map(|r| match r {
+                    Ref::Point(p) => point(p).map(Ref::Point),
+                    Ref::Element(e) => elements
+                        .get(e)
+                        .map(|&id| Ref::Element(id))
+                        .ok_or(SketchError::UnknownRef(*r)),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            next.add_constraint(&mut new_ids, c.kind.clone(), refs)?;
+        }
+        *self = next;
+        *ids = new_ids;
+        Ok(made)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -599,6 +691,82 @@ mod tests {
             .unwrap()
         });
         (s, ids, p, l)
+    }
+
+    #[test]
+    fn extract_and_insert_make_an_independent_copy() {
+        let (mut s, mut ids, p, l) = square();
+        // Bound only copied parts: comes along. Binds L3 too: stays behind.
+        s.add_constraint(
+            &mut ids,
+            ConstraintKind::Horizontal,
+            vec![Ref::Element(l[0])],
+        )
+        .unwrap();
+        s.add_constraint(
+            &mut ids,
+            ConstraintKind::Parallel,
+            vec![Ref::Element(l[0]), Ref::Element(l[2])],
+        )
+        .unwrap();
+        s.add_constraint(
+            &mut ids,
+            ConstraintKind::Perpendicular,
+            vec![Ref::Element(l[0]), Ref::Element(l[3])],
+        )
+        .unwrap();
+        let copy = s.extract(&[l[0], l[1], l[2]]);
+        assert_eq!(copy.elements.len(), 3);
+        assert_eq!(copy.points.len(), 4);
+        assert_eq!(copy.constraints.len(), 2);
+        let mut target = Sketch::default();
+        let first = target.insert(&mut ids, &copy).unwrap();
+        let second = target.insert(&mut ids, &copy).unwrap();
+        assert_eq!(target.elements.len(), 6);
+        assert_eq!(target.constraints.len(), 4);
+        // Fresh ids, independent copies.
+        assert!(
+            first
+                .iter()
+                .all(|id| !second.contains(id) && !l.contains(id))
+        );
+        // Coordinates stay, and the shared corner stays shared.
+        let line = |id| target.element(id).unwrap().shape.clone();
+        let (Shape::Line { a: a0, b: b0 }, Shape::Line { a: a1, .. }) =
+            (line(first[0]), line(first[1]))
+        else {
+            unreachable!()
+        };
+        assert_eq!(b0, a1);
+        assert_eq!(target.point(a0).unwrap().pos, s.point(p[0]).unwrap().pos);
+        // A change of the source does not change the copy.
+        s.move_point(p[0], Point::new(-5.0, 0.0)).unwrap();
+        assert_eq!(target.point(a0).unwrap().pos, Point::new(0.0, 0.0));
+    }
+
+    #[test]
+    fn projected_parts_do_not_come_along_and_bad_copies_are_refused() {
+        let (mut s, mut ids, _, l) = square();
+        let pid = s
+            .add_projection(
+                &mut ids,
+                Id(999),
+                Ref::Element(Id(998)),
+                &[Point::new(0.0, 0.0), Point::new(1.0, 1.0)],
+                Some(&Shape::Line { a: Id(1), b: Id(2) }),
+                "p",
+            )
+            .unwrap();
+        let projected = s.elements.iter().find(|e| e.link == Some(pid)).unwrap().id;
+        let copy = s.extract(&[l[0], projected]);
+        assert_eq!(copy.elements.len(), 1);
+        assert!(copy.projections.is_empty());
+        // A copy that refers to a missing point changes nothing.
+        let mut bad = copy.clone();
+        bad.points.clear();
+        let before = s.clone();
+        assert!(s.insert(&mut ids, &bad).is_err());
+        assert_eq!(s, before);
     }
 
     #[test]

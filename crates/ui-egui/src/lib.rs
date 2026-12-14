@@ -3,6 +3,7 @@
 mod canvas;
 mod cards;
 mod catalogue;
+mod insert_tool;
 mod layers;
 mod menu_bar;
 mod page_strip;
@@ -132,17 +133,23 @@ pub(crate) fn select(selection: &mut Vec<ElementRef>, r: Option<ElementRef>, add
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToolKind {
     Project,
+    Insert,
 }
 
-/// The state of the active layer tool. Insert from Sketch comes with User Story 4.
+/// The ribbon label of the Insert from Sketch tool.
+const INSERT: &str = "Insert from Sketch";
+
+/// The state of the active layer tool.
 pub(crate) enum LayerTool {
     Project(project_tool::ProjectTool),
+    Insert(insert_tool::InsertTool),
 }
 
 impl LayerTool {
     const fn kind(&self) -> ToolKind {
         match self {
             LayerTool::Project(_) => ToolKind::Project,
+            LayerTool::Insert(_) => ToolKind::Insert,
         }
     }
 }
@@ -255,6 +262,46 @@ fn remove_request(tab: &Tab, index: usize) -> Option<Modal> {
         projection: e.link?,
         name: e.name.clone(),
     })
+}
+
+/// The clipboard text of the selection (FR-026). The selection is in one layer (FR-064).
+fn copy_text(tab: &Tab) -> Option<String> {
+    let layer = tab.selection.first()?.layer;
+    let ids: Vec<Id> = tab
+        .selection
+        .iter()
+        .filter(|r| r.layer == layer)
+        .map(|r| r.element)
+        .collect();
+    let sketch = &tab.project.pages.get(tab.page)?.layer(layer)?.sketch;
+    Some(sketchcraft_io::geometry_to_text(&sketch.extract(&ids)))
+}
+
+/// Inserts `copy` into the active sketch of the current page and selects the result (FR-027,
+/// FR-037).
+fn paste_into(tab: &mut Tab, copy: &sketchcraft_sketch::Sketch) -> Result<(), SketchError> {
+    let layer = tab.active_layer().ok_or(SketchError::LockedLayer)?;
+    let Project { pages, ids, .. } = &mut tab.project;
+    let page = pages
+        .get_mut(tab.page)
+        .ok_or(SketchError::NotFound(layer))?;
+    if page
+        .layers()
+        .into_iter()
+        .any(|v| v.layer.id == layer && v.locked)
+    {
+        return Err(SketchError::LockedLayer);
+    }
+    let sketch = &mut page
+        .layer_mut(layer)
+        .ok_or(SketchError::NotFound(layer))?
+        .sketch;
+    let made = sketch.insert(ids, copy)?;
+    tab.selection = made
+        .into_iter()
+        .map(|element| ElementRef { layer, element })
+        .collect();
+    Ok(())
 }
 
 pub struct SketchApp {
@@ -396,7 +443,49 @@ impl SketchApp {
     /// Stops an active tool with no change, before a close or a quit (spec edge cases).
     fn stop_tool(&mut self) {
         self.ribbon.stop_tool();
-        self.layer_tool = None;
+        self.drop_layer_tool();
+    }
+
+    /// Stops the layer tool with no change. Insert from Sketch goes back to its target page.
+    fn drop_layer_tool(&mut self) {
+        if let Some((i, LayerTool::Insert(t))) = self.layer_tool.take()
+            && let Some(tab) = self.tabs.get_mut(i)
+            && let Some(index) = t.target_index(&tab.project)
+            && index != tab.page
+        {
+            tab.show_page(index);
+        }
+    }
+
+    /// Copy and paste with the shortcuts and the context menu (FR-026, FR-027). Only with no
+    /// ribbon tool, as the context menu.
+    fn clipboard(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.events.contains(&egui::Event::Copy)) {
+            self.copy(ctx);
+        }
+        let paste = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Paste(text) => Some(text.clone()),
+                _ => None,
+            })
+        });
+        let (Some(text), Some(tab)) = (paste, self.tabs.get_mut(self.active)) else {
+            return;
+        };
+        let result = match sketchcraft_io::geometry_from_text(&text) {
+            None => Ok(()),
+            Some(Err(e)) => Err(e.to_string()),
+            Some(Ok(copy)) => paste_into(tab, &copy).map_err(|e| e.to_string()),
+        };
+        if let Err(e) = result {
+            self.modal = Some(Modal::Error(e));
+        }
+    }
+
+    fn copy(&self, ctx: &egui::Context) {
+        if let Some(text) = self.tabs.get(self.active).and_then(copy_text) {
+            ctx.copy_text(text);
+        }
     }
 
     /// Close Project and "×": asks first if the project has changes (FR-047).
@@ -523,8 +612,11 @@ impl eframe::App for SketchApp {
             self.ribbon.stop_tool();
         }
         self.sync_layer_tool();
-        // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
         let typing = ui.ctx().egui_wants_keyboard_input();
+        if !menu_open && !typing && self.ribbon.tool.is_none() {
+            self.clipboard(&ctx);
+        }
+        // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
         if ui.input_mut(|i| {
             i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)
                 || (!typing && i.consume_key(egui::Modifiers::NONE, egui::Key::S))
@@ -582,14 +674,15 @@ impl eframe::App for SketchApp {
             SIDE_WIDTHS,
             T.card_gap,
         );
-        let mut finish = false;
+        let mut out = canvas::Out::default();
         egui::CentralPanel::no_frame().show(ui, |ui| {
             let tool = match &mut self.layer_tool {
                 Some((i, LayerTool::Project(t))) if *i == index => Some(t),
                 _ => None,
             };
-            finish = canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open, tool);
+            out = canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open, tool);
         });
+        let finish = out.finish;
 
         // The ribbon height comes from the content. The next frame uses it for the layout.
         let ribbon = card(&ctx, "ribbon", c.ribbon, false, |ui| self.ribbon.show(ui));
@@ -603,21 +696,21 @@ impl eframe::App for SketchApp {
         card(&ctx, "workspace", c.workspace, true, |ui| {
             ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
         });
-        let project_tool = match &mut self.layer_tool {
-            Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+        let tool = match &mut self.layer_tool {
+            Some((i, t)) if *i == index => Some(t),
             _ => None,
         };
         card(&ctx, "layers", c.layers, false, |ui| {
-            layers::show(ui, tab, project_tool, blocked)
+            layers::show(ui, tab, tool, blocked)
         });
         let mut ask = properties::Ask::Nothing;
         let analyse = self.ribbon.analyse_tool();
-        let project_tool = match &mut self.layer_tool {
-            Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+        let tool = match &mut self.layer_tool {
+            Some((i, t)) if *i == index => Some(t),
             _ => None,
         };
         card(&ctx, "properties", c.properties, false, |ui| {
-            ask = properties::show(ui, tab, analyse, project_tool);
+            ask = properties::show(ui, tab, analyse, tool);
         });
         if ask == properties::Ask::RemoveProjection || (delete && self.layer_tool.is_none()) {
             self.modal = remove_request(tab, index).or(self.modal.take());
@@ -643,6 +736,27 @@ impl eframe::App for SketchApp {
                 Err(e) => self.modal = Some(Modal::Error(e.to_string())),
             }
         }
+        if ask == properties::Ask::Insert
+            && let Some((_, LayerTool::Insert(t))) = &self.layer_tool
+        {
+            match t.take(&mut tab.project) {
+                Ok((page, refs)) => {
+                    tab.show_page(page);
+                    tab.selection = refs;
+                    self.ribbon.stop_tool();
+                    self.layer_tool = None;
+                }
+                Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+            }
+        }
+        match out.clip {
+            Some(canvas::Clip::Copy) => self.copy(&ctx),
+            Some(canvas::Clip::Paste) => ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+            None => {}
+        }
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
         let mut delete_page = None;
         card(&ctx, "page_strip", c.strip, true, |ui| {
             delete_page = page_strip::show(ui, tab, blocked);
@@ -679,27 +793,36 @@ impl SketchApp {
             .zip(active)
             .and_then(|(p, a)| p.layers().into_iter().find(|v| v.layer.id == a))
             .is_some_and(|v| v.locked);
-        let wanted = (self.ribbon.tool == Some("Project")).then_some(ToolKind::Project);
+        let wanted = match self.ribbon.tool {
+            Some("Project") => Some(ToolKind::Project),
+            Some(INSERT) => Some(ToolKind::Insert),
+            _ => None,
+        };
+        // Insert from Sketch goes to other pages (FR-035); its target page must stay.
         let keep = matches!(&self.layer_tool, Some((i, t)) if *i == self.active
         && Some(t.kind()) == wanted
         && page.is_some_and(|p| match t {
             LayerTool::Project(pt) => pt.target_page == p.id,
+            LayerTool::Insert(it) => it.target_index(&tab.project).is_some(),
         }));
+        let started = match (&self.layer_tool, keep, wanted) {
+            (_, true, _) | (_, false, None) => None,
+            (_, false, Some(kind)) => Some(page.zip(active).map(|(p, a)| match kind {
+                ToolKind::Project => project_tool::ProjectTool::start(p, a).map(LayerTool::Project),
+                ToolKind::Insert => insert_tool::InsertTool::start(p, a).map(LayerTool::Insert),
+            })),
+        };
         if !keep {
-            self.layer_tool = None;
+            self.drop_layer_tool();
         }
-        if self.layer_tool.is_none() && wanted == Some(ToolKind::Project) {
-            match page
-                .zip(active)
-                .map(|(p, a)| project_tool::ProjectTool::start(p, a))
-            {
-                Some(Ok(t)) => self.layer_tool = Some((self.active, LayerTool::Project(t))),
-                Some(Err(e)) => {
-                    self.ribbon.notice = Some(e.to_string());
-                    self.ribbon.stop_tool();
-                }
-                None => self.ribbon.stop_tool(),
+        match started {
+            Some(Some(Ok(t))) => self.layer_tool = Some((self.active, t)),
+            Some(Some(Err(e))) => {
+                self.ribbon.notice = Some(e.to_string());
+                self.ribbon.stop_tool();
             }
+            Some(None) => self.ribbon.stop_tool(),
+            None => {}
         }
     }
 
@@ -894,6 +1017,59 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The id of the layer `name` of page `page`.
+    fn layer_id(tab: &Tab, page: usize, name: &str) -> Id {
+        tab.project.pages[page]
+            .layers()
+            .iter()
+            .find(|v| v.layer.name == name)
+            .unwrap()
+            .layer
+            .id
+    }
+
+    #[test]
+    fn copy_then_paste_two_times_gives_two_copies_and_a_locked_layer_refuses() {
+        let mut tab = Tab::new(Project::sample("t"));
+        let holes = layer_id(&tab, 0, "Holes");
+        let sketch = &tab.project.pages[0].layer(holes).unwrap().sketch;
+        tab.selection = sketch
+            .elements
+            .iter()
+            .map(|e| ElementRef {
+                layer: holes,
+                element: e.id,
+            })
+            .collect();
+        let text = copy_text(&tab).unwrap();
+        let copy = sketchcraft_io::geometry_from_text(&text).unwrap().unwrap();
+        // The projected edge does not come along (FR-028).
+        assert_eq!(copy.elements.len(), 4);
+
+        tab.show_page(1);
+        let mark = layer_id(&tab, 1, "Mark");
+        tab.active_layers.insert(tab.project.pages[1].id, mark);
+        let before = tab.project.pages[1]
+            .layer(mark)
+            .unwrap()
+            .sketch
+            .elements
+            .len();
+        paste_into(&mut tab, &copy).unwrap();
+        let first = tab.selection.clone();
+        paste_into(&mut tab, &copy).unwrap();
+        assert_eq!(first.len(), 4);
+        assert!(first.iter().all(|r| !tab.selection.contains(r)));
+        let after = &tab.project.pages[1].layer(mark).unwrap().sketch;
+        assert_eq!(after.elements.len(), before + 8);
+        assert_eq!(tab.project.validate(), Ok(()));
+
+        tab.project.pages[1].layer_mut(mark).unwrap().locked = true;
+        let locked = tab.project.clone();
+        assert_eq!(paste_into(&mut tab, &copy), Err(SketchError::LockedLayer));
+        assert_eq!(tab.project, locked);
+    }
 
     #[test]
     fn lock_reason_for_each_state() {

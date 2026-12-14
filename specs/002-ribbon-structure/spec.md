@@ -283,6 +283,7 @@ During text edit, a **Text** tab shows after the fixed tabs. It has a contextual
 | Sketch | Modify | **Trim**, **Extend**, **Offset**, **Fillet**. Menu: Chamfer, Split, Join · *Boolean*: Union, Subtract, Intersect, Exclude · *Transform*: Move, Rotate, Scale, Copy |
 | Sketch | Constrain | **Dimension**, **Horizontal / Vertical**, **Coincident**, **Perpendicular**. Menu: Parallel, Tangent, Equal, Symmetric, Concentric, Midpoint, Fix · Distance, Radius / Diameter, Angle, Reference Dimension · Auto Constrain, Remove Constraints |
 | Sketch | Align | **Mirror**, **Linear Pattern**, **Circular Pattern**, **Align**. Menu: Grid Pattern, Pattern Along Path, Spiral Pattern, Distribute, Place Next To |
+| Sketch | Insert (spec 004) | **Insert from Sketch**, **Project** |
 | Analyse | Measure | **Measure**, **Measure Angle**, **Area**. Menu: Perimeter, Ruler |
 | Analyse | Check | **Constraint Status**, **Open Paths**, **Duplicates**. Menu: Overlaps, Self-Intersections, Minimum Feature Size |
 | *Text (contextual)* | Text | **Convert to Paths**, **Text on Path**, **Finish Text** |

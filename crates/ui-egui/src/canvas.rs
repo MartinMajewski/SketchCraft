@@ -242,6 +242,21 @@ fn draw_candidates(painter: &egui::Painter, cam: &Camera, page: &Page, tool: &Pr
     }
 }
 
+/// A clipboard command of the context menu (FR-026, FR-027).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clip {
+    Copy,
+    Paste,
+}
+
+/// What the canvas asks the application to do.
+#[derive(Default)]
+pub struct Out {
+    /// Enter finishes the Project tool.
+    pub finish: bool,
+    pub clip: Option<Clip>,
+}
+
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
 /// a menu or the About window was open at the frame start: the click was for it, not for the canvas.
 pub fn show(
@@ -251,14 +266,14 @@ pub fn show(
     clear: Rect,
     menu_open: bool,
     mut project: Option<&mut ProjectTool>,
-) -> bool {
+) -> Out {
     let tool = ribbon.tool;
     let active = tab.active_layer();
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
     let Some(page) = tab.project.pages.get(tab.page) else {
-        return false;
+        return Out::default();
     };
     let view = &mut tab.view;
 
@@ -356,8 +371,9 @@ pub fn show(
         .first()
         .and_then(|&r| page.element(r))
         .map(|(_, e)| e.shape.kind());
+    let mut clip = None;
     if tool.is_none() {
-        response.context_menu(|ui| context_menu(ui, ribbon, selected_kind));
+        response.context_menu(|ui| clip = context_menu(ui, ribbon, selected_kind));
     }
     let preview = project.as_deref().and_then(|t| t.source);
     for v in page
@@ -433,6 +449,11 @@ pub fn show(
         (_, Some(_)) => {
             "Project: click Choose Sketch, then a layer in the layers panel.".to_owned()
         }
+        (Some(crate::INSERT), None) => {
+            "Insert from Sketch: click Choose Page and Sketch, go to a page, then click a layer. \
+             Esc cancels."
+                .to_owned()
+        }
         (None, None) => "Click an element to select it.".to_owned(),
         (Some(t), None) => format!("{t}: placeholder tool"),
     };
@@ -443,14 +464,31 @@ pub fn show(
         FontId::proportional(12.0),
         T.text_dim,
     );
-    finish
+    Out { finish, clip }
 }
 
-/// The commands for the selected element kind (FR-014). With no selection, the menu closes.
-fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>) {
+fn command_key(ui: &egui::Ui, key: egui::Key) -> String {
+    ui.ctx()
+        .format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key))
+}
+
+/// The commands for the selected element kind (FR-014), then Copy Sketch Geometry. With no
+/// selection: Paste Sketch Geometry Here (contracts/ui-changes.md, Context menus).
+fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>) -> Option<Clip> {
     let Some(kind) = kind else {
-        ui.close();
-        return;
+        let lock = crate::lock_reason(None, ribbon.sketch_locked, crate::Guarded::SketchTool);
+        let paste = ui
+            .add_enabled(
+                lock.is_none(),
+                egui::Button::new("Paste Sketch Geometry Here")
+                    .shortcut_text(command_key(ui, egui::Key::V)),
+            )
+            .on_disabled_hover_text(lock.unwrap_or_default())
+            .clicked();
+        return paste.then(|| {
+            ui.close();
+            Clip::Paste
+        });
     };
     ui.label(egui::RichText::new(kind).small().color(T.text_dim));
     for cmd in commands_for(ribbon.ws(), kind) {
@@ -463,6 +501,14 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
             ui.close();
         }
     }
+    ui.separator();
+    let copy = ui
+        .add(egui::Button::new("Copy Sketch Geometry").shortcut_text(command_key(ui, egui::Key::C)))
+        .clicked();
+    copy.then(|| {
+        ui.close();
+        Clip::Copy
+    })
 }
 
 #[cfg(test)]

@@ -1,7 +1,8 @@
 //! Right panel: properties of the selection, or of the page when nothing is selected.
 use crate::catalogue::Command;
+use crate::insert_tool::InsertTool;
 use crate::project_tool::ProjectTool;
-use crate::{Tab, cards::side_header, heading, theme::DARK as T};
+use crate::{LayerTool, Tab, cards::side_header, heading, theme::DARK as T};
 use egui::{DragValue, Grid, RichText};
 use sketchcraft_doc::{ElementRef, Page};
 use sketchcraft_geom::{Point, Unit};
@@ -46,8 +47,52 @@ pub enum Ask {
     RemoveProjection,
     /// Make the projections of the Project tool, then stop it (FR-068).
     Project,
+    /// Insert the chosen sketch, then stop the Insert tool (FR-036).
+    Insert,
     /// Stop the active tool with no change.
     StopTool,
+}
+
+/// The content of the Insert from Sketch tool (contracts/ui-changes.md, Properties panel;
+/// FR-034).
+fn insert_tool(ui: &mut egui::Ui, tab: &Tab, tool: &mut InsertTool) -> Ask {
+    heading(ui, "Insert from Sketch");
+    ui.label(RichText::new("Insert from Other Page and Sketch").color(T.text_dim));
+    ui.add_space(6.0);
+    let chosen = tool.chosen.and_then(|(page, layer)| {
+        let page = tab.project.pages.iter().find(|p| p.id == page)?;
+        Some(format!("{} / {}", page.name, page.layer(layer)?.name))
+    });
+    if tool.choosing {
+        ui.label("Go to a page, then click a layer in the layers panel.");
+    }
+    let mut ask = Ask::Nothing;
+    ui.horizontal(|ui| {
+        match (&chosen, tool.choosing) {
+            (Some(_), false) => {
+                if ui.button("Take This Sketch").clicked() {
+                    ask = Ask::Insert;
+                }
+            }
+            _ => {
+                if ui
+                    .button("Choose Page and Sketch")
+                    .on_hover_text("Then click a layer in the layers panel")
+                    .clicked()
+                {
+                    tool.choosing = true;
+                }
+            }
+        }
+        if let Some(name) = &chosen {
+            ui.label(RichText::new(name).color(T.candidate).strong());
+        }
+    });
+    ui.add_space(6.0);
+    if ui.button("Cancel").on_hover_text("Esc").clicked() {
+        ask = Ask::StopTool;
+    }
+    ask
 }
 
 /// The content of the Project tool (contracts/ui-changes.md, Project tool; FR-061).
@@ -98,16 +143,18 @@ fn project_tool(ui: &mut egui::Ui, tab: &Tab, tool: &mut ProjectTool) -> Ask {
 }
 
 /// An active Analyse tool shows its content in place of the selection settings (FR-016).
-/// The Project tool shows its own content.
+/// A layer tool shows its own content.
 pub fn show(
     ui: &mut egui::Ui,
     tab: &mut Tab,
     analyse_tool: Option<&Command>,
-    project: Option<&mut ProjectTool>,
+    tool: Option<&mut LayerTool>,
 ) -> Ask {
     side_header(ui, "Properties", |_| {});
-    if let Some(tool) = project {
-        return project_tool(ui, tab, tool);
+    match tool {
+        Some(LayerTool::Project(t)) => return project_tool(ui, tab, t),
+        Some(LayerTool::Insert(t)) => return insert_tool(ui, tab, t),
+        None => {}
     }
     if let Some(cmd) = analyse_tool {
         // shortcut: no Analyse tool exists, fill the slot in the first Analyse tool spec.

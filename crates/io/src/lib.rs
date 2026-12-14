@@ -1,7 +1,9 @@
 //! L3: the project file, its format versions and migration steps, and the clipboard text
 //! (`specs/004-datamodel-and-file-operations/contracts/project-file.md`).
+mod clipboard;
 mod migrate;
 
+pub use clipboard::{GEOMETRY_VERSION, geometry_from_text, geometry_to_text};
 pub use migrate::{FORMAT_VERSION, MIGRATIONS, Step, migrate};
 use serde::Serialize;
 use sketchcraft_doc::Project;
