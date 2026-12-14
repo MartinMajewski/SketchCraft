@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Revised SVG specification approved by the user
+**Status**: Implemented
 
 **Input**: Add icons that distinguish groups, layers and geometry components in the scene tree.
 

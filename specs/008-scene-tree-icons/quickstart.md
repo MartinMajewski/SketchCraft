@@ -66,3 +66,15 @@ The effective render scales were 2 and 1 physical pixels per egui point. Each sc
 | `cargo test -p sketchcraft-ui-egui` | Pass, 91 tests |
 | `scripts/third-party-licenses.sh --check` | Pass |
 | `cargo run -p sketchcraft` | Pass, native desktop procedure |
+
+## Independent review
+
+The reviewer checked the four feature commits from `235a9f8` through `3fb7dea` against the approved design. All 26 tasks have completion marks.
+
+- The reviewer inspected all eight SVG masters and all six native captures above. At both densities, the folder tab and sheet fold identify the tree roles. The five geometry shapes retain distinct silhouettes. The Line endpoints, open Arc and closed Circle remain visible at 1×.
+- The generic master shows an open three-point chain. The raster tests cover its margins and mask at both densities. The current model has dedicated images for every geometry type.
+- A fresh desktop run opened Mounting plate. A disclosure click showed the four children of Holes. A click on the Circle image selected Hole A. A click on the next name selected Hole B. After collapse, Properties still showed Hole B.
+- The panel tests confirmed the accessible name, a single focusable label, separate controls, inherited states and source restrictions. The two refusal captures used the temporary pointer input described above.
+- Source inspection confirmed per-context texture reuse, density changes, generic fallback and the text action after image failure. The implementation uses L5 for all icon logic.
+- All eight asset paths and licence identifiers match ATTRIBUTION.md, LICENSE-BRAND and NOTICE. The generated dependency licence check passed.
+- The format and Clippy checks passed. All 148 workspace tests passed. The separate UI run passed all 91 tests.
