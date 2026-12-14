@@ -590,6 +590,64 @@ mod tests {
     }
 
     #[test]
+    fn counts_follow_sketch_edits_and_a_new_layer_starts_closed() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        let outline = panel.layer("Outline");
+        let holes = panel.layer("Holes");
+        let count = panel.tab.project.pages[0]
+            .layer(outline)
+            .unwrap()
+            .sketch
+            .elements
+            .len();
+        panel.control("Outline", &count.to_string());
+        panel.control("Holes", "4");
+        let add_line = |panel: &mut Panel, y, name: &str| {
+            let sketchcraft_doc::Project { pages, ids, .. } = &mut panel.tab.project;
+            let layer = pages[0].layer_mut(outline).unwrap();
+            let id = layer
+                .sketch
+                .add_line(
+                    ids,
+                    sketchcraft_geom::Point::new(0.0, y),
+                    sketchcraft_geom::Point::new(10.0, y),
+                )
+                .unwrap();
+            layer.sketch.element_mut(id).unwrap().name = name.into();
+            panel.refresh();
+        };
+
+        let first = "First added line";
+        add_line(&mut panel, 40.0, first);
+        panel.control("Outline", &(count + 1).to_string());
+        assert_eq!(panel.labels(first).count(), 0);
+        panel.press(panel.control("Outline", "▸"));
+        assert_eq!(panel.labels(first).count(), 1);
+        let second = "Second added line";
+        add_line(&mut panel, 50.0, second);
+        panel.control("Outline", &(count + 2).to_string());
+        assert_eq!(panel.labels(second).count(), 1);
+        panel.control("Holes", "4");
+        panel.control("Holes", "▸");
+        assert_eq!(panel.labels("Hole A").count(), 0);
+        assert!(panel.control("Outline", "▾").x < panel.control(second, "👁").x);
+        assert!(panel.pos("Holes").y < panel.pos("Outline").y);
+
+        let previous_count = panel.tab.project.pages[0].layers().len();
+        panel.press(panel.pos("+"));
+        let new_name = format!("Layer {}", previous_count + 1);
+        panel.control(&new_name, "0");
+        panel.control(&new_name, "▸");
+        assert_eq!(
+            panel.tab.project.pages[0].layers().len(),
+            previous_count + 1
+        );
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.expanded_layers, BTreeSet::from([outline]));
+        assert!(!panel.tab.expanded_layers.contains(&holes));
+    }
+
+    #[test]
     fn a_group_holds_layers_in_nested_groups() {
         let mut ids = Ids::default();
         let inner = Layer::new(&mut ids, "inner");

@@ -23,9 +23,9 @@ Use the approved [specification](spec.md), [plan](plan.md) and [panel contract](
 
 **Independent check (SC-003).** Complete three Line operations on a collapsed layer. Verify three additional items, the same active layer, the same layer order and the original disclosure states.
 
-- [ ] T007 [P] [US2] Exercise completed and cancelled Line operations through the existing placement path in `crates/ui-egui/src/lib.rs`. Check the active sketch, layer IDs, order, selection and disclosure after each operation.
-- [ ] T008 [P] [US2] Test live counts and child rows in `crates/ui-egui/src/layers.rs`. Cover open and collapsed layers after sketch edits. Exercise Add layer and verify one new collapsed header with zero items.
-- [ ] T009 [US2] Verify both story checks in `specs/007-layer-tree-contents/quickstart.md` against the panel implementation. Correct any row or count defect in `crates/ui-egui/src/layers.rs`. Run `cargo test -p sketchcraft-ui-egui`.
+- [X] T007 [P] [US2] Exercise completed and cancelled Line operations through the existing placement path in `crates/ui-egui/src/lib.rs`. Check the active sketch, layer IDs, order, selection and disclosure after each operation.
+- [X] T008 [P] [US2] Test live counts and child rows in `crates/ui-egui/src/layers.rs`. Cover open and collapsed layers after sketch edits. Exercise Add layer and verify one new collapsed header with zero items.
+- [X] T009 [US2] Verify both story checks in `specs/007-layer-tree-contents/quickstart.md` against the panel implementation. Correct any row or count defect in `crates/ui-egui/src/layers.rs`. Run `cargo test -p sketchcraft-ui-egui`.
 
 ## Phase 5 — Workspace checks and desktop evidence
 

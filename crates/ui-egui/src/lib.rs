@@ -1293,6 +1293,66 @@ mod tests {
         assert!(!reopened.changed());
     }
 
+    #[test]
+    fn line_placement_only_adds_elements_to_the_active_sketch() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let target = layer_id(&app.tabs[0], 0, "Outline");
+        let holes = layer_id(&app.tabs[0], 0, "Holes");
+        let order = |tab: &Tab| {
+            tab.project.pages[0]
+                .layers()
+                .iter()
+                .map(|view| view.layer.id)
+                .collect::<Vec<_>>()
+        };
+        let tab = &mut app.tabs[0];
+        let before = tab.project.clone();
+        let layer_order = order(tab);
+        let base = before.pages[0].layer(target).unwrap().sketch.elements.len();
+        let element = before.pages[0].layer(target).unwrap().sketch.elements[0].id;
+        tab.expanded_layers.insert(holes);
+        let selected = ElementRef {
+            layer: target,
+            element,
+        };
+        tab.selection.push(selected);
+        let check = |app: &SketchApp, added, selection: &[ElementRef]| {
+            let tab = &app.tabs[0];
+            assert_eq!(tab.active_layer(), Some(target));
+            assert_eq!(order(tab), layer_order);
+            assert_eq!(tab.expanded_layers, BTreeSet::from([holes]));
+            assert_eq!(tab.selection, selection);
+            for &id in &layer_order {
+                let layer = tab.project.pages[0].layer(id).unwrap();
+                if id == target {
+                    assert_eq!(layer.sketch.elements.len(), base + added);
+                } else {
+                    assert_eq!(Some(layer), before.pages[0].layer(id));
+                }
+            }
+        };
+        for index in 0..3 {
+            let y = index as f64 + 40.0;
+            app.ribbon.start_command(LINE);
+            app.sync_line_tool();
+            app.place_line_point(Point::new(0.0, y));
+            check(&app, index, &[selected]);
+            app.place_line_point(Point::new(10.0, y));
+            check(&app, index + 1, &[selected]);
+        }
+        let before_cancel = app.tabs[0].project.clone();
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(Point::new(0.0, 60.0));
+        app.stop_tool();
+        assert_eq!(app.tabs[0].project, before_cancel);
+        check(&app, 3, &[selected]);
+
+        select(&mut app.tabs[0].selection, None, false);
+        check(&app, 3, &[]);
+    }
+
     fn line_on_reference(ctx: &egui::Context) -> SketchApp {
         let mut app = SketchApp::new(ctx, None);
         app.activate_project(2);
