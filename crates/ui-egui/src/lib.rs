@@ -703,7 +703,7 @@ impl eframe::App for SketchApp {
         menu_bar::about(&ctx, &mut self.about_open);
         self.show_modal(&ctx);
         self.sync_line_tool();
-        self.update_sketch_lock();
+        self.update_sketch_access();
         let canvas_blocked = menu_open || search_open || self.about_open || self.modal.is_some();
         let delete = !menu_open
             && !typing
@@ -893,11 +893,18 @@ impl SketchApp {
         }
     }
 
-    fn update_sketch_lock(&mut self) {
-        self.ribbon.sketch_locked = self
+    fn update_sketch_access(&mut self) {
+        let layer = self
             .line_target()
-            .is_some_and(|target| self.line_access(target) == Access::Locked);
-        if !self.ribbon.sketch_locked && self.ribbon.notice.as_deref() == Access::Locked.reason() {
+            .and_then(|target| target.layer_view(self.line_page(target)?));
+        let locked = layer.is_some_and(|view| view.locked);
+        let hidden = layer.is_some_and(|view| !view.visible);
+        self.ribbon.sketch_locked = locked;
+
+        let notice = self.ribbon.notice.as_deref();
+        let stale_lock = !locked && notice == Access::Locked.reason();
+        let stale_hidden = !hidden && notice == Access::Hidden.reason();
+        if stale_lock || stale_hidden {
             self.ribbon.notice = None;
         }
     }
@@ -1207,38 +1214,62 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
 
-    #[test]
-    fn line_lock_notice_clears_after_the_parent_group_unlocks() {
-        use sketchcraft_doc::LayerNode;
-
-        let ctx = egui::Context::default();
-        let mut app = SketchApp::new(&ctx, None);
+    fn line_on_reference(ctx: &egui::Context) -> SketchApp {
+        let mut app = SketchApp::new(ctx, None);
         app.activate_project(2);
         let tab = &mut app.tabs[2];
         let layer = layer_id(tab, 0, "Centre lines");
         let page = &tab.project.pages[0];
         tab.active_layers.insert(page.id, layer);
-        let set_reference_lock = |app: &mut SketchApp, locked| {
-            let reference = app.tabs[2].project.pages[0]
-                .layers
-                .iter_mut()
-                .find_map(|node| match node {
-                    LayerNode::Group(group) if group.name == "Reference" => Some(group),
-                    _ => None,
-                })
-                .unwrap();
-            reference.visible = true;
-            reference.locked = locked;
-        };
-
-        set_reference_lock(&mut app, false);
-        app_frame(&mut app, &ctx, None);
+        set_reference_access(&mut app, true, false);
+        app_frame(&mut app, ctx, None);
         app.ribbon.start_command(LINE);
         app.sync_line_tool();
         app.place_line_point(Point::default());
         assert!(app.line_tool.is_some());
+        app
+    }
 
-        set_reference_lock(&mut app, true);
+    fn set_reference_access(app: &mut SketchApp, visible: bool, locked: bool) {
+        use sketchcraft_doc::LayerNode;
+
+        let reference = app.tabs[2].project.pages[0]
+            .layers
+            .iter_mut()
+            .find_map(|node| match node {
+                LayerNode::Group(group) if group.name == "Reference" => Some(group),
+                _ => None,
+            })
+            .unwrap();
+        reference.visible = visible;
+        reference.locked = locked;
+    }
+
+    #[test]
+    fn line_hidden_notice_clears_after_the_parent_group_becomes_visible() {
+        let ctx = egui::Context::default();
+        let mut app = line_on_reference(&ctx);
+        set_reference_access(&mut app, false, false);
+        app_frame(&mut app, &ctx, None);
+        app_frame(&mut app, &ctx, None);
+        assert!(app.line_tool.is_none());
+        assert_eq!(
+            app.ribbon.notice.as_deref(),
+            Some("The active layer is hidden.")
+        );
+
+        set_reference_access(&mut app, true, false);
+        app_frame(&mut app, &ctx, None);
+        assert!(app.line_tool.is_none());
+        assert_eq!(app.ribbon.notice, None);
+    }
+
+    #[test]
+    fn line_lock_notice_clears_after_the_parent_group_unlocks() {
+        let ctx = egui::Context::default();
+        let mut app = line_on_reference(&ctx);
+
+        set_reference_access(&mut app, true, true);
         app_frame(&mut app, &ctx, None);
         assert!(app.line_tool.is_none());
         assert!(app.ribbon.sketch_locked);
@@ -1247,7 +1278,7 @@ mod tests {
             Some("The active layer is locked.")
         );
 
-        set_reference_lock(&mut app, false);
+        set_reference_access(&mut app, true, false);
         app_frame(&mut app, &ctx, None);
         assert!(!app.ribbon.sketch_locked);
         assert!(app.line_tool.is_none());

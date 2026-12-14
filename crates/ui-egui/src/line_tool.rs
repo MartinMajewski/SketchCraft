@@ -1,5 +1,5 @@
 use crate::Tab;
-use sketchcraft_doc::{Id, LayerNode, Page};
+use sketchcraft_doc::{Id, LayerNode, LayerView, Page};
 use sketchcraft_geom::Point;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,15 +26,17 @@ impl LineTarget {
         })
     }
 
-    pub fn access(self, page: &Page) -> Access {
+    pub fn layer_view(self, page: &Page) -> Option<LayerView<'_>> {
         if page.id != self.page_id {
-            return Access::Missing;
+            return None;
         }
-        match page
-            .layers()
+        page.layers()
             .into_iter()
             .find(|v| v.layer.id == self.layer_id)
-        {
+    }
+
+    pub fn access(self, page: &Page) -> Access {
+        match self.layer_view(page) {
             Some(v) if v.locked => Access::Locked,
             Some(v) if v.visible => Access::Editable,
             Some(_) => Access::Hidden,
