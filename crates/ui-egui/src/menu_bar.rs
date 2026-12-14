@@ -11,6 +11,7 @@ pub enum MenuAction {
     Open,
     Save,
     SaveAs,
+    DeletePage,
     CloseProject,
     Quit,
 }
@@ -90,6 +91,8 @@ pub const MENUS: &[Menu] = &[
             SEP,
             cmd("Project Settings", None, None),
             SEP,
+            cmd("Delete Current Page", Some(DeletePage), None),
+            SEP,
             cmd("Close Project", Some(CloseProject), Some(Key::W)),
         ],
     },
@@ -107,8 +110,11 @@ pub const MENUS: &[Menu] = &[
     },
 ];
 
+/// Why an enabled command is disabled now, if it is. The caller knows the state.
+pub type Disabled<'a> = &'a dyn Fn(MenuAction) -> Option<&'static str>;
+
 /// The menu bar. The result is the command that the user selected in this frame.
-pub fn show(ui: &mut egui::Ui) -> Option<MenuAction> {
+pub fn show(ui: &mut egui::Ui, disabled: Disabled<'_>) -> Option<MenuAction> {
     let mut action = None;
     egui::MenuBar::new().ui(ui, |ui| {
         for (i, menu) in MENUS.iter().enumerate() {
@@ -118,20 +124,27 @@ pub fn show(ui: &mut egui::Ui) -> Option<MenuAction> {
             } else {
                 RichText::new(menu.title)
             };
-            ui.menu_button(title, |ui| add_entries(ui, menu.entries, &mut action));
+            ui.menu_button(title, |ui| {
+                add_entries(ui, menu.entries, disabled, &mut action)
+            });
         }
     });
     action
 }
 
-fn add_entries(ui: &mut egui::Ui, entries: &[Entry], action: &mut Option<MenuAction>) {
+fn add_entries(
+    ui: &mut egui::Ui,
+    entries: &[Entry],
+    disabled: Disabled<'_>,
+    action: &mut Option<MenuAction>,
+) {
     for entry in entries {
         match entry {
             Entry::Separator => {
                 ui.separator();
             }
             Entry::Submenu { label, entries } => {
-                ui.menu_button(*label, |ui| add_entries(ui, entries, action));
+                ui.menu_button(*label, |ui| add_entries(ui, entries, disabled, action));
             }
             Entry::Command {
                 label,
@@ -142,7 +155,12 @@ fn add_entries(ui: &mut egui::Ui, entries: &[Entry], action: &mut Option<MenuAct
                 if let Some(s) = shortcut {
                     button = button.shortcut_text(ui.ctx().format_shortcut(s));
                 }
-                if ui.add(button).clicked() {
+                let why = disabled(*a);
+                if ui
+                    .add_enabled(why.is_none(), button)
+                    .on_disabled_hover_text(why.unwrap_or_default())
+                    .clicked()
+                {
                     *action = Some(*a);
                     ui.close();
                 }
@@ -244,7 +262,7 @@ mod tests {
             got,
             [
                 "◆ SketchCraft: About | - | Settings | Update | - | Quit",
-                "Project: New | Open… | Open Recent > No recent projects | - | Save | Save As… | - | Project Settings | - | Close Project",
+                "Project: New | Open… | Open Recent > No recent projects | - | Save | Save As… | - | Project Settings | - | Delete Current Page | - | Close Project",
                 "View: Coming later",
                 "Window: Coming later",
                 "Help: Coming later",
@@ -267,6 +285,7 @@ mod tests {
                 ("Open…", Open),
                 ("Save", Save),
                 ("Save As…", SaveAs),
+                ("Delete Current Page", DeletePage),
                 ("Close Project", CloseProject)
             ]
         );

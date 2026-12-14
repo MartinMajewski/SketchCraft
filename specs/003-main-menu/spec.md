@@ -83,7 +83,7 @@ The menu bar shows View, Window and Help. Their content comes in later specifica
 - **FR-001a**: The title of the SketchCraft menu MUST show the current SketchCraft logo, the "◆ SketchCraft" mark in the accent colour. The project tab bar MUST NOT show this mark. (User decision.)
 - **FR-002**: The menu bar MUST show these menus in this sequence: SketchCraft, Project, View, Window, Help.
 - **FR-003**: The SketchCraft menu MUST contain these commands in this sequence: About, a separator, Settings, Update, a separator, Quit.
-- **FR-004**: The Project menu MUST contain these commands in this sequence: New, Open, Open Recent, a separator, Save, Save As, a separator, Project Settings, a separator, Close Project. (Spec 004 added Save and Save As.)
+- **FR-004**: The Project menu MUST contain these commands in this sequence: New, Open, Open Recent, a separator, Save, Save As, a separator, Project Settings, a separator, Delete Current Page, a separator, Close Project. (Spec 004 added Save, Save As and Delete Current Page.)
 - **FR-005**: Open Recent MUST be a submenu. While no saved project exists, it MUST show one disabled entry "No recent projects".
 - **FR-006**: View, Window and Help MUST each contain one disabled entry "Coming later".
 - **FR-007**: A command without a function in this feature MUST show as disabled with the text "Coming later". These commands are Settings, Update and Project Settings. (Spec 004 enabled Open.) Open Recent is a submenu (FR-005). A later specification delivers the project file with save, open and the recent list. (User decision.)

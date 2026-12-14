@@ -259,11 +259,41 @@ impl Project {
         self.pages.push(page);
         self.pages.len() - 1
     }
+
+    /// Deletes the page at `index` with its layers and sketches. Refuses the last page (FR-041).
+    pub fn delete_page(&mut self, index: usize) -> Result<(), SketchError> {
+        if self.pages.len() < 2 {
+            return Err(SketchError::BadValue(
+                "A project must have one or more pages.",
+            ));
+        }
+        if index >= self.pages.len() {
+            return Err(SketchError::BadValue("The page does not exist."));
+        }
+        self.pages.remove(index);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delete_page_keeps_one_or_more_pages() {
+        let mut p = Project::sample("t");
+        let second = p.pages[1].id;
+        p.delete_page(0).unwrap();
+        assert_eq!(p.pages.len(), 1);
+        assert_eq!(p.pages[0].id, second);
+        let before = p.clone();
+        assert!(p.delete_page(0).is_err());
+        assert_eq!(p, before);
+        let mut p = Project::sample("t");
+        let before = p.clone();
+        assert!(p.delete_page(5).is_err());
+        assert_eq!(p, before);
+    }
 
     #[test]
     fn extent_covers_sheet() {

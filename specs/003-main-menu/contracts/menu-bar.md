@@ -30,6 +30,8 @@ The title of the SketchCraft menu is the logo "◆ SketchCraft" (FR-001a). The s
 | *separator* | | |
 | Project Settings | Later | — |
 | *separator* | | |
+| Delete Current Page | enabled with 2 or more pages; disabled while a layer tool is active (spec 004) | — |
+| *separator* | | |
 | Close Project | enabled | `Cmd/Ctrl+W` |
 
 ## View, Window, Help

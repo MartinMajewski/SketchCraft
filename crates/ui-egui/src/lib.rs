@@ -175,6 +175,24 @@ pub(crate) fn lock_reason(
     }
 }
 
+/// Why Delete This Page and Delete Current Page are disabled, if they are (FR-041, FR-070).
+pub(crate) fn delete_page_lock(pages: usize, tool: Option<ToolKind>) -> Option<&'static str> {
+    (pages < 2)
+        .then_some("A project must have one or more pages.")
+        .or_else(|| lock_reason(tool, false, Guarded::PageChange))
+}
+
+/// The current page after the delete of page `deleted` of `len` pages. If the current page is
+/// deleted, the next page becomes current, else the previous one (US5 scenario 3).
+fn page_after_delete(current: usize, deleted: usize, len: usize) -> usize {
+    match current.cmp(&deleted) {
+        std::cmp::Ordering::Less => current,
+        std::cmp::Ordering::Greater => current - 1,
+        std::cmp::Ordering::Equal if deleted + 1 < len => deleted,
+        std::cmp::Ordering::Equal => deleted.saturating_sub(1),
+    }
+}
+
 /// The one modal window that is open (contracts/ui-changes.md, Modal windows). Esc and a click
 /// outside do the same as Cancel.
 pub(crate) enum Modal {
@@ -192,6 +210,11 @@ pub(crate) enum Modal {
     },
     /// Quit with projects that have changes that are not saved (research D15).
     ConfirmQuit,
+    /// Delete page `page` of tab `tab` (FR-040).
+    ConfirmDeletePage {
+        tab: usize,
+        page: usize,
+    },
     /// Save over a file of an older format version (FR-054).
     ConfirmUpgrade {
         tab: usize,
@@ -355,6 +378,14 @@ impl SketchApp {
             SaveAs => {
                 self.save_or_report(self.active, true);
             }
+            DeletePage => {
+                if let Some(t) = self.tabs.get(self.active) {
+                    self.modal = Some(Modal::ConfirmDeletePage {
+                        tab: self.active,
+                        page: t.page,
+                    });
+                }
+            }
             CloseProject => self.request_close(self.active),
             // The close request comes back in the next frame and asks for changes (research
             // D15). eframe saves the preferences when the window closes (FR-010).
@@ -508,7 +539,18 @@ impl eframe::App for SketchApp {
                     .inner_margin(Margin::symmetric(8, 0)),
             )
             .exact_size(MENU_HEIGHT)
-            .show(ui, |ui| action = menu_bar::show(ui));
+            .show(ui, |ui| {
+                let pages = self
+                    .tabs
+                    .get(self.active)
+                    .map_or(0, |t| t.project.pages.len());
+                let tool = self.blocked();
+                let disabled = |a| match a {
+                    menu_bar::MenuAction::DeletePage => delete_page_lock(pages, tool),
+                    _ => None,
+                };
+                action = menu_bar::show(ui, &disabled);
+            });
         if let Some(action) = action {
             self.apply(action, &ctx);
         }
@@ -601,9 +643,13 @@ impl eframe::App for SketchApp {
                 Err(e) => self.modal = Some(Modal::Error(e.to_string())),
             }
         }
+        let mut delete_page = None;
         card(&ctx, "page_strip", c.strip, true, |ui| {
-            page_strip::show(ui, tab, blocked)
+            delete_page = page_strip::show(ui, tab, blocked);
         });
+        if let Some(page) = delete_page {
+            self.modal = Some(Modal::ConfirmDeletePage { tab: index, page });
+        }
         // After all panels: the next frame shows the source and its projections together
         // (FR-022, SC-010).
         if let Some(page) = tab.project.pages.get_mut(tab.page)
@@ -697,6 +743,17 @@ impl SketchApp {
                 ),
                 &["Cancel", "Save"],
             ),
+            Modal::ConfirmDeletePage { tab, page } => (
+                format!(
+                    "Delete the page \"{}\"? The page, all its layers and all its sketches go \
+                     away. You cannot undo this.",
+                    self.tabs
+                        .get(*tab)
+                        .and_then(|t| t.project.pages.get(*page))
+                        .map_or("", |p| p.name.as_str())
+                ),
+                &["Cancel", "Delete"],
+            ),
             Modal::Info(text) | Modal::Error(text) => (text.clone(), &["OK"]),
         };
         let response = egui::Modal::new(egui::Id::unique("modal")).show(ctx, |ui| {
@@ -763,6 +820,18 @@ impl SketchApp {
                 }
             }
             (Modal::ConfirmQuit, "Discard All") => self.quit(ctx),
+            (Modal::ConfirmDeletePage { tab, page }, "Delete") => {
+                if let Some(t) = self.tabs.get_mut(tab) {
+                    let len = t.project.pages.len();
+                    match t.project.delete_page(page) {
+                        Ok(()) => {
+                            let current = page_after_delete(t.page, page, len);
+                            t.show_page(current);
+                        }
+                        Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+                    }
+                }
+            }
             (Modal::ConfirmUpgrade { tab }, "Save") => {
                 self.write_or_report(tab, false);
             }
@@ -873,6 +942,29 @@ mod tests {
         assert!(remove_request(&tab, 3).is_none());
         tab.selection = vec![projected, plain];
         assert!(remove_request(&tab, 3).is_none());
+    }
+
+    #[test]
+    fn page_after_delete_picks_next_then_previous() {
+        // The current page is deleted: the next page, else the previous one.
+        assert_eq!(page_after_delete(1, 1, 3), 1);
+        assert_eq!(page_after_delete(2, 2, 3), 1);
+        // A different page is deleted: the current page stays the same page.
+        assert_eq!(page_after_delete(2, 0, 3), 1);
+        assert_eq!(page_after_delete(0, 2, 3), 0);
+    }
+
+    #[test]
+    fn delete_page_lock_for_each_state() {
+        assert_eq!(
+            delete_page_lock(1, None),
+            Some("A project must have one or more pages.")
+        );
+        assert_eq!(delete_page_lock(2, None), None);
+        assert_eq!(
+            delete_page_lock(2, Some(ToolKind::Project)),
+            Some("Stop the active tool first.")
+        );
     }
 
     #[test]

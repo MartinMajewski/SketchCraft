@@ -179,10 +179,10 @@
 
 **Independent Test**: Add a page, delete it with the context menu. Cancel leaves it. With one page, both commands are disabled.
 
-- [ ] T042 [US5] In `crates/doc/src/lib.rs`, add `Project::delete_page(index) -> Result<(), SketchError>`. It refuses the last page (FR-041, data-model.md `Project.pages`). Add tests: delete works; last page refused and project equal.
-- [ ] T043 [US5] In `crates/ui-egui/src/menu_bar.rs`, add Delete Current Page in its own section (contracts/ui-changes.md, Project menu) and the action `DeletePage`. Change `show` so that the caller gives the enabled state of an action (disabled with 1 page, and with "Stop the active tool first." while `blocked()`, FR-070). Update the menu tests and `specs/003-main-menu/contracts/menu-bar.md` in the same commit.
-- [ ] T044 [US5] In `crates/ui-egui/src/page_strip.rs`, add the context menu on each page tab with Delete This Page (disabled with 1 page). Both commands open `Modal::ConfirmDeletePage` in `crates/ui-egui/src/lib.rs` (contracts/ui-changes.md text). Delete: the next page becomes current, else the previous one (US5 scenario 3). Put this choice into `fn page_after_delete(deleted: usize, len: usize) -> usize` with a unit test; clear the selection. Delete This Page is disabled while `blocked()` (FR-070).
-- [ ] T045 [US5] Run the app. Do manual check 8 of quickstart.md. Count the clicks: a maximum of 3 (SC-009).
+- [x] T042 [US5] In `crates/doc/src/lib.rs`, add `Project::delete_page(index) -> Result<(), SketchError>`. It refuses the last page (FR-041, data-model.md `Project.pages`). Add tests: delete works; last page refused and project equal.
+- [x] T043 [US5] In `crates/ui-egui/src/menu_bar.rs`, add Delete Current Page in its own section (contracts/ui-changes.md, Project menu) and the action `DeletePage`. Change `show` so that the caller gives the enabled state of an action (disabled with 1 page, and with "Stop the active tool first." while `blocked()`, FR-070). Update the menu tests and `specs/003-main-menu/contracts/menu-bar.md` in the same commit.
+- [x] T044 [US5] In `crates/ui-egui/src/page_strip.rs`, add the context menu on each page tab with Delete This Page (disabled with 1 page). Both commands open `Modal::ConfirmDeletePage` in `crates/ui-egui/src/lib.rs` (contracts/ui-changes.md text). Delete: the next page becomes current, else the previous one (US5 scenario 3). Put this choice into `fn page_after_delete(current: usize, deleted: usize, len: usize) -> usize` (a different deleted page keeps the current page) with a unit test; clear the selection. Delete This Page is disabled while `blocked()` (FR-070).
+- [x] T045 [US5] Run the app. Do manual check 8 of quickstart.md. Count the clicks: a maximum of 3 (SC-009).
 
 **Checkpoint**: US5 complete. Commit.
 
