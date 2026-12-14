@@ -17,6 +17,6 @@ Require the final Line command and an active `LineTool` for Line. For Project, r
 
 If the canvas has no hover position, leave the system cursor unchanged. If the snapped centre falls outside the canvas or under a card, keep the system pointer visible. Do not move the tool point.
 
-Show one cross and one icon. Hide the system pointer while the custom cursor is visible. Place the icon beside the cross. If one side has insufficient space, use the other side when possible. Keep the cross at the tool position.
+Show one cross at the tool point. Hide the system pointer while the cross is visible. Place one tool icon beside the cross wherever it fits. Keep the icon clear of the cross and controls. At a card corner, try a small change to the icon position. If no adjacent position has sufficient space, omit only the icon. Keep the cross at the tool point.
 
 Update the cursor when the tool starts, changes, completes or stops. A new pointer event is unnecessary. The temporary cursor does not change hit tests, previews, selection, placement, pan, zoom or coordinate readout.

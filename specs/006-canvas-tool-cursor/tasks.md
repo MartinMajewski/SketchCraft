@@ -49,12 +49,12 @@ Complete T002 before the first story. Keep all production changes in the UI crat
 - [X] T012 [US2] Preserve `canvas_blocked` in `crates/ui-egui/src/lib.rs`. Check current popups, search results, About, modals and actual card rectangles. Keep gaps available. If a closed control blocks this pass, request a repaint.
 - [X] T013 [US2] Replace the Line marker with one custom cursor in `crates/ui-egui/src/canvas.rs`. Use the catalogue icon and colour tokens from `crates/ui-egui/src/theme.rs`. Measure the icon. Try right, left and other adjacent positions clear of controls and the fixed centre.
 - [X] T014 [US2] Call the canvas paint function from `crates/ui-egui/src/lib.rs` on the canvas layer with the canvas clip rectangle. Hide the system pointer only for a visible custom cursor. Preserve control cursors and the fallback for an obscured or off-canvas centre.
-- [ ] T015 [US2] Run `cargo test -p sketchcraft-ui-egui`. Run desktop checks 2 through 9 in `specs/006-canvas-tool-cursor/quickstart.md` with `cargo run -p sketchcraft`. Save `specs/006-canvas-tool-cursor/screenshot-line.png` with the cross and Line icon.
+- [X] T015 [US2] Run `cargo test -p sketchcraft-ui-egui`. Run desktop checks 2 through 9 in `specs/006-canvas-tool-cursor/quickstart.md` with `cargo run -p sketchcraft`. Save `specs/006-canvas-tool-cursor/screenshot-line.png` with the cross and Line icon.
 
 ## Phase 5 — Workspace checks and evidence
 
 - [X] T016 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from the directory with the root `Cargo.toml`. If `Cargo.lock` changes, regenerate the licence file and run `scripts/third-party-licenses.sh --check`.
-- [ ] T017 Verify SC-001 through SC-005 on the final build. Record the results and both screenshot links in `specs/006-canvas-tool-cursor/quickstart.md`. If capture omits the system pointer, record its observed state. Attach the screenshots to the pull request or commit description.
+- [X] T017 Verify SC-001 through SC-005 on the final build. Record the results and both screenshot links in `specs/006-canvas-tool-cursor/quickstart.md`. If capture omits the system pointer, record its observed state. Attach the screenshots to the pull request or commit description.
 
 ## Dependencies and parallel examples
 

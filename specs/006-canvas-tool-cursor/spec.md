@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Approved on 2026-12-14
+**Status**: Implemented on 2026-12-14
 
 **Input**: Show the standard pointer for idle work and selection. Show a precision cross and the active tool's icon during a tool operation.
 
@@ -53,7 +53,7 @@ The user wants to identify the active tool and see the position that the tool wi
 ### Functional Requirements
 
 - **FR-001** — The canvas must show the standard pointer when no tool accepts canvas input. This applies before, during and after a selection click.
-- **FR-002** — When a tool accepts canvas input, the canvas must show one precision cross and the tool's existing icon beside it. A standard pointer must not appear at the same time.
+- **FR-002** — When a tool accepts canvas input, the canvas must show one precision cross at the tool point. The canvas must show the tool's existing icon beside the cross wherever it fits. If no adjacent position has sufficient space, the canvas must omit only the icon. A standard pointer must not appear at the same time.
 - **FR-003** — The centre of the precision cross must show the position that the tool uses. For Line, the cross must agree with the preview, grid snap and point placement.
 - **FR-004** — Cursor feedback must change when a tool starts, changes, completes or stops. The user must not need to move the pointer to see the change.
 - **FR-005** — The cross and icon must appear only where the canvas accepts input for the tool. Cards, menus and dialogs must use their usual cursors.

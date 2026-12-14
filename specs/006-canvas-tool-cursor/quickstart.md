@@ -33,7 +33,7 @@ cargo test --workspace
 
 Compare the results with SC-001 through SC-005 in the [specification](spec.md). Add screenshot links to the feature evidence.
 
-## Desktop results for a845a40
+## Desktop results for d1beb87
 
 The review used a temporary copy of the Mounting plate sample on macOS. Foreground captures include the system pointer. The window measured 2006 by 1254 points.
 
@@ -43,7 +43,7 @@ The review used a temporary copy of the Mounting plate sample on macOS. Foregrou
 | SC-002 | Pass. With snap on, the [Line preview](screenshot-line.png) ended at X 170 mm and Y 125 mm. Both snap states placed the second point at the preview end. Pan and zoom kept the first point fixed relative to the geometry. |
 | SC-003 | Pass. The Line and [Project icons](screenshot-project.png) matched the ribbon. Project used the raw pointer for the Construction candidate with grid snap on. Insert and Project without a source kept the standard pointer. |
 | SC-004 | Pass. Line completion, Escape and Project completion restored the pointer without movement. Search started Line and replaced it with Project at the same pointer position. |
-| SC-005 | Partial. The icon moved left at the [right edge](screenshot-edge.png). The Layers card, [menu](screenshot-menuverify.png), search results and hidden layer dialog suppressed the custom cursor. The cross passed check 8. The icon still disappears near the corner. |
+| SC-005 | Pass. The icon moved left at the [right edge](screenshot-edge.png). The Layers card, [menu](screenshot-menuverify.png), search results and hidden layer dialog suppressed the custom cursor. Both positions at the Layers corner passed check 8. |
 
 Cancel kept Line inactive on the hidden layer. Show started Line. The source review found no change to the model, snap calculation, candidate hit test or placement rules.
 
@@ -58,18 +58,16 @@ Cancel kept Line inactive on the hidden layer. Show started Line. The source rev
 
 The cross stayed at the first point. The system pointer disappeared. The page strip showed X −26.24 mm and Y 214.19 mm. The line properties showed X −26.243 mm and Y 214.187 mm. These values agree at the display precision.
 
-### Open defect — Medium severity — FR-002 and FR-006
+### Layers corner — FR-002 and FR-006 verified
 
-With Snap grid off, move Line along the same gap toward the right edge of Layers.
+With Snap grid off, move Line along the gap toward the right edge of Layers.
 
-- At [window position (258, 214)](screenshot-gap-258.png), only the cross appears. Two separate trials gave this result.
-- At [window position (260, 214)](screenshot-gap-260.png), the icon appears below and to the right of the cross.
-- The second icon position also clears the first cross and both cards. The first position has room for the icon.
+- At [window position (258, 214)](screenshot-gap-258.png), the icon moved past the corner of Layers.
+- At [window position (260, 214)](screenshot-gap-260.png), the icon also appeared below and to the right of the cross.
+- At (200, 214), the gap had insufficient space for the icon. Only the cross appeared.
 
-In `crates/ui-egui/src/canvas.rs`, `icon_rect` tests eight positions with a fixed offset. If all fail, `CursorDisplay::paint` omits the icon. The regression test checks the cross when no icon fits. It does not check the corner where a small offset permits the icon.
-
-FR-006 permits a limit at a canvas edge. FR-002 and the [contract](contracts/canvas-cursor.md) require the icon beside the cross. Neither defines an exception for a gap between cards. Keep T015 and T017 open until the corner passes and the no-space case agrees with the contract.
+At all three positions, the cross stayed at the tool point. The icon cleared both cards where it fit. The system pointer returned over the Layers card. The tests `icon_fits_beside_the_layers_corner` and `narrow_card_gap_keeps_the_cross_when_the_icon_cannot_fit` cover these cases.
 
 ## Automated results
 
-The format check and Clippy passed. All 76 UI tests and all 133 workspace tests passed. The dependency lock file did not change.
+The format check and strict Clippy check passed. All 77 UI tests and all 134 workspace tests passed. The dependency lock file did not change.
