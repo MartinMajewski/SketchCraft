@@ -1,5 +1,6 @@
 use crate::Tab;
 use sketchcraft_doc::{Id, Page};
+use sketchcraft_geom::Point;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LineTarget {
@@ -42,8 +43,91 @@ impl LineTarget {
     }
 }
 
+pub const LINE: &str = "Line";
+
+pub struct LineTool {
+    pub target: LineTarget,
+    first: Option<Point>,
+    retry: bool,
+}
+
+impl LineTool {
+    pub fn new(target: LineTarget) -> Self {
+        Self {
+            target,
+            first: None,
+            retry: false,
+        }
+    }
+
+    pub fn place(&mut self, position: Point) -> Option<[Point; 2]> {
+        match self.first {
+            None => {
+                self.first = Some(position);
+                None
+            }
+            Some(first) if first == position => {
+                self.retry = true;
+                None
+            }
+            Some(first) => Some([first, position]),
+        }
+    }
+
+    pub fn preview(&self, cursor: Point) -> Option<[Point; 2]> {
+        Some([self.first?, cursor])
+    }
+
+    pub fn prompt(&self) -> &'static str {
+        if self.retry {
+            "Click a different second point. Press Escape to cancel."
+        } else if self.first.is_some() {
+            "Click the second point. Press Escape to cancel."
+        } else {
+            "Click the first point. Press Escape to cancel."
+        }
+    }
+}
+
+impl Access {
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Editable => None,
+            Self::Hidden => Some("The active layer is hidden."),
+            Self::Locked => crate::lock_reason(None, true, crate::Guarded::SketchTool),
+            Self::Missing => Some("The active layer is unavailable."),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn prompts_preview_retry_and_completion_use_the_first_point() {
+        let tab = Tab::new(Project::new("Test"));
+        let mut tool = LineTool::new(LineTarget::active(0, &tab).unwrap());
+        let a = Point::new(-1.0, 3.0);
+        let b = Point::new(2.0, -4.0);
+        assert_eq!(
+            tool.prompt(),
+            "Click the first point. Press Escape to cancel."
+        );
+        assert_eq!(tool.preview(b), None);
+        assert_eq!(tool.place(a), None);
+        assert_eq!(
+            tool.prompt(),
+            "Click the second point. Press Escape to cancel."
+        );
+        assert_eq!(tool.preview(b), Some([a, b]));
+        assert_eq!(tool.place(a), None);
+        assert_eq!(
+            tool.prompt(),
+            "Click a different second point. Press Escape to cancel."
+        );
+        assert_eq!(tool.place(b), Some([a, b]));
+    }
+
     use super::*;
     use sketchcraft_doc::{Group, LayerNode, Project};
 

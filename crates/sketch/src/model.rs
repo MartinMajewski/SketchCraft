@@ -284,6 +284,30 @@ impl Sketch {
         Ok(id)
     }
 
+    /// Adds two free points and their line as one change.
+    pub fn add_line(&mut self, ids: &mut Ids, a: Point, b: Point) -> Result<Id, SketchError> {
+        finite(a)?;
+        finite(b)?;
+        if a == b {
+            return Err(SketchError::BadValue(
+                "The line needs two different points.",
+            ));
+        }
+        ids.next.checked_add(3).ok_or(SketchError::BadValue(
+            "The project has no space for three new IDs.",
+        ))?;
+
+        let mut next = ids.clone();
+        let mut records = Self::default();
+        let a = records.add_point(&mut next, a)?;
+        let b = records.add_point(&mut next, b)?;
+        let line = records.add_element(&mut next, "Line", Shape::Line { a, b })?;
+        self.points.append(&mut records.points);
+        self.elements.append(&mut records.elements);
+        *ids = next;
+        Ok(line)
+    }
+
     pub fn add_element(
         &mut self,
         ids: &mut Ids,
@@ -671,6 +695,57 @@ impl Sketch {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn add_line_publishes_all_three_records_or_none() {
+        let mut sketch = Sketch::default();
+        let mut ids = Ids::default();
+        let a = Point::new(-1.25, 4.0);
+        let b = Point::new(8.125, -3.0);
+        assert_eq!(sketch.add_line(&mut ids, a, b), Ok(Id(3)));
+        assert_eq!(ids.next, 4);
+        assert_eq!(
+            sketch.points,
+            [
+                SketchPoint {
+                    id: Id(1),
+                    pos: a,
+                    link: None
+                },
+                SketchPoint {
+                    id: Id(2),
+                    pos: b,
+                    link: None
+                },
+            ]
+        );
+        assert_eq!(
+            sketch.elements,
+            [Element {
+                id: Id(3),
+                name: "Line".into(),
+                shape: Shape::Line { a: Id(1), b: Id(2) },
+                style: Style::default(),
+                visible: true,
+                locked: false,
+                link: None,
+            }]
+        );
+
+        for (next, end) in [
+            (4, a),
+            (4, Point::new(0.0, f64::NAN)),
+            (4, Point::new(f64::INFINITY, 0.0)),
+            (u64::MAX - 2, b),
+        ] {
+            ids.next = next;
+            let before = sketch.clone();
+            assert!(sketch.add_line(&mut ids, a, end).is_err());
+            assert_eq!(sketch, before);
+            assert_eq!(ids.next, next);
+        }
+    }
+
     use super::*;
 
     /// A square of four lines that share their corners.

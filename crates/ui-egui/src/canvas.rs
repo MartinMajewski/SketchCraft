@@ -1,6 +1,7 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
 use crate::catalogue::{Status, commands_for};
+use crate::line_tool::LineTool;
 use crate::project_tool::{ProjectTool, State};
 use crate::ribbon::RibbonState;
 use crate::{Tab, View, theme::DARK as T};
@@ -265,6 +266,7 @@ pub struct Out {
     /// Enter finishes the Project tool.
     pub finish: bool,
     pub clip: Option<Clip>,
+    pub line_point: Option<Point>,
 }
 
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
@@ -276,6 +278,7 @@ pub fn show(
     clear: Rect,
     menu_open: bool,
     mut project: Option<&mut ProjectTool>,
+    line: Option<&LineTool>,
 ) -> Out {
     let tool = ribbon.tool;
     let active = tab.active_layer();
@@ -457,20 +460,28 @@ pub fn show(
         painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
     }
 
-    let hint = match (tool, project.as_deref()) {
-        (_, Some(p)) if p.source.is_some() => {
+    if let Some(segment) = line.and_then(|line| line.preview(view.cursor_mm?)) {
+        painter.line_segment(
+            segment.map(|p| cam.to_screen(p)),
+            Stroke::new(1.5, T.accent),
+        );
+    }
+
+    let hint = match (tool, project.as_deref(), line) {
+        (_, _, Some(line)) => line.prompt().to_owned(),
+        (_, Some(p), None) if p.source.is_some() => {
             "Project: click geometry to select it, then push Enter. Esc cancels.".to_owned()
         }
-        (_, Some(_)) => {
+        (_, Some(_), None) => {
             "Project: click Choose Sketch, then a layer in the layers panel.".to_owned()
         }
-        (Some(crate::INSERT), None) => {
+        (Some(crate::INSERT), None, None) => {
             "Insert from Sketch: click Choose Page and Sketch, go to a page, then click a layer. \
              Esc cancels."
                 .to_owned()
         }
-        (None, None) => "Click an element to select it.".to_owned(),
-        (Some(t), None) => format!("{t}: placeholder tool"),
+        (None, None, None) => "Click an element to select it.".to_owned(),
+        (Some(t), None, None) => format!("{t}: placeholder tool"),
     };
     painter.text(
         clear.left_top() + vec2(12.0, 10.0),
@@ -479,7 +490,17 @@ pub fn show(
         FontId::proportional(12.0),
         T.text_dim,
     );
-    Out { finish, clip }
+    let line_point = if line.is_some() && !menu_open && response.clicked_by(PointerButton::Primary)
+    {
+        view.cursor_mm
+    } else {
+        None
+    };
+    Out {
+        finish,
+        clip,
+        line_point,
+    }
 }
 
 fn command_key(ui: &egui::Ui, key: egui::Key) -> String {

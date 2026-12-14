@@ -5,7 +5,6 @@ mod cards;
 mod catalogue;
 mod insert_tool;
 mod layers;
-#[cfg(test)]
 mod line_tool;
 mod menu_bar;
 mod page_strip;
@@ -16,7 +15,9 @@ mod search;
 mod theme;
 
 use egui::{Frame, Margin, Panel, RichText};
+use line_tool::{Access, LINE, LineTarget, LineTool};
 use sketchcraft_doc::{ElementRef, Id, Project, SketchError};
+use sketchcraft_geom::Point;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use theme::DARK as T;
@@ -38,7 +39,7 @@ pub struct View {
     /// The canvas size, centre and zoom of the last fit. If the user did not pan or zoom after
     /// it, a new canvas size fits the page again.
     pub fitted: Option<(egui::Vec2, egui::Pos2, f32)>,
-    pub cursor_mm: Option<sketchcraft_geom::Point>,
+    pub cursor_mm: Option<Point>,
 }
 
 impl Default for View {
@@ -319,6 +320,7 @@ pub struct SketchApp {
     quit_confirmed: bool,
     /// The active layer tool and the index of its tab.
     layer_tool: Option<(usize, LayerTool)>,
+    line_tool: Option<LineTool>,
 }
 
 impl SketchApp {
@@ -343,6 +345,7 @@ impl SketchApp {
             modal: None,
             quit_confirmed: false,
             layer_tool: None,
+            line_tool: None,
         }
     }
 
@@ -445,6 +448,7 @@ impl SketchApp {
     /// Stops an active tool with no change, before a close or a quit (spec edge cases).
     fn stop_tool(&mut self) {
         self.ribbon.stop_tool();
+        self.line_tool = None;
         self.drop_layer_tool();
     }
 
@@ -659,6 +663,7 @@ impl eframe::App for SketchApp {
 
         menu_bar::about(&ctx, &mut self.about_open);
         self.show_modal(&ctx);
+        self.sync_line_tool();
         let delete = !menu_open
             && !typing
             && ui
@@ -682,7 +687,15 @@ impl eframe::App for SketchApp {
                 Some((i, LayerTool::Project(t))) if *i == index => Some(t),
                 _ => None,
             };
-            out = canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open, tool);
+            out = canvas::show(
+                ui,
+                tab,
+                &mut self.ribbon,
+                c.clear,
+                menu_open,
+                tool,
+                self.line_tool.as_ref(),
+            );
         });
         let finish = out.finish;
 
@@ -766,6 +779,12 @@ impl eframe::App for SketchApp {
         if let Some(page) = delete_page {
             self.modal = Some(Modal::ConfirmDeletePage { tab: index, page });
         }
+        self.sync_line_tool();
+        if let Some(point) = out.line_point {
+            self.place_line_point(point);
+            ctx.request_repaint();
+        }
+        let tab = &mut self.tabs[self.active];
         // After all panels: the next frame shows the source and its projections together
         // (FR-022, SC-010).
         if let Some(page) = tab.project.pages.get_mut(tab.page)
@@ -826,6 +845,70 @@ impl SketchApp {
             Some(None) => self.ribbon.stop_tool(),
             None => {}
         }
+    }
+
+    fn line_target(&self) -> Option<LineTarget> {
+        LineTarget::active(self.active, self.tabs.get(self.active)?)
+    }
+
+    fn line_access(&self, target: LineTarget) -> Access {
+        self.tabs
+            .get(target.tab)
+            .and_then(|tab| tab.project.pages.get(tab.page))
+            .map_or(Access::Missing, |page| target.access(page))
+    }
+
+    fn stop_line(&mut self, reason: Option<&str>) {
+        self.line_tool = None;
+        if self.ribbon.tool == Some(LINE) {
+            self.ribbon.stop_tool();
+        }
+        if let Some(reason) = reason {
+            self.ribbon.notice = Some(reason.to_owned());
+        }
+    }
+
+    fn sync_line_tool(&mut self) {
+        if self.ribbon.tool != Some(LINE) {
+            self.line_tool = None;
+            return;
+        }
+        self.drop_layer_tool();
+        let target = self.line_target();
+        if let Some(line) = &self.line_tool {
+            let access = self.line_access(line.target);
+            if Some(line.target) != target || access != Access::Editable {
+                self.stop_line(access.reason());
+            }
+        } else if let Some(target) = target {
+            let access = self.line_access(target);
+            if let Some(reason) = access.reason() {
+                self.stop_line(Some(reason));
+            } else {
+                self.line_tool = Some(LineTool::new(target));
+            }
+        } else {
+            self.stop_line(Access::Missing.reason());
+        }
+    }
+
+    fn place_line_point(&mut self, point: Point) {
+        self.sync_line_tool();
+        let Some(tool) = &mut self.line_tool else {
+            return;
+        };
+        let Some([a, b]) = tool.place(point) else {
+            return;
+        };
+        let tab = &mut self.tabs[tool.target.tab];
+        let Project { pages, ids, .. } = &mut tab.project;
+        let layer = tool.target.layer_id;
+        let result = pages
+            .get_mut(tab.page)
+            .and_then(|page| page.layer_mut(layer))
+            .ok_or(SketchError::NotFound(layer))
+            .and_then(|layer| layer.sketch.add_line(ids, a, b));
+        self.stop_line(result.err().map(|error| error.to_string()).as_deref());
     }
 
     fn show_modal(&mut self, ctx: &egui::Context) {
@@ -1018,6 +1101,53 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn line_preserves_selection_and_changes_the_project_only_on_commit() {
+        let mut app = SketchApp::new(&egui::Context::default(), None);
+        let layer = app.tabs[0].active_layer().unwrap();
+        let element = app.tabs[0].project.pages[0]
+            .layer(layer)
+            .unwrap()
+            .sketch
+            .elements[0]
+            .id;
+        let selection = vec![ElementRef { layer, element }];
+        app.tabs[0].selection = selection.clone();
+        let a = Point::new(-6.0, 4.0);
+        let b = Point::new(9.0, 11.0);
+        let saved = sketchcraft_io::to_json(&app.tabs[0].project).unwrap();
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(a);
+        assert_eq!(app.tabs[0].selection, selection);
+        assert!(!app.tabs[0].changed());
+        assert_eq!(
+            sketchcraft_io::to_json(&app.tabs[0].project).unwrap(),
+            saved
+        );
+        app.place_line_point(b);
+        assert!(app.tabs[0].changed());
+        assert_eq!(app.tabs[0].selection, selection);
+        assert!(app.line_tool.is_none());
+        assert!(app.ribbon.tool.is_none());
+    }
+
+    #[test]
+    fn failed_line_stops_and_keeps_the_project() {
+        let mut app = SketchApp::new(&egui::Context::default(), None);
+        app.tabs[0].project.ids.next = u64::MAX;
+        let before = app.tabs[0].project.clone();
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(Point::default());
+        app.place_line_point(Point::new(1.0, 2.0));
+        assert_eq!(app.tabs[0].project, before);
+        assert!(app.line_tool.is_none());
+        assert!(app.ribbon.tool.is_none());
+        assert!(app.ribbon.notice.is_some());
+    }
+
     use super::*;
 
     /// The id of the layer `name` of page `page`.

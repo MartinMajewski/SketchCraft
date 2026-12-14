@@ -592,6 +592,19 @@ fn tooltip(cmd: &Command) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ribbon_and_search_start_line() {
+        let (category, _) = draw();
+        let mut ribbon = RibbonState::default();
+        ribbon.start_command(category.promoted[0]);
+        assert_eq!(ribbon.tool, Some("Line"));
+        ribbon.stop_tool();
+        let hits = search("segment", ribbon.ws());
+        ribbon.start_command(hits[0].command.label);
+        assert_eq!(ribbon.tool, Some("Line"));
+    }
+
     use super::*;
 
     fn draw() -> (&'static Category, String) {
@@ -604,8 +617,8 @@ mod tests {
     #[test]
     fn placeholder_starts_and_escape_stops() {
         let mut s = RibbonState::default();
-        s.start_command("Line");
-        assert_eq!(s.tool, Some("Line"));
+        s.start_command("Rectangle");
+        assert_eq!(s.tool, Some("Rectangle"));
         s.start_command("Trim");
         assert_eq!(s.tool, Some("Trim"));
         s.stop_tool();

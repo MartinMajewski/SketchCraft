@@ -23,19 +23,19 @@ Complete this phase before the first story. The command remains a placeholder un
 
 ### Tests
 
-- [ ] T006 [P] [US1] Test line creation in `crates/sketch/src/model.rs`. Cover equal points, nonfinite coordinates and ID overflow. Compare the sketch and ID source before and after each failure.
-- [ ] T007 [P] [US1] Test the Line status and location in `crates/ui-egui/src/catalogue.rs`. Test the synonym in `crates/ui-egui/src/search.rs`. Use Rectangle for the placeholder test in `crates/ui-egui/src/ribbon.rs`. Test Line activation through the ribbon and search.
-- [ ] T008 [P] [US1] Test both point prompts, preview, retry and completion in `crates/ui-egui/src/line_tool.rs`. Test selection, save status, preview exclusion and failed commits in `crates/ui-egui/src/lib.rs`.
-- [ ] T009 [P] [US1] Test target isolation and `Project::validate` in `crates/doc/src/lib.rs`. Test a format 1 save and open cycle in `crates/io/src/lib.rs`. Compare the complete project and next ID.
+- [X] T006 [P] [US1] Test line creation in `crates/sketch/src/model.rs`. Cover equal points, nonfinite coordinates and ID overflow. Compare the sketch and ID source before and after each failure.
+- [X] T007 [P] [US1] Test the Line status and location in `crates/ui-egui/src/catalogue.rs`. Test the synonym in `crates/ui-egui/src/search.rs`. Use Rectangle for the placeholder test in `crates/ui-egui/src/ribbon.rs`. Test Line activation through the ribbon and search.
+- [X] T008 [P] [US1] Test both point prompts, preview, retry and completion in `crates/ui-egui/src/line_tool.rs`. Test selection, save status, preview exclusion and failed commits in `crates/ui-egui/src/lib.rs`.
+- [X] T009 [P] [US1] Test target isolation and `Project::validate` in `crates/doc/src/lib.rs`. Test a format 1 save and open cycle in `crates/io/src/lib.rs`. Compare the complete project and next ID.
 
 ### Implementation
 
-- [ ] T010 [US1] Add `Sketch::add_line` in `crates/sketch/src/model.rs`. Follow the [mutation contract](data-model.md#mutation-contract) and the [SketchPoint.id, SketchPoint.pos, SketchPoint.link and Ids.next rules](data-model.md#permanent-records). Apply the [Element.id, Element.name, Element.style, Element.shape, Shape::Line.a and Shape::Line.b rules](data-model.md#permanent-records). Apply the [Element.visible, Element.locked and Element.link rules](data-model.md#permanent-records).
-- [ ] T011 [US1] Implement the [LineTool.first rule](data-model.md#temporary-state-in-the-user-interface) and the [point transitions](data-model.md#state-transitions) in `crates/ui-egui/src/line_tool.rs`. Keep the first point on a retry.
-- [ ] T012 [US1] Implement [SketchApp.line_tool](data-model.md#temporary-state-in-the-user-interface) in `crates/ui-egui/src/lib.rs`. Use the ribbon command for both entry points. Keep Line separate from the layer tools. Reject inaccessible targets and discard stale input.
-- [ ] T013 [US1] Add the [canvas prompts and preview](contracts/line-tool.md#canvas) in `crates/ui-egui/src/canvas.rs`. Use theme tokens and the current cursor position. Preserve selection over geometry. Return each primary click through `canvas::Out`.
-- [ ] T014 [US1] Recheck the target after the controls and before the [Layer.sketch change](data-model.md#permanent-records) in `crates/ui-egui/src/lib.rs`. Commit once and stop Line. On failure, report the reason and stop Line. Preserve the existing save comparison and projection refresh.
-- [ ] T015 [US1] Change Line from P to I in `crates/ui-egui/src/catalogue.rs` and `specs/002-ribbon-structure/contracts/command-catalogue.md` in one commit. Keep its location, icon and synonym.
+- [X] T010 [US1] Add `Sketch::add_line` in `crates/sketch/src/model.rs`. Follow the [mutation contract](data-model.md#mutation-contract) and the [SketchPoint.id, SketchPoint.pos, SketchPoint.link and Ids.next rules](data-model.md#permanent-records). Apply the [Element.id, Element.name, Element.style, Element.shape, Shape::Line.a and Shape::Line.b rules](data-model.md#permanent-records). Apply the [Element.visible, Element.locked and Element.link rules](data-model.md#permanent-records).
+- [X] T011 [US1] Implement the [LineTool.first rule](data-model.md#temporary-state-in-the-user-interface) and the [point transitions](data-model.md#state-transitions) in `crates/ui-egui/src/line_tool.rs`. Keep the first point on a retry.
+- [X] T012 [US1] Implement [SketchApp.line_tool](data-model.md#temporary-state-in-the-user-interface) in `crates/ui-egui/src/lib.rs`. Use the ribbon command for both entry points. Keep Line separate from the layer tools. Reject inaccessible targets and discard stale input.
+- [X] T013 [US1] Add the [canvas prompts and preview](contracts/line-tool.md#canvas) in `crates/ui-egui/src/canvas.rs`. Use theme tokens and the current cursor position. Preserve selection over geometry. Return each primary click through `canvas::Out`.
+- [X] T014 [US1] Recheck the target after the controls and before the [Layer.sketch change](data-model.md#permanent-records) in `crates/ui-egui/src/lib.rs`. Commit once and stop Line. On failure, report the reason and stop Line. Preserve the existing save comparison and projection refresh.
+- [X] T015 [US1] Change Line from P to I in `crates/ui-egui/src/catalogue.rs` and `specs/002-ribbon-structure/contracts/command-catalogue.md` in one commit. Keep its location, icon and synonym.
 - [ ] T016 [US1] Run `cargo test --workspace`. Run the US1 test in `specs/005-line-tool/quickstart.md`. Verify SC-001, SC-004 and SC-005.
 
 ## Phase 4 — US2. Place both points on the grid (P1)

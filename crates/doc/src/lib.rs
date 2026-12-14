@@ -277,6 +277,37 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn new_line_changes_only_the_target_sketch() {
+        let mut project = Project::sample("Test");
+        let before = project.clone();
+        let target = project.pages[0].layers()[1].layer.id;
+        let id = project.pages[0]
+            .layer_mut(target)
+            .unwrap()
+            .sketch
+            .add_line(&mut project.ids, Point::default(), Point::new(10.0, 5.0))
+            .unwrap();
+        project.validate().unwrap();
+        assert_eq!(project.ids.next, before.ids.next + 3);
+        assert_eq!(
+            project.pages[0].pick(Point::new(5.0, 2.5), 0.01, target),
+            Some(ElementRef {
+                layer: target,
+                element: id
+            })
+        );
+        assert_eq!(project.pages[1..], before.pages[1..]);
+        let original = before.pages[0].layers();
+        let updated = project.pages[0].layers();
+        for (old, new) in original.into_iter().zip(updated) {
+            if old.layer.id != target {
+                assert_eq!(old.layer, new.layer);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
