@@ -33,27 +33,32 @@ cargo test --workspace
 
 Compare the results with SC-001 through SC-005 in the [specification](spec.md). Add screenshot links to the feature evidence.
 
-## Desktop results
+## Desktop results for b9484d9
 
-- Check 1. The desktop click selected Top edge. The next click cleared the selection. The coordinate readout updated after both clicks.
-- The window capture omits the system pointer. The pointer still needs direct desktop verification. See [the idle screenshot](screenshot-idle.png).
-- Check 2. With grid snap on, the cross and Line icon appeared at the preview end. The second click added the line at X 120 mm and Y 135 mm.
-- Check 3. With grid snap off, the first click reported X 86.14 mm and Y 126.93 mm. Later background input did not confirm pan, zoom or Escape.
-- Checks 5 and 6. Project accepted Construction as its source and showed the Project icon. An off-grid click selected a candidate. Enter completed Project.
-- Checks 7 through 9. Insert entered its panel phase. The Line icon fit near the right edge. Cancel kept Line inactive on the hidden layer. Show started Line.
-- The desktop tool sends background pointer events. It cannot show the physical pointer. Some background events caused no visible change.
-- Use the foreground desktop to confirm the system pointer and the remaining parts of checks 3 through 9. Repeat the search replacement with a stationary pointer.
-- See [the Line screenshot](screenshot-line.png) for the cross, icon, preview and coordinates.
+The review used a temporary copy of the Mounting plate sample on macOS. Foreground captures include the system pointer. The window measured 2006 by 1254 points.
+
+| Criterion | Result and evidence |
+|---|---|
+| SC-001 | Pass. The pointer stayed visible over empty canvas and Top edge. The click [selected Top edge](screenshot-selected.png). The next click [cleared the selection](screenshot-idle.png). |
+| SC-002 | Pass. With snap on, the [Line preview](screenshot-line.png) ended at X 170 mm and Y 125 mm. Both snap states placed the second point at the preview end. Pan and zoom kept the first point fixed relative to the geometry. |
+| SC-003 | Pass. The Line and [Project icons](screenshot-project.png) matched the ribbon. Project used the raw pointer for the Construction candidate with grid snap on. Insert and Project without a source kept the standard pointer. |
+| SC-004 | Pass. Line completion, Escape and Project completion restored the pointer without movement. Search started Line and replaced it with Project at the same pointer position. |
+| SC-005 | Partial. The icon moved left at the right edge. The Layers card, [menu](screenshot-menuverify.png), search results and hidden layer dialog suppressed the custom cursor. The narrow gap failed check 8. |
+
+Cancel kept Line inactive on the hidden layer. Show started Line. The source review found no change to the model, snap calculation, candidate hit test or placement rules.
+
+### Open defect — Medium severity — FR-002
+
+1. Switch off Snap grid and start Line.
+2. Move to window position (200, 214) between the ribbon and Layers.
+3. Check the [pointer and coordinate readout](screenshot-gapbefore.png).
+4. Click once and move to window position (650, 536).
+5. Check the [preview from the gap](screenshot-gapafter.png).
+
+The canvas accepts the first point at X −26.24 mm and Y 214.19 mm. The user sees the standard pointer instead of the cross and icon. The result occurred twice. A wider gap beside Layers showed the correct cursor.
+
+In `crates/ui-egui/src/canvas.rs:308–311`, `CursorDisplay::paint` returns before it draws the cross if no icon rectangle fits. All eight positions in `icon_rect` intersect cards here. Keep T015 and T017 open until the cursor passes this case. Add a regression test with a narrow gap and a visible centre.
 
 ## Automated results
 
-- All 75 UI crate tests passed. The tests cover selection, Line, Project, input ownership and cursor output across passes.
-- The workspace format and Clippy checks passed. All 132 workspace tests passed. The dependency lock file did not change.
-
-| Criterion | Evidence |
-|---|---|
-| SC-001 | The tests confirm the standard pointer. Direct desktop observation remains open. |
-| SC-002 | The tests confirm both snap states. The desktop confirms previews and placement with grid snap on. |
-| SC-003 | The tests and desktop captures confirm both catalogue icons. |
-| SC-004 | The tests confirm completion, Escape and replacement with a stationary pointer. The desktop confirms Line and Project completion. |
-| SC-005 | The tests confirm the edge and control cases. The desktop confirms the right edge. Direct observation of control cursors remains open. |
+The format check and Clippy passed. All 75 UI tests and all 132 workspace tests passed. The dependency lock file did not change.

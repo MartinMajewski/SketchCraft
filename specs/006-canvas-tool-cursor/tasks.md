@@ -28,7 +28,7 @@ Complete T002 before the first story. Keep all production changes in the UI crat
 ### Implementation
 
 - [X] T005 [US1] Remove the unconditional cross in `crates/ui-egui/src/canvas.rs`. Retain the current Line marker for active Line until US2 replaces it. Preserve `view.cursor_mm`, the preview and the input rules.
-- [ ] T006 [US1] Run `cargo test -p sketchcraft-ui-egui`. Run desktop check 1 in `specs/006-canvas-tool-cursor/quickstart.md` with `cargo run -p sketchcraft`. Save `specs/006-canvas-tool-cursor/screenshot-idle.png`.
+- [X] T006 [US1] Run `cargo test -p sketchcraft-ui-egui`. Run desktop check 1 in `specs/006-canvas-tool-cursor/quickstart.md` with `cargo run -p sketchcraft`. Save `specs/006-canvas-tool-cursor/screenshot-idle.png`.
 
 ## Phase 4 — User Story 2 (P1) — Identify the active tool at the cursor
 
