@@ -76,7 +76,7 @@
 
 - [X] T017 [P] [US2] Add tests in `crates/sketch/src/constraint.rs`: for each row of the reference table (data-model.md `Constraint.refs`), one accepted and one refused example; refused values (Distance < 0, Radius ≤ 0, NaN) per data-model.md `Constraint.kind`; a reference to an id that is not in the sketch.
 - [X] T018 [US2] In `crates/ui-egui/src/properties.rs`, list the constraints of the selected element with `users`. Each line names the other bound parts: "● Perpendicular — Bottom edge" (contracts/ui-changes.md, Properties panel; FR-058). A point reference shows as "<element name> start", "end" or "centre".
-- [ ] T019 [US2] Add a test in `crates/doc/src/lib.rs` (SC-002, SC-003): 1 000 random operations with a fixed seed (a small xorshift function in the test, no new dependency): add line, add circle, add constraint with random refs, move point, delete element. After each operation, all references are valid. After each refused operation, the project is equal to a copy taken before it.
+- [X] T019 [US2] Add a test in `crates/doc/src/lib.rs` (SC-002, SC-003): 1 000 random operations with a fixed seed (a small xorshift function in the test, no new dependency): add line, add circle, add constraint with random refs, move point, delete element. After each operation, all references are valid. After each refused operation, the project is equal to a copy taken before it.
 - [X] T020 [US2] Run the app. Do manual check 3 of quickstart.md.
 
 **Checkpoint**: US2 complete. Commit.

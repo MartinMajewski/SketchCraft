@@ -234,4 +234,114 @@ mod tests {
         assert!(!views[1].visible && views[1].locked);
         assert!(page.layer_mut(inner.id).is_some());
     }
+
+    /// All constraint refs and all element points exist in their sketch.
+    fn refs_are_valid(p: &Project) -> bool {
+        p.pages.iter().all(|page| {
+            page.layers().iter().all(|v| {
+                let s = &v.layer.sketch;
+                s.constraints
+                    .iter()
+                    .all(|c| sketchcraft_sketch::check_refs(&c.kind, &c.refs, s).is_ok())
+                    && s.elements
+                        .iter()
+                        .all(|e| e.shape.points().iter().all(|&id| s.point(id).is_some()))
+            })
+        })
+    }
+
+    /// SC-002 and SC-003: 1 000 random operations on the plate outline. Projections come in US3.
+    #[test]
+    fn random_operations_keep_refs_valid_and_refusals_change_nothing() {
+        use sketchcraft_sketch::{ConstraintKind as K, Ref, Shape};
+        let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut rnd = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let ghost = Id(u64::MAX);
+        let mut p = Project::sample("t");
+        let layer = p.pages[0].layers()[0].layer.id;
+        let (mut accepted, mut refused) = (0, 0);
+        for _ in 0..1000 {
+            let before = p.clone();
+            let Project { ids, pages, .. } = &mut p;
+            let s = &mut pages[0].layer_mut(layer).unwrap().sketch;
+            // One id in ten is a ghost, so that some operations are refused.
+            let point = |s: &Sketch, r: &mut dyn FnMut(usize) -> usize| {
+                if s.points.is_empty() || r(10) == 0 {
+                    ghost
+                } else {
+                    s.points[r(s.points.len())].id
+                }
+            };
+            let element = |s: &Sketch, r: &mut dyn FnMut(usize) -> usize| {
+                if s.elements.is_empty() || r(10) == 0 {
+                    ghost
+                } else {
+                    s.elements[r(s.elements.len())].id
+                }
+            };
+            let value = |r: &mut dyn FnMut(usize) -> usize| match r(8) {
+                0 => f64::NAN,
+                1 => -5.0,
+                n => n as f64 * 10.0,
+            };
+            let ok = match rnd(6) {
+                0 => s
+                    .add_point(ids, Point::new(value(&mut rnd), value(&mut rnd)))
+                    .is_ok(),
+                1 => {
+                    let (a, b) = (point(s, &mut rnd), point(s, &mut rnd));
+                    s.add_element(ids, "l", Shape::Line { a, b }).is_ok()
+                }
+                2 => {
+                    let center = point(s, &mut rnd);
+                    let radius = value(&mut rnd);
+                    s.add_element(ids, "c", Shape::Circle { center, radius })
+                        .is_ok()
+                }
+                3 => {
+                    let kinds = [
+                        K::Fixed,
+                        K::Coincident,
+                        K::Horizontal,
+                        K::Parallel,
+                        K::Tangent,
+                        K::Equal,
+                        K::Symmetric,
+                        K::Distance(value(&mut rnd)),
+                        K::Radius(value(&mut rnd)),
+                        K::Angle(value(&mut rnd)),
+                    ];
+                    let kind = kinds[rnd(kinds.len())].clone();
+                    let refs = (0..1 + rnd(3))
+                        .map(|_| {
+                            if rnd(2) == 0 {
+                                Ref::Point(point(s, &mut rnd))
+                            } else {
+                                Ref::Element(element(s, &mut rnd))
+                            }
+                        })
+                        .collect();
+                    s.add_constraint(ids, kind, refs).is_ok()
+                }
+                4 => {
+                    let id = point(s, &mut rnd);
+                    s.move_point(id, Point::new(value(&mut rnd), 1.0)).is_ok()
+                }
+                _ => s.delete_element(element(s, &mut rnd)).is_ok(),
+            };
+            if ok {
+                accepted += 1;
+            } else {
+                refused += 1;
+                assert_eq!(p, before, "a refused operation changed the project");
+            }
+            assert!(refs_are_valid(&p));
+        }
+        assert!(accepted > 100 && refused > 100, "{accepted} / {refused}");
+    }
 }
