@@ -6,13 +6,14 @@ mod catalogue;
 mod layers;
 mod menu_bar;
 mod page_strip;
+mod project_tool;
 mod properties;
 mod ribbon;
 mod search;
 mod theme;
 
 use egui::{Frame, Margin, Panel, RichText};
-use sketchcraft_doc::{ElementRef, Id, Project};
+use sketchcraft_doc::{ElementRef, Id, Project, SketchError};
 use std::collections::BTreeMap;
 use theme::DARK as T;
 
@@ -110,6 +111,53 @@ pub(crate) fn select(selection: &mut Vec<ElementRef>, r: Option<ElementRef>, add
     }
 }
 
+/// A tool that depends on the layer tree (research D18).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ToolKind {
+    Project,
+}
+
+/// The state of the active layer tool. Insert from Sketch comes with User Story 4.
+pub(crate) enum LayerTool {
+    Project(project_tool::ProjectTool),
+}
+
+impl LayerTool {
+    const fn kind(&self) -> ToolKind {
+        match self {
+            LayerTool::Project(_) => ToolKind::Project,
+        }
+    }
+}
+
+/// A command that a lock rule can disable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Guarded {
+    /// A Sketch tab command: it changes the active sketch.
+    SketchTool,
+    /// Add, delete, lock, unlock, rename or move a layer or a group.
+    LayerChange,
+    /// Add or delete a page.
+    PageChange,
+    /// Go to a different page.
+    OtherPage,
+}
+
+/// Why a command is disabled, if it is (FR-069, FR-070).
+pub(crate) fn lock_reason(
+    tool: Option<ToolKind>,
+    active_locked: bool,
+    what: Guarded,
+) -> Option<&'static str> {
+    const STOP: &str = "Stop the active tool first.";
+    match what {
+        Guarded::SketchTool => active_locked.then_some("The active layer is locked."),
+        Guarded::LayerChange | Guarded::PageChange => tool.map(|_| STOP),
+        // A projection stays on one page (FR-018); Insert from Sketch goes to other pages.
+        Guarded::OtherPage => (tool == Some(ToolKind::Project)).then_some(STOP),
+    }
+}
+
 /// The one modal window that is open (contracts/ui-changes.md, Modal windows). Esc and a click
 /// outside do the same as Cancel.
 pub(crate) enum Modal {
@@ -148,6 +196,8 @@ pub struct SketchApp {
     ribbon_height: f32,
     about_open: bool,
     modal: Option<Modal>,
+    /// The active layer tool and the index of its tab.
+    layer_tool: Option<(usize, LayerTool)>,
 }
 
 impl SketchApp {
@@ -170,6 +220,7 @@ impl SketchApp {
             ribbon_height: 90.0,
             about_open: false,
             modal: None,
+            layer_tool: None,
         }
     }
 
@@ -269,6 +320,7 @@ impl eframe::App for SketchApp {
         if !menu_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.ribbon.stop_tool();
         }
+        self.sync_layer_tool();
         // The search shortcuts (FR-012). `S` operates only when no text field has the focus.
         let typing = ui.ctx().egui_wants_keyboard_input();
         if ui.input_mut(|i| {
@@ -305,6 +357,7 @@ impl eframe::App for SketchApp {
             && ui
                 .input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
         let index = self.active;
+        let blocked = self.blocked();
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -316,8 +369,13 @@ impl eframe::App for SketchApp {
             SIDE_WIDTHS,
             T.card_gap,
         );
+        let mut finish = false;
         egui::CentralPanel::no_frame().show(ui, |ui| {
-            canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open)
+            let tool = match &mut self.layer_tool {
+                Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+                _ => None,
+            };
+            finish = canvas::show(ui, tab, &mut self.ribbon, c.clear, menu_open, tool);
         });
 
         // The ribbon height comes from the content. The next frame uses it for the layout.
@@ -332,16 +390,48 @@ impl eframe::App for SketchApp {
         card(&ctx, "workspace", c.workspace, true, |ui| {
             ui.centered_and_justified(|ui| self.ribbon.workspace_button(ui));
         });
-        card(&ctx, "layers", c.layers, false, |ui| layers::show(ui, tab));
-        let mut remove = false;
-        card(&ctx, "properties", c.properties, false, |ui| {
-            remove = properties::show(ui, tab, self.ribbon.analyse_tool());
+        let project_tool = match &mut self.layer_tool {
+            Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+            _ => None,
+        };
+        card(&ctx, "layers", c.layers, false, |ui| {
+            layers::show(ui, tab, project_tool, blocked)
         });
-        if remove || delete {
+        let mut ask = properties::Ask::Nothing;
+        let analyse = self.ribbon.analyse_tool();
+        let project_tool = match &mut self.layer_tool {
+            Some((i, LayerTool::Project(t))) if *i == index => Some(t),
+            _ => None,
+        };
+        card(&ctx, "properties", c.properties, false, |ui| {
+            ask = properties::show(ui, tab, analyse, project_tool);
+        });
+        if ask == properties::Ask::RemoveProjection || (delete && self.layer_tool.is_none()) {
             self.modal = remove_request(tab, index).or(self.modal.take());
         }
+        if ask == properties::Ask::StopTool {
+            self.ribbon.stop_tool();
+        }
+        if (finish || ask == properties::Ask::Project)
+            && let Some((_, LayerTool::Project(t))) = &self.layer_tool
+        {
+            match tab
+                .project
+                .pages
+                .get_mut(tab.page)
+                .ok_or(SketchError::NotFound(t.target_page))
+                .and_then(|page| t.finish(page, &mut tab.project.ids))
+            {
+                Ok(_) => {
+                    tab.selection.clear();
+                    self.ribbon.stop_tool();
+                    self.layer_tool = None;
+                }
+                Err(e) => self.modal = Some(Modal::Error(e.to_string())),
+            }
+        }
         card(&ctx, "page_strip", c.strip, true, |ui| {
-            page_strip::show(ui, tab)
+            page_strip::show(ui, tab, blocked)
         });
         // After all panels: the next frame shows the source and its projections together
         // (FR-022, SC-010).
@@ -354,6 +444,48 @@ impl eframe::App for SketchApp {
 }
 
 impl SketchApp {
+    /// The kind of the active layer tool, for the lock rules (FR-070).
+    fn blocked(&self) -> Option<ToolKind> {
+        self.layer_tool.as_ref().map(|(_, t)| t.kind())
+    }
+
+    /// Keeps the layer tool and the locked state in step with the ribbon tool, the tab and the
+    /// page (research D18). A different ribbon tool stops the layer tool with no change (FR-071).
+    fn sync_layer_tool(&mut self) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            self.layer_tool = None;
+            return;
+        };
+        let page = tab.project.pages.get(tab.page);
+        let active = tab.active_layer();
+        self.ribbon.sketch_locked = page
+            .zip(active)
+            .and_then(|(p, a)| p.layers().into_iter().find(|v| v.layer.id == a))
+            .is_some_and(|v| v.locked);
+        let wanted = (self.ribbon.tool == Some("Project")).then_some(ToolKind::Project);
+        let keep = matches!(&self.layer_tool, Some((i, t)) if *i == self.active
+        && Some(t.kind()) == wanted
+        && page.is_some_and(|p| match t {
+            LayerTool::Project(pt) => pt.target_page == p.id,
+        }));
+        if !keep {
+            self.layer_tool = None;
+        }
+        if self.layer_tool.is_none() && wanted == Some(ToolKind::Project) {
+            match page
+                .zip(active)
+                .map(|(p, a)| project_tool::ProjectTool::start(p, a))
+            {
+                Some(Ok(t)) => self.layer_tool = Some((self.active, LayerTool::Project(t))),
+                Some(Err(e)) => {
+                    self.ribbon.notice = Some(e.to_string());
+                    self.ribbon.stop_tool();
+                }
+                None => self.ribbon.stop_tool(),
+            }
+        }
+    }
+
     fn show_modal(&mut self, ctx: &egui::Context) {
         let Some(modal) = &self.modal else {
             return;
@@ -462,6 +594,21 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lock_reason_for_each_state() {
+        use Guarded::*;
+        let stop = Some("Stop the active tool first.");
+        let locked = Some("The active layer is locked.");
+        let p = Some(ToolKind::Project);
+        assert_eq!(lock_reason(None, false, SketchTool), None);
+        assert_eq!(lock_reason(p, true, SketchTool), locked);
+        assert_eq!(lock_reason(None, false, LayerChange), None);
+        assert_eq!(lock_reason(p, false, LayerChange), stop);
+        assert_eq!(lock_reason(p, false, PageChange), stop);
+        assert_eq!(lock_reason(p, false, OtherPage), stop);
+        assert_eq!(lock_reason(None, true, OtherPage), None);
+    }
 
     #[test]
     fn remove_request_only_for_one_projected_element() {

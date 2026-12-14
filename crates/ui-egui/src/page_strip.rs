@@ -1,5 +1,5 @@
 //! Bottom strip: pages, zoom, grid and snap settings, cursor position.
-use crate::{Tab, theme::DARK as T};
+use crate::{Guarded, Tab, ToolKind, lock_reason, theme::DARK as T};
 use egui::{DragValue, RichText};
 
 /// Screen points per millimetre at 100 % (CSS reference: 96 points per inch). True 1:1 needs the
@@ -7,20 +7,36 @@ use egui::{DragValue, RichText};
 const POINTS_PER_MM_100: f32 = 96.0 / 25.4;
 const GRID_STEPS_MM: [f32; 7] = [0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 25.0];
 
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
+/// `tool` is the active layer tool: it disables page changes (FR-070).
+pub fn show(ui: &mut egui::Ui, tab: &mut Tab, tool: Option<ToolKind>) {
     let unit = tab.project.unit;
     ui.horizontal_centered(|ui| {
         ui.label(RichText::new("Pages").small().color(T.text_dim));
         let mut show = None;
         for (i, page) in tab.project.pages.iter().enumerate() {
-            if ui.selectable_label(tab.page == i, &page.name).clicked() && tab.page != i {
+            let lock = (tab.page != i)
+                .then(|| lock_reason(tool, false, Guarded::OtherPage))
+                .flatten();
+            let label = egui::Button::selectable(tab.page == i, &page.name);
+            if ui
+                .add_enabled(lock.is_none(), label)
+                .on_disabled_hover_text(lock.unwrap_or_default())
+                .clicked()
+                && tab.page != i
+            {
                 show = Some(i);
             }
         }
         if let Some(i) = show {
             tab.show_page(i);
         }
-        if ui.small_button("+").on_hover_text("Add page").clicked() {
+        let lock = lock_reason(tool, false, Guarded::PageChange);
+        if ui
+            .add_enabled(lock.is_none(), egui::Button::new("+").small())
+            .on_hover_text("Add page")
+            .on_disabled_hover_text(lock.unwrap_or_default())
+            .clicked()
+        {
             let i = tab.project.add_page();
             tab.show_page(i);
         }

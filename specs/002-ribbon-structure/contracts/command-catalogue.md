@@ -69,6 +69,7 @@
 | Align | Patterns | Spiral Pattern | Tool | L | — | all |
 | Align | Arrange | Distribute | Tool | P | spacing | all |
 | Align | Arrange | Place Next To | Tool | L | neighbour, snap to | all |
+| Insert | — | **Project** | Tool | P | projection, reference, link, include | — |
 
 ## Sketching › Analyse
 
@@ -109,5 +110,6 @@ No command has a shortcut in this feature. The spec of each command gives its sh
 
 ## Changes from spec.md
 
+- Spec 004 (FR-032, FR-033, FR-060) adds the category Insert to the Sketch tab, with Project. Insert from Sketch follows in spec 004, User Story 4.
 - "Circle" uses the synonym "round", and "Fillet" also uses it. The search rank puts a label match before a synonym match. Thus "round" finds Fillet and Circle.
 - The spec catalogue counts Measure and Check commands without kinds. This table gives all of them the kind `Tool`, because each one shows content in the properties panel (FR-016).

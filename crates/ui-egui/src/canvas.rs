@@ -1,15 +1,16 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
 use crate::catalogue::{Status, commands_for};
+use crate::project_tool::{ProjectTool, State};
 use crate::ribbon::RibbonState;
 use crate::{Tab, View, theme::DARK as T};
 use egui::{
     Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, pos2,
     vec2,
 };
-use sketchcraft_doc::Style;
+use sketchcraft_doc::{Page, Style};
 use sketchcraft_geom::Point;
-use sketchcraft_sketch::Entity;
+use sketchcraft_sketch::{Entity, Ref};
 
 /// Model ↔ screen mapping for one frame.
 struct Camera {
@@ -199,6 +200,48 @@ fn dimension_label(
     painter.galley(bg.min + vec2(5.0, 2.0), galley, Color32::WHITE);
 }
 
+/// The candidate preview of the Project tool in place of the source layer (FR-063).
+fn draw_candidates(painter: &egui::Painter, cam: &Camera, page: &Page, tool: &ProjectTool) {
+    let Some(sketch) = tool.source.and_then(|id| page.layer(id)).map(|l| &l.sketch) else {
+        return;
+    };
+    for c in tool.candidates(page) {
+        let (color, opacity, picked) = match c.state {
+            State::Free => (T.candidate, 0.6, false),
+            State::Picked => (T.candidate, 1.0, true),
+            State::Done => (T.projected, 1.0, false),
+        };
+        match c.source {
+            Ref::Element(id) => {
+                let Some(entity) = sketch.element(id).and_then(|e| sketch.resolve(e)) else {
+                    continue;
+                };
+                let style = Style {
+                    // 0 mm gives the minimum width of 1 point; picked is 2.5 points.
+                    stroke_mm: if picked { 2.5 / cam.zoom } else { 0.0 },
+                    stroke: color.to_array(),
+                    fill: None,
+                    construction: false,
+                };
+                draw_item(
+                    painter,
+                    cam,
+                    &entity,
+                    &style,
+                    picked.then_some(color),
+                    opacity,
+                );
+            }
+            Ref::Point(id) => {
+                if let Some(p) = sketch.point(id) {
+                    let r = if picked { 4.0 } else { 2.5 };
+                    painter.circle_filled(cam.to_screen(p.pos), r, color.gamma_multiply(opacity));
+                }
+            }
+        }
+    }
+}
+
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
 /// a menu or the About window was open at the frame start: the click was for it, not for the canvas.
 pub fn show(
@@ -207,14 +250,15 @@ pub fn show(
     ribbon: &mut RibbonState,
     clear: Rect,
     menu_open: bool,
-) {
+    mut project: Option<&mut ProjectTool>,
+) -> bool {
     let tool = ribbon.tool;
     let active = tab.active_layer();
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
     let Some(page) = tab.project.pages.get(tab.page) else {
-        return;
+        return false;
     };
     let view = &mut tab.view;
 
@@ -274,6 +318,26 @@ pub fn show(
     if let Some((_, name)) = &reference {
         response.clone().on_hover_text_at_pointer(name);
     }
+    // The Project tool: a click picks or clears a candidate (FR-064); Enter finishes (FR-068).
+    let mut finish = false;
+    if let Some(tool) = project.as_deref_mut().filter(|t| t.source.is_some()) {
+        if response.clicked()
+            && !menu_open
+            && let Some(r) = cursor.and_then(|c| {
+                tool.candidate_at(
+                    page,
+                    Point::new(f64::from(c.x), f64::from(c.y)),
+                    f64::from(6.0 / cam.zoom),
+                )
+            })
+        {
+            tool.toggle(page, r);
+        }
+        finish = !menu_open
+            && !tool.picked.is_empty()
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    }
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
     // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
     // A right-click on a selected element keeps the selection for its context menu.
@@ -295,7 +359,12 @@ pub fn show(
     if tool.is_none() {
         response.context_menu(|ui| context_menu(ui, ribbon, selected_kind));
     }
-    for v in page.layers().into_iter().filter(|v| v.visible) {
+    let preview = project.as_deref().and_then(|t| t.source);
+    for v in page
+        .layers()
+        .into_iter()
+        .filter(|v| v.visible && Some(v.layer.id) != preview)
+    {
         let sketch = &v.layer.sketch;
         for e in sketch.elements.iter().filter(|e| e.visible) {
             let Some(entity) = sketch.resolve(e) else {
@@ -332,6 +401,9 @@ pub fn show(
             );
         }
     }
+    if let Some(tool) = project.as_deref() {
+        draw_candidates(&painter, &cam, page, tool);
+    }
     if let [r] = tab.selection[..]
         && let Some((layer, e)) = page.element(r)
         && let Some(entity) = layer.sketch.resolve(e)
@@ -354,9 +426,15 @@ pub fn show(
         painter.line_segment([s - vec2(0.0, 6.0), s + vec2(0.0, 6.0)], st);
     }
 
-    let hint = match tool {
-        None => "Click an element to select it.".to_owned(),
-        Some(t) => format!("{t}: placeholder tool"),
+    let hint = match (tool, project.as_deref()) {
+        (_, Some(p)) if p.source.is_some() => {
+            "Project: click geometry to select it, then push Enter. Esc cancels.".to_owned()
+        }
+        (_, Some(_)) => {
+            "Project: click Choose Sketch, then a layer in the layers panel.".to_owned()
+        }
+        (None, None) => "Click an element to select it.".to_owned(),
+        (Some(t), None) => format!("{t}: placeholder tool"),
     };
     painter.text(
         clear.left_top() + vec2(12.0, 10.0),
@@ -365,6 +443,7 @@ pub fn show(
         FontId::proportional(12.0),
         T.text_dim,
     );
+    finish
 }
 
 /// The commands for the selected element kind (FR-014). With no selection, the menu closes.

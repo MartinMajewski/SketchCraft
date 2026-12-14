@@ -535,6 +535,21 @@ const ALIGN: Category = Category {
     ],
 };
 
+/// Brings geometry from a different sketch into the active sketch, as a copy or as a linked
+/// projection (spec 004, FR-033).
+const INSERT: Category = Category {
+    name: "Insert",
+    promoted: &["Project"],
+    commands: &[
+        c("Project", "⤓", T, P, "Project Geometry from Other Sketch").syn(&[
+            "projection",
+            "reference",
+            "link",
+            "include",
+        ]),
+    ],
+};
+
 const MEASURE: Category = Category {
     name: "Measure",
     promoted: &["Measure", "Measure Angle", "Area"],
@@ -665,7 +680,7 @@ pub static CATALOGUE: &[Workspace] = &[
             RibbonTab {
                 name: "Sketch",
                 context: None,
-                categories: &[DRAW, MODIFY, CONSTRAIN, ALIGN],
+                categories: &[DRAW, MODIFY, CONSTRAIN, ALIGN, INSERT],
             },
             RibbonTab {
                 name: "Analyse",
@@ -809,7 +824,10 @@ mod tests {
         let tabs: Vec<_> = fixed_tabs(ws).map(|t| t.name).collect();
         assert_eq!(tabs, ["Sketch", "Analyse"]);
         let names = |t: &RibbonTab| t.categories.iter().map(|c| c.name).collect::<Vec<_>>();
-        assert_eq!(names(&ws.tabs[0]), ["Draw", "Modify", "Constrain", "Align"]);
+        assert_eq!(
+            names(&ws.tabs[0]),
+            ["Draw", "Modify", "Constrain", "Align", "Insert"]
+        );
         assert_eq!(names(&ws.tabs[1]), ["Measure", "Check"]);
     }
 

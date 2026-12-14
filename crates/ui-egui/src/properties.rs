@@ -1,5 +1,6 @@
 //! Right panel: properties of the selection, or of the page when nothing is selected.
 use crate::catalogue::Command;
+use crate::project_tool::ProjectTool;
 use crate::{Tab, cards::side_header, heading, theme::DARK as T};
 use egui::{DragValue, Grid, RichText};
 use sketchcraft_doc::{ElementRef, Page};
@@ -37,17 +38,84 @@ fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.end_row();
 }
 
+/// What the panel asks the application to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Nothing,
+    /// Remove the selected projection, after a confirmation (FR-067).
+    RemoveProjection,
+    /// Make the projections of the Project tool, then stop it (FR-068).
+    Project,
+    /// Stop the active tool with no change.
+    StopTool,
+}
+
+/// The content of the Project tool (contracts/ui-changes.md, Project tool; FR-061).
+fn project_tool(ui: &mut egui::Ui, tab: &Tab, tool: &mut ProjectTool) -> Ask {
+    heading(ui, "Project");
+    ui.label(RichText::new("Project Geometry from Other Sketch").color(T.text_dim));
+    ui.add_space(6.0);
+    let Some(page) = tab.project.pages.get(tab.page) else {
+        return Ask::StopTool;
+    };
+    let mut ask = Ask::Nothing;
+    if tool.choosing {
+        ui.label("Click a layer in the layers panel.");
+    } else if let Some(source) = tool.source.and_then(|id| page.layer(id)) {
+        ui.label(RichText::new(&source.name).color(T.candidate).strong());
+        ui.label(format!("{} selected", tool.picked.len()));
+        ui.horizontal(|ui| {
+            if ui.button("Select All").clicked() {
+                tool.select_all(page);
+            }
+            if ui.button("Clear").clicked() {
+                tool.clear();
+            }
+        });
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui
+            .button("Choose Sketch")
+            .on_hover_text("Then click a layer in the layers panel")
+            .clicked()
+        {
+            tool.choosing = true;
+        }
+        if ui
+            .add_enabled(!tool.picked.is_empty(), egui::Button::new("Project"))
+            .on_hover_text("Project the selected geometry (Enter)")
+            .on_disabled_hover_text("Select geometry of the chosen sketch first")
+            .clicked()
+        {
+            ask = Ask::Project;
+        }
+        if ui.button("Cancel").on_hover_text("Esc").clicked() {
+            ask = Ask::StopTool;
+        }
+    });
+    ask
+}
+
 /// An active Analyse tool shows its content in place of the selection settings (FR-016).
-/// Returns true when the user asks to remove the selected projection (FR-067).
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) -> bool {
+/// The Project tool shows its own content.
+pub fn show(
+    ui: &mut egui::Ui,
+    tab: &mut Tab,
+    analyse_tool: Option<&Command>,
+    project: Option<&mut ProjectTool>,
+) -> Ask {
     side_header(ui, "Properties", |_| {});
+    if let Some(tool) = project {
+        return project_tool(ui, tab, tool);
+    }
     if let Some(cmd) = analyse_tool {
         // shortcut: no Analyse tool exists, fill the slot in the first Analyse tool spec.
         heading(ui, cmd.label);
         ui.label(RichText::new(cmd.description).color(T.text_dim));
         ui.add_space(8.0);
         ui.label("No findings.");
-        return false;
+        return Ask::Nothing;
     }
     let unit = tab.project.unit;
     let mut remove = false;
@@ -73,7 +141,11 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab, analyse_tool: Option<&Command>) ->
                 }
             }
         });
-    remove
+    if remove {
+        Ask::RemoveProjection
+    } else {
+        Ask::Nothing
+    }
 }
 
 /// The page and project settings, shown when nothing is selected.

@@ -1,10 +1,20 @@
 //! Left panel: the layer tree of the page and the elements of each sketch, with visibility and
 //! lock toggles. A click on a layer name makes its sketch the active sketch.
-use crate::{Tab, cards::side_header, theme::DARK as T};
+use crate::project_tool::{ProjectTool, reason};
+use crate::{Guarded, Tab, ToolKind, cards::side_header, lock_reason, theme::DARK as T};
 use egui::{RichText, collapsing_header::CollapsingState};
 use sketchcraft_doc::{ElementRef, Id, Layer, LayerNode};
+use std::collections::BTreeMap;
 
-fn toggle(ui: &mut egui::Ui, on: &mut bool, on_glyph: &str, off_glyph: &str, tip: &str) {
+/// A glyph toggle. `lock` disables it with the reason as tooltip (FR-070).
+fn toggle(
+    ui: &mut egui::Ui,
+    on: &mut bool,
+    on_glyph: &str,
+    off_glyph: &str,
+    tip: &str,
+    lock: Option<&str>,
+) {
     let color = if *on {
         T.text
     } else {
@@ -12,8 +22,12 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool, on_glyph: &str, off_glyph: &str, tip
     };
     let glyph = if *on { on_glyph } else { off_glyph };
     if ui
-        .add(egui::Button::new(RichText::new(glyph).color(color)).frame(false))
+        .add_enabled(
+            lock.is_none(),
+            egui::Button::new(RichText::new(glyph).color(color)).frame(false),
+        )
         .on_hover_text(tip)
+        .on_disabled_hover_text(lock.unwrap_or_default())
         .clicked()
     {
         *on = !*on;
@@ -36,6 +50,15 @@ struct Rows<'a> {
     /// The layer to underline: the reference layer under the pointer, or the source of a
     /// selected projected element.
     underline: Option<Id>,
+    /// While the Project tool waits for a source: each layer, with the reason if it cannot be
+    /// chosen (FR-062).
+    choose: Option<BTreeMap<Id, Option<String>>>,
+    /// The source of the Project tool, shown in the candidate colour.
+    source: Option<Id>,
+    /// The reason why layer changes are disabled (FR-070).
+    lock: Option<&'static str>,
+    /// A layer tool is active: the active layer and the selection stay as they are.
+    tool_active: bool,
 }
 
 /// What a click in the tree asks for.
@@ -43,6 +66,8 @@ struct Rows<'a> {
 struct Clicks {
     layer: Option<Id>,
     element: Option<(ElementRef, bool)>,
+    /// The layer chosen as the source of the Project tool.
+    choose: Option<Id>,
 }
 
 fn layer_ui(ui: &mut egui::Ui, layer: &mut Layer, shown: bool, rows: &Rows, clicks: &mut Clicks) {
@@ -50,21 +75,45 @@ fn layer_ui(ui: &mut egui::Ui, layer: &mut Layer, shown: bool, rows: &Rows, clic
     let shown = shown && layer.visible;
     CollapsingState::load_with_default_open(ui.ctx(), id, true)
         .show_header(ui, |ui| {
-            toggle(ui, &mut layer.visible, "👁", "–", "Show / hide layer");
-            toggle(ui, &mut layer.locked, "🔒", "·", "Lock / unlock layer");
+            toggle(ui, &mut layer.visible, "👁", "–", "Show / hide layer", None);
+            toggle(
+                ui,
+                &mut layer.locked,
+                "🔒",
+                "·",
+                "Lock / unlock layer",
+                rows.lock,
+            );
             let mut name = RichText::new(&layer.name).strong();
             if rows.active == Some(layer.id) {
                 name = name.color(T.accent);
             }
+            if rows.source == Some(layer.id) {
+                name = name.color(T.candidate);
+            }
             if rows.underline == Some(layer.id) {
                 name = name.underline();
             }
-            if ui
-                .selectable_label(false, name)
-                .on_hover_text("Make this the active sketch")
-                .clicked()
-            {
-                clicks.layer = Some(layer.id);
+            let refused = rows
+                .choose
+                .as_ref()
+                .and_then(|m| m.get(&layer.id).cloned().flatten());
+            if refused.is_some() {
+                name = name.color(T.text_dim.gamma_multiply(0.6));
+            }
+            let tip = match (&rows.choose, &refused) {
+                (Some(_), Some(why)) => why.as_str(),
+                (Some(_), None) => "Project from this sketch",
+                (None, _) if rows.tool_active => "Stop the active tool first.",
+                (None, _) => "Make this the active sketch",
+            };
+            let r = ui.selectable_label(false, name).on_hover_text(tip);
+            if r.clicked() {
+                match (&rows.choose, refused, rows.tool_active) {
+                    (Some(_), None, _) => clicks.choose = Some(layer.id),
+                    (None, _, false) => clicks.layer = Some(layer.id),
+                    _ => {}
+                }
             }
             let count = layer
                 .sketch
@@ -82,7 +131,7 @@ fn layer_ui(ui: &mut egui::Ui, layer: &mut Layer, shown: bool, rows: &Rows, clic
                 .filter(|e| e.link.is_none())
             {
                 ui.horizontal(|ui| {
-                    toggle(ui, &mut e.visible, "👁", "–", "Show / hide");
+                    toggle(ui, &mut e.visible, "👁", "–", "Show / hide", None);
                     let r = ElementRef {
                         layer: layer.id,
                         element: e.id,
@@ -95,6 +144,7 @@ fn layer_ui(ui: &mut egui::Ui, layer: &mut Layer, shown: bool, rows: &Rows, clic
                     if ui
                         .selectable_label(rows.selection.contains(&r), text)
                         .clicked()
+                        && !rows.tool_active
                     {
                         let shift = ui.input(|i| i.modifiers.shift);
                         clicks.element = Some((r, shift));
@@ -124,8 +174,15 @@ fn nodes_ui(
                     !state.is_open() && rows.underline.is_some_and(|u| holds(&g.children, u));
                 state
                     .show_header(ui, |ui| {
-                        toggle(ui, &mut g.visible, "👁", "–", "Show / hide group");
-                        toggle(ui, &mut g.locked, "🔒", "·", "Lock / unlock group");
+                        toggle(ui, &mut g.visible, "👁", "–", "Show / hide group", None);
+                        toggle(
+                            ui,
+                            &mut g.locked,
+                            "🔒",
+                            "·",
+                            "Lock / unlock group",
+                            rows.lock,
+                        );
                         let mut name = RichText::new(&g.name).strong().italics();
                         if underline {
                             name = name.underline();
@@ -138,7 +195,14 @@ fn nodes_ui(
     }
 }
 
-pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
+/// `tool` is the Project tool of this tab, if it is active. `blocked` is the kind of the active
+/// layer tool (FR-062, FR-070).
+pub fn show(
+    ui: &mut egui::Ui,
+    tab: &mut Tab,
+    tool: Option<&mut ProjectTool>,
+    blocked: Option<ToolKind>,
+) {
     let active = tab.active_layer();
     let Tab {
         project,
@@ -151,8 +215,14 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
     let Some(page) = project.pages.get_mut(*page) else {
         return;
     };
+    let lock = lock_reason(blocked, false, Guarded::LayerChange);
     side_header(ui, "Layers", |ui| {
-        if ui.small_button("+").on_hover_text("Add layer").clicked() {
+        if ui
+            .add_enabled(lock.is_none(), egui::Button::new("+").small())
+            .on_hover_text("Add layer")
+            .on_disabled_hover_text(lock.unwrap_or_default())
+            .clicked()
+        {
             let name = format!("Layer {}", page.layers().len() + 1);
             page.layers
                 .push(LayerNode::Layer(Layer::new(&mut project.ids, name)));
@@ -170,10 +240,23 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
         }),
         _ => None,
     };
+    let choose = tool.as_ref().filter(|t| t.choosing).map(|t| {
+        page.layers()
+            .iter()
+            .map(|v| {
+                let why = t.choosable(page, v.layer.id).err().map(|e| reason(&e));
+                (v.layer.id, why)
+            })
+            .collect()
+    });
     let rows = Rows {
         active,
         selection,
         underline: hover_layer.or(source),
+        choose,
+        source: tool.as_ref().and_then(|t| t.source),
+        lock,
+        tool_active: blocked.is_some(),
     };
     let mut clicks = Clicks::default();
     // The card height agrees with the content. Longer content scrolls (FR-022).
@@ -183,6 +266,10 @@ pub fn show(ui: &mut egui::Ui, tab: &mut Tab) {
         .show(ui, |ui| {
             nodes_ui(ui, &mut page.layers, true, &rows, &mut clicks)
         });
+    if let (Some(layer), Some(t)) = (clicks.choose, tool) {
+        // The rows offer only layers that `choosable` accepts.
+        let _ = t.choose(page, layer);
+    }
     // A new active layer keeps only the selection in it (FR-064).
     let element_layer = clicks.element.map(|(r, _)| r.layer);
     if let Some(layer) = clicks.layer.or(element_layer) {

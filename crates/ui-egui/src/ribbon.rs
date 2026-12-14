@@ -32,6 +32,8 @@ pub struct RibbonState {
     on_context: bool,
     /// The active tool. `None` = the selection state.
     pub tool: Option<&'static str>,
+    /// The active layer is locked: the Sketch tab commands are disabled (spec 004, FR-069).
+    pub sketch_locked: bool,
     pub prefs: RibbonPrefs,
     /// A message for the user, for example after a fifth pin.
     pub notice: Option<String>,
@@ -87,6 +89,7 @@ impl RibbonState {
             context: None,
             on_context: false,
             tool: None,
+            sketch_locked: false,
             prefs,
             notice: None,
             query: String::new(),
@@ -138,6 +141,10 @@ impl RibbonState {
         let Some(cmd) = self.ws().find(label) else {
             return;
         };
+        if let Some(why) = self.locked(cmd) {
+            self.notice = Some(why.to_owned());
+            return;
+        }
         match (cmd.status, cmd.kind) {
             (Status::Placeholder, Kind::Tool) => self.tool = Some(cmd.label),
             (Status::Placeholder, Kind::Action) => {
@@ -154,6 +161,19 @@ impl RibbonState {
             .commands()
             .find(|(t, _, c)| t.name == "Analyse" && c.label == label)
             .map(|(_, _, c)| c)
+    }
+
+    /// True if `cmd` is in the Sketch tab, so it changes the active sketch.
+    pub fn changes_sketch(&self, cmd: &Command) -> bool {
+        self.ws()
+            .commands()
+            .any(|(t, _, c)| t.name == "Sketch" && std::ptr::eq(c, cmd))
+    }
+
+    /// Why `cmd` is disabled now, if it is (FR-069).
+    fn locked(&self, cmd: &Command) -> Option<&'static str> {
+        crate::lock_reason(None, self.sketch_locked, crate::Guarded::SketchTool)
+            .filter(|_| self.changes_sketch(cmd))
     }
 
     pub fn stop_tool(&mut self) {
@@ -458,7 +478,12 @@ impl RibbonState {
             text
         };
         let button = egui::Button::selectable(self.tool == Some(cmd.label), text).min_size(size);
-        if ui.add(button).on_hover_text(tooltip(cmd)).clicked() {
+        let locked = self.locked(cmd);
+        let response = ui
+            .add_enabled(locked.is_none(), button)
+            .on_hover_text(tooltip(cmd))
+            .on_disabled_hover_text(format!("{}\n{}", tooltip(cmd), locked.unwrap_or_default()));
+        if response.clicked() {
             self.start_command(cmd.label);
         }
     }
@@ -509,7 +534,13 @@ impl RibbonState {
                 if cmd.status == Status::ComingLater {
                     text = text.color(T.text_dim.gamma_multiply(0.6));
                 }
-                if ui.button(text).on_hover_text(tooltip(cmd)).clicked() {
+                let locked = self.locked(cmd);
+                if ui
+                    .add_enabled(locked.is_none(), egui::Button::new(text))
+                    .on_hover_text(tooltip(cmd))
+                    .on_disabled_hover_text(locked.unwrap_or_default())
+                    .clicked()
+                {
                     self.start_command(cmd.label);
                     ui.close();
                 }
