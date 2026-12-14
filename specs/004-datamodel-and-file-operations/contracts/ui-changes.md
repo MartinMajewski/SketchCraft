@@ -31,7 +31,7 @@ This feature changes the contracts of spec 002 and spec 003. Update these files 
 | Command | Icon | Kind | Status | Description (tooltip) | Synonyms |
 |---|---|---|---|---|---|
 | Insert from Sketch | `⇲` | Tool | P | Insert from Other Page and Sketch | copy, import, other page |
-| Project | `⤓` | Tool | P | Project Geometry from Other Sketch | projection, reference, link, include |
+| Project | `⤓` | Tool | I | Project Geometry from Other Sketch | projection, reference, link, include |
 
 Both commands are promoted (show as buttons in the category), in this sequence.
 

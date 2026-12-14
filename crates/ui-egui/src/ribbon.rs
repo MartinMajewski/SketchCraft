@@ -146,8 +146,8 @@ impl RibbonState {
             return;
         }
         match (cmd.status, cmd.kind) {
-            (Status::Placeholder, Kind::Tool) => self.tool = Some(cmd.label),
-            (Status::Placeholder, Kind::Action) => {
+            (Status::Placeholder | Status::Implemented, Kind::Tool) => self.tool = Some(cmd.label),
+            (Status::Placeholder | Status::Implemented, Kind::Action) => {
                 self.notice = Some(format!("{}: placeholder action, no change.", cmd.label));
             }
             (Status::ComingLater, _) => {}
@@ -343,7 +343,7 @@ impl RibbonState {
         if field.lost_focus() && enter {
             start = hits
                 .iter()
-                .find(|h| h.command.status == Status::Placeholder)
+                .find(|h| h.command.status != Status::ComingLater)
                 .map(|h| h.command.label);
         }
         // The card stays open while the field has text, so that a click on a result arrives.

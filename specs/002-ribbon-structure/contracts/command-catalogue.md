@@ -2,7 +2,7 @@
 
 **Source of truth**: `crates/ui-egui/src/catalogue.rs` (research R-2). This table copies it. A change to one MUST change the other in the same commit (FR-033).
 
-**Status values**: `P` = Placeholder (the click-dummy command; a click makes it the active tool). `L` = "Coming later". **Bold** = promoted at the start.
+**Status values**: `I` = Implemented (the command works). `P` = Placeholder (the click-dummy command; a click makes it the active tool). `L` = "Coming later". **Bold** = promoted at the start.
 
 ## Sketching › Sketch
 
@@ -69,7 +69,7 @@
 | Align | Patterns | Spiral Pattern | Tool | L | — | all |
 | Align | Arrange | Distribute | Tool | P | spacing | all |
 | Align | Arrange | Place Next To | Tool | L | neighbour, snap to | all |
-| Insert | — | **Project** | Tool | P | projection, reference, link, include | — |
+| Insert | — | **Project** | Tool | I | projection, reference, link, include | — |
 
 ## Sketching › Analyse
 
