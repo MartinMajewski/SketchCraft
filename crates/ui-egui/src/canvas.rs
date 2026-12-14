@@ -290,6 +290,8 @@ pub struct CursorDisplay {
     line: Option<Pos2>,
 }
 
+const CROSS_ARM: f32 = 6.0;
+
 impl CursorDisplay {
     pub fn paint(&self, icon: &str, line: bool, cards: &[Rect]) {
         let centre = if line { self.line } else { Some(self.hover) };
@@ -303,7 +305,7 @@ impl CursorDisplay {
             return;
         }
         let stroke = Stroke::new(1.0, T.accent);
-        for arm in [vec2(6.0, 0.0), vec2(0.0, 6.0)] {
+        for arm in [vec2(CROSS_ARM, 0.0), vec2(0.0, CROSS_ARM)] {
             self.painter
                 .line_segment([centre - arm, centre + arm], stroke);
         }
@@ -327,7 +329,7 @@ fn icon_rect(bounds: Rect, centre: Pos2, size: egui::Vec2, cards: &[Rect]) -> Op
     let x = (centre.x - size.x / 2.0).clamp(bounds.min.x, high.x);
     let y = (centre.y - size.y / 2.0).clamp(bounds.min.y, high.y);
     let gap = 9.0;
-    [
+    let positions = [
         pos2(centre.x + gap, y),
         pos2(centre.x - gap - size.x, y),
         pos2(x, centre.y + gap),
@@ -336,10 +338,35 @@ fn icon_rect(bounds: Rect, centre: Pos2, size: egui::Vec2, cards: &[Rect]) -> Op
         centre + vec2(-gap - size.x, gap),
         centre + vec2(gap, -gap - size.y),
         centre - size - vec2(gap, gap),
-    ]
-    .into_iter()
-    .map(|min| Rect::from_min_size(min, size))
-    .find(|icon| bounds.contains_rect(*icon) && cards.iter().all(|card| !card.intersects(*icon)))
+    ];
+    let cross = Rect::from_center_size(centre, egui::Vec2::splat(2.0 * (CROSS_ARM + 1.0)));
+    let fits = |icon: Rect| {
+        bounds.contains_rect(icon)
+            && !cross.intersects(icon)
+            && cards.iter().all(|card| !card.intersects(icon))
+    };
+    let candidates = positions.map(|min| Rect::from_min_size(min, size));
+    if let Some(icon) = candidates.into_iter().find(|&icon| fits(icon)) {
+        return Some(icon);
+    }
+
+    // Try a small shift past a card edge.
+    for icon in candidates {
+        for card in cards.iter().filter(|card| card.intersects(icon)) {
+            for shift in [
+                vec2(card.right() - icon.left() + 1.0, 0.0),
+                vec2(card.left() - icon.right() - 1.0, 0.0),
+                vec2(0.0, card.bottom() - icon.top() + 1.0),
+                vec2(0.0, card.top() - icon.bottom() - 1.0),
+            ] {
+                let shifted = icon.translate(shift);
+                if shift.length_sq() <= gap * gap && fits(shifted) {
+                    return Some(shifted);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
@@ -793,6 +820,25 @@ pub(crate) mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn icon_fits_beside_the_layers_corner() {
+        let bounds = Rect::from_min_max(pos2(0.0, 89.0), pos2(2006.0, 1254.0));
+        let cards = [
+            Rect::from_min_max(pos2(126.0, 97.0), pos2(1998.0, 209.0)),
+            Rect::from_min_max(pos2(8.0, 217.0), pos2(268.0, 610.0)),
+        ];
+        let size = vec2(16.0, 20.0);
+        for x in [258.0, 260.0] {
+            let centre = pos2(x, 214.0);
+            let icon = icon_rect(bounds, centre, size, &cards).unwrap();
+            assert!(bounds.contains_rect(icon));
+            assert!(cards.iter().all(|card| !card.intersects(icon)));
+            assert!(icon.left() > cards[1].right());
+            assert!((icon.left() - centre.x) <= 12.0);
+        }
+        assert!(icon_rect(bounds, pos2(200.0, 214.0), size, &cards).is_none());
     }
 
     #[test]
