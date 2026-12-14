@@ -4,7 +4,9 @@
 
 **Created**: 2026-12-14
 
-**Status**: Approved by the user on 2026-12-14
+**Status**: Implemented
+
+**Specification approval**: The user approved this specification on 2026-12-14.
 
 **Input**: Make layers easy to distinguish from their geometry and other features. Collapse each layer's contents by default.
 
