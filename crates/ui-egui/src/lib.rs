@@ -18,7 +18,7 @@ use egui::{Frame, Margin, Panel, RichText};
 use line_tool::{Access, LINE, LineTarget, LineTool};
 use sketchcraft_doc::{ElementRef, Id, Project, SketchError};
 use sketchcraft_geom::Point;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use theme::DARK as T;
 
@@ -71,6 +71,8 @@ pub struct Tab {
     pub selection: Vec<ElementRef>,
     /// The active layer of each page: page id → layer id. UI state, not saved (research D14).
     pub active_layers: BTreeMap<Id, Id>,
+    /// The layers with an open child list in this tab.
+    expanded_layers: BTreeSet<Id>,
     /// The layer of the reference geometry under the pointer, for the underline in the layers
     /// panel (FR-065). UI state.
     pub hover_layer: Option<Id>,
@@ -87,6 +89,7 @@ impl Tab {
             page: 0,
             selection: Vec::new(),
             active_layers: BTreeMap::new(),
+            expanded_layers: BTreeSet::new(),
             hover_layer: None,
             view: View::default(),
         }
@@ -545,6 +548,10 @@ impl SketchApp {
         else {
             return;
         };
+        self.open_path(path);
+    }
+
+    fn open_path(&mut self, path: PathBuf) {
         let path = canonical(path);
         if let Some(i) = self
             .tabs
@@ -1249,6 +1256,102 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn disclosure_belongs_to_the_open_tab() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let outline = layer_id(&app.tabs[0], 0, "Outline");
+        assert_eq!(outline, layer_id(&app.tabs[1], 0, "Outline"));
+        assert!(app.tabs.iter().all(|tab| tab.expanded_layers.is_empty()));
+        app.tabs[0].expanded_layers.insert(outline);
+        app.activate_project(1);
+        assert!(app.tabs[app.active].expanded_layers.is_empty());
+        app.activate_project(0);
+        app.tabs[0].show_page(1);
+        assert!(app.tabs[0].project.pages[1].layer(outline).is_none());
+        app.tabs[0].show_page(0);
+        assert!(app.tabs[0].expanded_layers.contains(&outline));
+        assert!(!app.tabs[0].changed());
+
+        let path = std::env::temp_dir().join(format!(
+            "sketchcraft-disclosure-{}.sketchcraft",
+            std::process::id()
+        ));
+        app.tabs[0].path = Some(path.clone());
+        assert!(app.save_tab(0, false).unwrap());
+        app.activate_project(1);
+        app.open_path(path.clone());
+        assert_eq!(app.active, 0);
+        assert!(app.tabs[0].expanded_layers.contains(&outline));
+        app.request_close(0);
+        app.open_path(path.clone());
+        std::fs::remove_file(path).unwrap();
+        let reopened = &app.tabs[app.active];
+        assert_eq!(outline, layer_id(reopened, 0, "Outline"));
+        assert!(reopened.expanded_layers.is_empty());
+        assert!(!reopened.changed());
+    }
+
+    #[test]
+    fn line_placement_only_adds_elements_to_the_active_sketch() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let target = layer_id(&app.tabs[0], 0, "Outline");
+        let holes = layer_id(&app.tabs[0], 0, "Holes");
+        let order = |tab: &Tab| {
+            tab.project.pages[0]
+                .layers()
+                .iter()
+                .map(|view| view.layer.id)
+                .collect::<Vec<_>>()
+        };
+        let tab = &mut app.tabs[0];
+        let before = tab.project.clone();
+        let layer_order = order(tab);
+        let base = before.pages[0].layer(target).unwrap().sketch.elements.len();
+        let element = before.pages[0].layer(target).unwrap().sketch.elements[0].id;
+        tab.expanded_layers.insert(holes);
+        let selected = ElementRef {
+            layer: target,
+            element,
+        };
+        tab.selection.push(selected);
+        let check = |app: &SketchApp, added, selection: &[ElementRef]| {
+            let tab = &app.tabs[0];
+            assert_eq!(tab.active_layer(), Some(target));
+            assert_eq!(order(tab), layer_order);
+            assert_eq!(tab.expanded_layers, BTreeSet::from([holes]));
+            assert_eq!(tab.selection, selection);
+            for &id in &layer_order {
+                let layer = tab.project.pages[0].layer(id).unwrap();
+                if id == target {
+                    assert_eq!(layer.sketch.elements.len(), base + added);
+                } else {
+                    assert_eq!(Some(layer), before.pages[0].layer(id));
+                }
+            }
+        };
+        for index in 0..3 {
+            let y = index as f64 + 40.0;
+            app.ribbon.start_command(LINE);
+            app.sync_line_tool();
+            app.place_line_point(Point::new(0.0, y));
+            check(&app, index, &[selected]);
+            app.place_line_point(Point::new(10.0, y));
+            check(&app, index + 1, &[selected]);
+        }
+        let before_cancel = app.tabs[0].project.clone();
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(Point::new(0.0, 60.0));
+        app.stop_tool();
+        assert_eq!(app.tabs[0].project, before_cancel);
+        check(&app, 3, &[selected]);
+
+        select(&mut app.tabs[0].selection, None, false);
+        check(&app, 3, &[]);
+    }
 
     fn line_on_reference(ctx: &egui::Context) -> SketchApp {
         let mut app = SketchApp::new(ctx, None);

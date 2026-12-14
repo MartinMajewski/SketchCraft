@@ -4,7 +4,7 @@ use crate::project_tool::reason;
 use crate::{Guarded, LayerTool, Tab, ToolKind, cards::side_header, lock_reason, theme::DARK as T};
 use egui::{RichText, collapsing_header::CollapsingState};
 use sketchcraft_doc::{ElementRef, Id, Layer, LayerNode};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A glyph toggle. `lock` disables it with the reason as tooltip (FR-070).
 fn toggle(
@@ -72,89 +72,109 @@ struct Clicks {
     choose: Option<Id>,
 }
 
-fn layer_ui(ui: &mut egui::Ui, layer: &mut Layer, shown: bool, rows: &Rows, clicks: &mut Clicks) {
-    let id = ui.make_persistent_id(("layer", layer.id));
+fn layer_ui(
+    ui: &mut egui::Ui,
+    layer: &mut Layer,
+    shown: bool,
+    rows: &Rows,
+    clicks: &mut Clicks,
+    expanded_layers: &mut BTreeSet<Id>,
+) {
     let shown = shown && layer.visible;
-    CollapsingState::load_with_default_open(ui.ctx(), id, true)
-        .show_header(ui, |ui| {
-            toggle(ui, &mut layer.visible, "👁", "–", "Show / hide layer", None);
-            toggle(
-                ui,
-                &mut layer.locked,
-                "🔒",
-                "·",
-                "Lock / unlock layer",
-                rows.lock,
-            );
-            let mut name = RichText::new(&layer.name).strong();
-            if rows.active == Some(layer.id) {
-                name = name.color(T.accent);
+    let mut expanded = expanded_layers.contains(&layer.id);
+    let listed = |e: &sketchcraft_doc::Element| e.link.is_none();
+    let count = layer.sketch.elements.iter().filter(|e| listed(e)).count();
+    let header = ui.horizontal(|ui| {
+        let was_expanded = expanded;
+        toggle(
+            ui,
+            &mut expanded,
+            "▾",
+            "▸",
+            "Show / hide layer contents",
+            None,
+        );
+        if expanded != was_expanded {
+            if expanded {
+                expanded_layers.insert(layer.id);
+            } else {
+                expanded_layers.remove(&layer.id);
             }
-            if rows.source == Some(layer.id) {
-                name = name.color(T.candidate);
+        }
+        toggle(ui, &mut layer.visible, "👁", "–", "Show / hide layer", None);
+        toggle(
+            ui,
+            &mut layer.locked,
+            "🔒",
+            "·",
+            "Lock / unlock layer",
+            rows.lock,
+        );
+        let size = egui::TextStyle::Button.resolve(ui.style()).size;
+        let mut name = RichText::new(&layer.name).strong().size(size + 1.0);
+        if rows.active == Some(layer.id) {
+            name = name.color(T.accent);
+        }
+        if rows.source == Some(layer.id) {
+            name = name.color(T.candidate);
+        }
+        if rows.underline == Some(layer.id) {
+            name = name.underline();
+        }
+        let refused = rows
+            .choose
+            .as_ref()
+            .and_then(|m| m.get(&layer.id).cloned().flatten());
+        if refused.is_some() {
+            name = name.color(T.text_dim.gamma_multiply(0.6));
+        }
+        let tip = match (&rows.choose, &refused) {
+            (Some(_), Some(why)) => why.as_str(),
+            (Some(_), None) => rows.choose_tip,
+            (None, _) if rows.tool_active => "Stop the active tool first.",
+            (None, _) => "Make this the active sketch",
+        };
+        let r = ui.selectable_label(false, name).on_hover_text(tip);
+        if r.clicked() {
+            match (&rows.choose, refused, rows.tool_active) {
+                (Some(_), None, _) => clicks.choose = Some(layer.id),
+                (None, _, false) => clicks.layer = Some(layer.id),
+                _ => {}
             }
-            if rows.underline == Some(layer.id) {
-                name = name.underline();
-            }
-            let refused = rows
-                .choose
-                .as_ref()
-                .and_then(|m| m.get(&layer.id).cloned().flatten());
-            if refused.is_some() {
-                name = name.color(T.text_dim.gamma_multiply(0.6));
-            }
-            let tip = match (&rows.choose, &refused) {
-                (Some(_), Some(why)) => why.as_str(),
-                (Some(_), None) => rows.choose_tip,
-                (None, _) if rows.tool_active => "Stop the active tool first.",
-                (None, _) => "Make this the active sketch",
-            };
-            let r = ui.selectable_label(false, name).on_hover_text(tip);
-            if r.clicked() {
-                match (&rows.choose, refused, rows.tool_active) {
-                    (Some(_), None, _) => clicks.choose = Some(layer.id),
-                    (None, _, false) => clicks.layer = Some(layer.id),
-                    _ => {}
+        }
+        ui.label(RichText::new(count.to_string()).small().color(T.text_dim));
+        r.rect.left()
+    });
+    if expanded {
+        ui.scope(|ui| {
+            ui.spacing_mut().indent = header.inner - header.response.rect.left();
+            ui.indent(("layer contents", layer.id), |ui| {
+                for e in layer.sketch.elements.iter_mut().filter(|e| listed(e)) {
+                    ui.horizontal(|ui| {
+                        toggle(ui, &mut e.visible, "👁", "–", "Show / hide", None);
+                        let r = ElementRef {
+                            layer: layer.id,
+                            element: e.id,
+                        };
+                        let text = if shown && e.visible {
+                            RichText::new(&e.name)
+                        } else {
+                            RichText::new(&e.name).color(T.text_dim)
+                        };
+                        if ui
+                            .selectable_label(rows.selection.contains(&r), text)
+                            .clicked()
+                            && !rows.tool_active
+                        {
+                            let shift = ui.input(|i| i.modifiers.shift);
+                            clicks.element = Some((r, shift));
+                        }
+                        ui.label(RichText::new(e.shape.kind()).small().color(T.text_dim));
+                    });
                 }
-            }
-            let count = layer
-                .sketch
-                .elements
-                .iter()
-                .filter(|e| e.link.is_none())
-                .count();
-            ui.label(RichText::new(count.to_string()).small().color(T.text_dim));
-        })
-        .body(|ui| {
-            for e in layer
-                .sketch
-                .elements
-                .iter_mut()
-                .filter(|e| e.link.is_none())
-            {
-                ui.horizontal(|ui| {
-                    toggle(ui, &mut e.visible, "👁", "–", "Show / hide", None);
-                    let r = ElementRef {
-                        layer: layer.id,
-                        element: e.id,
-                    };
-                    let text = if shown && e.visible {
-                        RichText::new(&e.name)
-                    } else {
-                        RichText::new(&e.name).color(T.text_dim)
-                    };
-                    if ui
-                        .selectable_label(rows.selection.contains(&r), text)
-                        .clicked()
-                        && !rows.tool_active
-                    {
-                        let shift = ui.input(|i| i.modifiers.shift);
-                        clicks.element = Some((r, shift));
-                    }
-                    ui.label(RichText::new(e.shape.kind()).small().color(T.text_dim));
-                });
-            }
+            });
         });
+    }
 }
 
 fn nodes_ui(
@@ -163,11 +183,12 @@ fn nodes_ui(
     shown: bool,
     rows: &Rows,
     clicks: &mut Clicks,
+    expanded_layers: &mut BTreeSet<Id>,
 ) {
     // Top of the list is the top of the drawing order.
     for node in nodes.iter_mut().rev() {
         match node {
-            LayerNode::Layer(layer) => layer_ui(ui, layer, shown, rows, clicks),
+            LayerNode::Layer(layer) => layer_ui(ui, layer, shown, rows, clicks, expanded_layers),
             LayerNode::Group(g) => {
                 let id = ui.make_persistent_id(("group", g.id));
                 let shown = shown && g.visible;
@@ -191,7 +212,7 @@ fn nodes_ui(
                         }
                         ui.label(name);
                     })
-                    .body(|ui| nodes_ui(ui, &mut g.children, shown, rows, clicks));
+                    .body(|ui| nodes_ui(ui, &mut g.children, shown, rows, clicks, expanded_layers));
             }
         }
     }
@@ -211,6 +232,7 @@ pub fn show(
         page,
         selection,
         active_layers,
+        expanded_layers,
         hover_layer,
         ..
     } = tab;
@@ -278,7 +300,14 @@ pub fn show(
         .auto_shrink([false, true])
         .max_height(ui.available_height())
         .show(ui, |ui| {
-            nodes_ui(ui, &mut page.layers, true, &rows, &mut clicks)
+            nodes_ui(
+                ui,
+                &mut page.layers,
+                true,
+                &rows,
+                &mut clicks,
+                expanded_layers,
+            )
         });
     // The rows offer only layers that the tool accepts.
     match (clicks.choose, tool) {
@@ -305,6 +334,326 @@ pub fn show(
 mod tests {
     use super::*;
     use sketchcraft_doc::{Group, Ids};
+
+    struct Panel {
+        ctx: egui::Context,
+        tab: Tab,
+        tool: Option<LayerTool>,
+        blocked: Option<ToolKind>,
+        output: egui::FullOutput,
+    }
+
+    impl Panel {
+        fn new(project: sketchcraft_doc::Project) -> Self {
+            let mut panel = Self {
+                ctx: egui::Context::default(),
+                tab: Tab::new(project),
+                tool: None,
+                blocked: None,
+                output: egui::FullOutput::default(),
+            };
+            panel.refresh();
+            panel
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>, modifiers: egui::Modifiers) {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 600.0),
+                )),
+                time: Some(self.ctx.input(|input| input.time + 0.25)),
+                events: [vec![egui::Event::ModifiersChanged(modifiers)], events].concat(),
+                ..Default::default()
+            };
+            self.output = self.ctx.run_ui(input, |ui| {
+                show(ui, &mut self.tab, self.tool.as_mut(), self.blocked);
+            });
+            self.output.textures_delta.clear();
+        }
+
+        fn refresh(&mut self) {
+            self.frame(vec![], egui::Modifiers::NONE);
+        }
+
+        fn labels(&self, label: &str) -> impl Iterator<Item = &egui::epaint::TextShape> {
+            self.output
+                .shapes
+                .iter()
+                .filter_map(move |shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => Some(text),
+                    _ => None,
+                })
+        }
+
+        fn pos(&self, label: &str) -> egui::Pos2 {
+            let text = self
+                .labels(label)
+                .next()
+                .unwrap_or_else(|| panic!("Missing {label}"));
+            text.pos + text.galley.size() / 2.0
+        }
+
+        fn control(&self, row: &str, glyph: &str) -> egui::Pos2 {
+            let row = self.pos(row);
+            self.labels(glyph)
+                .map(|text| text.pos + text.galley.size() / 2.0)
+                .find(|pos| (pos.y - row.y).abs() < 3.0)
+                .unwrap_or_else(|| panic!("Missing {glyph} at {row:?}"))
+        }
+
+        fn click(&mut self, pos: egui::Pos2, modifiers: egui::Modifiers) {
+            self.frame(vec![egui::Event::PointerMoved(pos)], modifiers);
+            for pressed in [true, false] {
+                self.frame(
+                    vec![egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers,
+                    }],
+                    modifiers,
+                );
+            }
+            self.refresh();
+        }
+
+        fn press(&mut self, pos: egui::Pos2) {
+            self.click(pos, egui::Modifiers::NONE);
+        }
+
+        fn layer(&self, name: &str) -> Id {
+            self.tab.project.pages[self.tab.page]
+                .layers()
+                .iter()
+                .find(|view| view.layer.name == name)
+                .unwrap()
+                .layer
+                .id
+        }
+    }
+
+    #[test]
+    fn layer_controls_and_child_selection_use_separate_targets() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        let outline = panel.layer("Outline");
+        let holes = panel.layer("Holes");
+
+        assert_eq!(panel.labels("▸").count(), 3);
+        assert_eq!(panel.labels("Hole A").count(), 0);
+        assert_eq!(panel.labels("Left edge").count(), 0);
+        panel.press(panel.pos("Holes"));
+        assert_eq!(panel.tab.active_layer(), Some(holes));
+        assert!(panel.tab.expanded_layers.is_empty());
+        panel.press(panel.pos("Outline"));
+
+        panel.press(panel.control("Holes", "▸"));
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.expanded_layers, BTreeSet::from([holes]));
+        assert!(!panel.tab.changed());
+        assert_eq!(panel.labels("Hole A").count(), 1);
+        assert_eq!(panel.labels("Hole B").count(), 1);
+        assert_eq!(panel.labels("Left edge").count(), 0);
+
+        panel.press(panel.pos("Hole A"));
+        assert_eq!(panel.tab.active_layer(), Some(holes));
+        assert_eq!(panel.tab.selection.len(), 1);
+        panel.click(panel.pos("Hole B"), egui::Modifiers::SHIFT);
+        assert_eq!(panel.tab.selection.len(), 2);
+
+        panel.press(panel.control("Hole A", "👁"));
+        let layer = panel.tab.project.pages[0].layer(holes).unwrap();
+        assert!(
+            !layer
+                .sketch
+                .elements
+                .iter()
+                .find(|e| e.name == "Hole A")
+                .unwrap()
+                .visible
+        );
+        panel.press(panel.control("Holes", "👁"));
+        assert!(!panel.tab.project.pages[0].layer(holes).unwrap().visible);
+        panel.press(panel.control("Holes", "·"));
+        assert!(panel.tab.project.pages[0].layer(holes).unwrap().locked);
+        assert_eq!(panel.tab.expanded_layers, BTreeSet::from([holes]));
+        let project = panel.tab.project.clone();
+        let selection = panel.tab.selection.clone();
+        panel.press(panel.control("Holes", "▾"));
+        assert_eq!(panel.labels("Hole A").count(), 0);
+        assert_eq!(panel.tab.selection, selection);
+        assert_eq!(panel.tab.active_layer(), Some(holes));
+        assert_eq!(panel.tab.project, project);
+    }
+
+    #[test]
+    fn disclosure_uses_the_current_tab_even_for_equal_layer_ids() {
+        let project = sketchcraft_doc::Project::sample("Panel");
+        let mut panel = Panel::new(project.clone());
+        panel.press(panel.control("Holes", "▸"));
+        assert_eq!(panel.labels("Hole A").count(), 1);
+        let first = std::mem::replace(&mut panel.tab, Tab::new(project));
+        panel.refresh();
+        assert_eq!(panel.labels("Hole A").count(), 0);
+        panel.tab = first;
+        panel.refresh();
+        assert_eq!(panel.labels("Hole A").count(), 1);
+    }
+
+    #[test]
+    fn a_group_preserves_child_disclosure_and_inherited_controls() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::showcase("Panel"));
+        let centre = panel.layer("Centre lines");
+        let active = panel.tab.active_layer();
+        panel.tab.hover_layer = Some(centre);
+        panel.press(panel.control("Centre lines", "▸"));
+        assert_eq!(panel.labels("Axis X").count(), 1);
+        let group = panel.control("Reference", "–");
+        let indent = panel.ctx.style_of(panel.ctx.theme()).spacing.indent;
+        let width = panel.labels("–").next().unwrap().galley.size().x;
+        let disclosure = group - egui::vec2((indent + width) / 2.0, 0.0);
+        panel.press(disclosure);
+        panel.refresh();
+        assert_eq!(panel.labels("Centre lines").count(), 0);
+        assert!(
+            panel
+                .labels("Reference")
+                .next()
+                .unwrap()
+                .galley
+                .job
+                .sections[0]
+                .format
+                .underline
+                .width
+                > 0.0
+        );
+        assert!(panel.tab.expanded_layers.contains(&centre));
+        panel.press(disclosure);
+        panel.refresh();
+        assert_eq!(panel.labels("Axis X").count(), 1);
+
+        let effective = |panel: &Panel| {
+            let view = panel.tab.project.pages[0]
+                .layers()
+                .into_iter()
+                .find(|v| v.layer.id == centre)
+                .unwrap();
+            (view.visible, view.locked)
+        };
+        assert_eq!(effective(&panel), (false, true));
+        panel.press(panel.control("Reference", "–"));
+        panel.press(panel.control("Reference", "🔒"));
+        assert_eq!(effective(&panel), (true, false));
+        assert_eq!(panel.labels("Axis X").count(), 1);
+        assert_eq!(panel.tab.active_layer(), active);
+    }
+
+    #[test]
+    fn only_a_layer_name_can_choose_a_source_during_a_layer_tool() {
+        for kind in [ToolKind::Project, ToolKind::Insert] {
+            let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+            panel.press(panel.pos("Holes"));
+            let target = panel.layer("Holes");
+            let source = panel.layer("Outline");
+            let page = &panel.tab.project.pages[0];
+            let page_id = page.id;
+            panel.tool = Some(match kind {
+                ToolKind::Project => {
+                    let mut tool = crate::project_tool::ProjectTool::start(page, target).unwrap();
+                    tool.choosing = true;
+                    LayerTool::Project(tool)
+                }
+                ToolKind::Insert => {
+                    let mut tool = crate::insert_tool::InsertTool::start(page, target).unwrap();
+                    tool.choosing = true;
+                    LayerTool::Insert(tool)
+                }
+            });
+            panel.blocked = Some(kind);
+            panel.refresh();
+            panel.press(panel.pos("+"));
+            panel.press(panel.control("Outline", "·"));
+            panel.press(panel.control("Outline", "▸"));
+            panel.press(panel.pos("Left edge"));
+            panel.press(panel.pos("Holes"));
+            assert!(!panel.tab.changed());
+            assert!(panel.tab.selection.is_empty());
+            assert!(panel.tab.expanded_layers.contains(&source));
+            match panel.tool.as_ref().unwrap() {
+                LayerTool::Project(tool) => assert!(tool.choosing && tool.source.is_none()),
+                LayerTool::Insert(tool) => assert!(tool.choosing && tool.chosen.is_none()),
+            }
+            panel.press(panel.pos("Outline"));
+            match panel.tool.as_ref().unwrap() {
+                LayerTool::Project(tool) => assert_eq!(tool.source, Some(source)),
+                LayerTool::Insert(tool) => assert_eq!(tool.chosen, Some((page_id, source))),
+            }
+            panel.press(panel.pos("Construction"));
+            assert_eq!(panel.tab.active_layer(), Some(target));
+        }
+    }
+
+    #[test]
+    fn counts_follow_sketch_edits_and_a_new_layer_starts_closed() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        let outline = panel.layer("Outline");
+        let holes = panel.layer("Holes");
+        let count = panel.tab.project.pages[0]
+            .layer(outline)
+            .unwrap()
+            .sketch
+            .elements
+            .len();
+        panel.control("Outline", &count.to_string());
+        panel.control("Holes", "4");
+        let add_line = |panel: &mut Panel, y, name: &str| {
+            let sketchcraft_doc::Project { pages, ids, .. } = &mut panel.tab.project;
+            let layer = pages[0].layer_mut(outline).unwrap();
+            let id = layer
+                .sketch
+                .add_line(
+                    ids,
+                    sketchcraft_geom::Point::new(0.0, y),
+                    sketchcraft_geom::Point::new(10.0, y),
+                )
+                .unwrap();
+            layer.sketch.element_mut(id).unwrap().name = name.into();
+            panel.refresh();
+        };
+
+        let first = "First added line";
+        add_line(&mut panel, 40.0, first);
+        panel.control("Outline", &(count + 1).to_string());
+        assert_eq!(panel.labels(first).count(), 0);
+        panel.press(panel.control("Outline", "▸"));
+        assert_eq!(panel.labels(first).count(), 1);
+        let second = "Second added line";
+        add_line(&mut panel, 50.0, second);
+        panel.control("Outline", &(count + 2).to_string());
+        assert_eq!(panel.labels(second).count(), 1);
+        panel.control("Holes", "4");
+        panel.control("Holes", "▸");
+        assert_eq!(panel.labels("Hole A").count(), 0);
+        assert!(
+            panel.labels("Outline").next().unwrap().pos.x
+                < panel.labels(second).next().unwrap().pos.x
+        );
+        assert!(panel.pos("Holes").y < panel.pos("Outline").y);
+
+        let previous_count = panel.tab.project.pages[0].layers().len();
+        panel.press(panel.pos("+"));
+        let new_name = format!("Layer {}", previous_count + 1);
+        panel.control(&new_name, "0");
+        panel.control(&new_name, "▸");
+        assert_eq!(
+            panel.tab.project.pages[0].layers().len(),
+            previous_count + 1
+        );
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.expanded_layers, BTreeSet::from([outline]));
+        assert!(!panel.tab.expanded_layers.contains(&holes));
+    }
 
     #[test]
     fn a_group_holds_layers_in_nested_groups() {
