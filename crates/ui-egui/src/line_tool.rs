@@ -1,5 +1,5 @@
 use crate::Tab;
-use sketchcraft_doc::{Id, Page};
+use sketchcraft_doc::{Id, LayerNode, Page};
 use sketchcraft_geom::Point;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +41,20 @@ impl LineTarget {
             None => Access::Missing,
         }
     }
+}
+
+pub fn hidden_groups(nodes: &[LayerNode], layer_id: Id) -> Option<Vec<&str>> {
+    nodes.iter().find_map(|node| match node {
+        LayerNode::Layer(layer) if layer.id == layer_id => Some(Vec::new()),
+        LayerNode::Group(group) => {
+            let mut names = hidden_groups(&group.children, layer_id)?;
+            if !group.visible {
+                names.push(&group.name);
+            }
+            Some(names)
+        }
+        LayerNode::Layer(_) => None,
+    })
 }
 
 pub const LINE: &str = "Line";

@@ -63,18 +63,18 @@ Complete this phase before the first story. The command remains a placeholder un
 
 ### Tests
 
-- [ ] T022 [P] [US3] Test nested groups, inherited locks, sibling flags and a missing target in `crates/doc/src/lib.rs`. Check that a failed reveal leaves the page unchanged.
-- [ ] T023 [P] [US3] Test the locked button, category menu, search result, tooltip and Enter in `crates/ui-egui/src/ribbon.rs`. Check that Enter cannot start a different result.
-- [ ] T024 [P] [US3] Test both cancellation actions at each prompt in `crates/ui-egui/src/canvas.rs`. Cover right drag, context menus, card gaps, controls, search and dismissal clicks.
-- [ ] T025 [P] [US3] Test Show, Cancel, target switches and loss of access in `crates/ui-egui/src/lib.rs`. Include tab replacement with identical IDs, earlier tab closure, tool changes and stale clicks.
+- [X] T022 [P] [US3] Test nested groups, inherited locks, sibling flags and a missing target in `crates/doc/src/lib.rs`. Check that a failed reveal leaves the page unchanged.
+- [X] T023 [P] [US3] Test the locked button, category menu, search result, tooltip and Enter in `crates/ui-egui/src/ribbon.rs`. Check that Enter cannot start a different result.
+- [X] T024 [P] [US3] Test both cancellation actions at each prompt in `crates/ui-egui/src/canvas.rs`. Cover right drag, context menus, card gaps, controls, search and dismissal clicks.
+- [X] T025 [P] [US3] Test Show, Cancel, target switches and loss of access in `crates/ui-egui/src/lib.rs`. Include tab replacement with identical IDs, earlier tab closure, tool changes and stale clicks.
 
 ### Implementation
 
-- [ ] T026 [US3] Add a page operation in `crates/doc/src/lib.rs` to reveal only the verified target path. Preserve sibling flags and refuse a locked path.
-- [ ] T027 [US3] Apply the [access contract](contracts/line-tool.md#command-and-access) to the search button and Enter in `crates/ui-egui/src/ribbon.rs`. Reuse the ribbon lock reason and retain the search rank.
-- [ ] T028 [US3] Implement [ShowDialog.target](data-model.md#temporary-state-in-the-user-interface) in `crates/ui-egui/src/lib.rs`. Identify hidden groups and recheck the target before Show. Handle Cancel and Escape. Start Line only after a successful reveal.
-- [ ] T029 [US3] Apply the [cancellation transitions](data-model.md#state-transitions) in `crates/ui-egui/src/lib.rs` and `crates/ui-egui/src/line_tool.rs`. Handle tab changes before canvas input. Recheck access after panel actions. Preserve a replacement tool and report lost access.
-- [ ] T030 [US3] Route Escape and secondary clicks in `crates/ui-egui/src/lib.rs` and `crates/ui-egui/src/canvas.rs`. Respect popup, window, search and card input. Keep pan and zoom available. Suppress selection and context menus for the cancellation click.
+- [X] T026 [US3] Add a page operation in `crates/doc/src/lib.rs` to reveal only the verified target path. Preserve sibling flags and refuse a locked path.
+- [X] T027 [US3] Apply the [access contract](contracts/line-tool.md#command-and-access) to the search button and Enter in `crates/ui-egui/src/ribbon.rs`. Reuse the ribbon lock reason and retain the search rank.
+- [X] T028 [US3] Implement [ShowDialog.target](data-model.md#temporary-state-in-the-user-interface) in `crates/ui-egui/src/lib.rs`. Identify hidden groups and recheck the target before Show. Handle Cancel and Escape. Start Line only after a successful reveal.
+- [X] T029 [US3] Apply the [cancellation transitions](data-model.md#state-transitions) in `crates/ui-egui/src/lib.rs` and `crates/ui-egui/src/line_tool.rs`. Handle tab changes before canvas input. Recheck access after panel actions. Preserve a replacement tool and report lost access.
+- [X] T030 [US3] Route Escape and secondary clicks in `crates/ui-egui/src/lib.rs` and `crates/ui-egui/src/canvas.rs`. Respect popup, window, search and card input. Keep pan and zoom available. Suppress selection and context menus for the cancellation click.
 - [ ] T031 [US3] Run `cargo test -p sketchcraft-doc` and `cargo test -p sketchcraft-ui-egui`. Verify SC-003 with the access checks in `specs/005-line-tool/quickstart.md`.
 
 ## Phase 6 — Final checks and UI evidence

@@ -206,6 +206,7 @@ fn page_after_delete(current: usize, deleted: usize, len: usize) -> usize {
 /// The one modal window that is open (contracts/ui-changes.md, Modal windows). Esc and a click
 /// outside do the same as Cancel.
 pub(crate) enum Modal {
+    ShowLayer(LineTarget),
     /// Remove a projection of the current page of tab `tab` (FR-067).
     ConfirmRemoveProjection {
         tab: usize,
@@ -352,6 +353,7 @@ impl SketchApp {
     fn project_tabs(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             let mut close = None;
+            let mut activate = None;
             for (i, tab) in self.tabs.iter().enumerate() {
                 let selected = i == self.active;
                 Frame::new()
@@ -377,7 +379,7 @@ impl SketchApp {
                             None => label,
                         };
                         if label.clicked() {
-                            self.active = i;
+                            activate = Some(i);
                         }
                         if ui
                             .small_button("×")
@@ -387,6 +389,9 @@ impl SketchApp {
                             close = Some(i);
                         }
                     });
+            }
+            if let Some(i) = activate {
+                self.activate_project(i);
             }
             if ui.button("+").on_hover_text("New project").clicked() {
                 self.new_project();
@@ -404,14 +409,41 @@ impl SketchApp {
             "Untitled {}",
             self.untitled
         ))));
-        self.active = self.tabs.len() - 1;
+        self.activate_project(self.tabs.len() - 1);
     }
 
-    /// Closes the project in tab `i`. If no tab is left, an empty project replaces it (FR-009).
-    fn close_project(&mut self, i: usize) {
-        if i < self.tabs.len() {
-            self.tabs.remove(i);
+    fn activate_project(&mut self, index: usize) {
+        if index != self.active {
+            self.stop_line(None);
+            self.dismiss_show_layer();
+            self.active = index;
         }
+    }
+
+    fn dismiss_show_layer(&mut self) {
+        if matches!(self.modal, Some(Modal::ShowLayer(_))) {
+            self.modal = None;
+        }
+    }
+
+    /// Closes the project in tab `i`. If no tab is left, open an empty project.
+    fn close_project(&mut self, i: usize) {
+        if i >= self.tabs.len() {
+            return;
+        }
+        if i == self.active {
+            self.stop_line(None);
+            self.dismiss_show_layer();
+        } else if i < self.active {
+            self.active -= 1;
+            if let Some(line) = &mut self.line_tool {
+                line.target.tab -= 1;
+            }
+            if let Some(Modal::ShowLayer(target)) = &mut self.modal {
+                target.tab -= 1;
+            }
+        }
+        self.tabs.remove(i);
         if self.tabs.is_empty() {
             self.new_project();
         }
@@ -496,7 +528,9 @@ impl SketchApp {
 
     /// Close Project and "×": asks first if the project has changes (FR-047).
     fn request_close(&mut self, i: usize) {
-        self.stop_tool();
+        if i == self.active || self.line_tool.is_none() {
+            self.stop_tool();
+        }
         match self.tabs.get(i) {
             Some(t) if t.changed() => self.modal = Some(Modal::ConfirmClose { tab: i }),
             _ => self.close_project(i),
@@ -517,7 +551,7 @@ impl SketchApp {
             .iter()
             .position(|t| t.path.as_deref() == Some(&*path))
         {
-            self.active = i;
+            self.activate_project(i);
             return;
         }
         match sketchcraft_io::open(&path) {
@@ -533,7 +567,7 @@ impl SketchApp {
                 tab.path = Some(path);
                 tab.upgraded_from = o.upgraded_from;
                 self.tabs.push(tab);
-                self.active = self.tabs.len() - 1;
+                self.activate_project(self.tabs.len() - 1);
             }
             Err(e) => self.modal = Some(Modal::Error(e.to_string())),
         }
@@ -614,7 +648,12 @@ impl eframe::App for SketchApp {
             egui::Popup::close_all(&ctx);
             self.apply(action, &ctx);
         }
-        if !menu_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        let search_open = self.ribbon.search_open();
+        if !menu_open
+            && !search_open
+            && self.ribbon.tool != Some(LINE)
+            && ui.input(|i| i.key_pressed(egui::Key::Escape))
+        {
             self.ribbon.stop_tool();
         }
         self.sync_layer_tool();
@@ -664,6 +703,8 @@ impl eframe::App for SketchApp {
         menu_bar::about(&ctx, &mut self.about_open);
         self.show_modal(&ctx);
         self.sync_line_tool();
+        self.update_sketch_lock();
+        let canvas_blocked = menu_open || search_open || self.about_open || self.modal.is_some();
         let delete = !menu_open
             && !typing
             && ui
@@ -681,6 +722,8 @@ impl eframe::App for SketchApp {
             SIDE_WIDTHS,
             T.card_gap,
         );
+        let line_was_active = self.line_tool.is_some();
+        let modal_was_open = self.modal.is_some();
         let mut out = canvas::Out::default();
         egui::CentralPanel::no_frame().show(ui, |ui| {
             let tool = match &mut self.layer_tool {
@@ -692,7 +735,7 @@ impl eframe::App for SketchApp {
                 tab,
                 &mut self.ribbon,
                 c.clear,
-                menu_open,
+                canvas_blocked,
                 tool,
                 self.line_tool.as_ref(),
             );
@@ -780,8 +823,15 @@ impl eframe::App for SketchApp {
             self.modal = Some(Modal::ConfirmDeletePage { tab: index, page });
         }
         self.sync_line_tool();
-        if let Some(point) = out.line_point {
+        if out.cancel_line {
+            self.stop_line(None);
+        } else if let Some(point) = out.line_point {
             self.place_line_point(point);
+        }
+        if out.line_point.is_some()
+            || line_was_active != self.line_tool.is_some()
+            || modal_was_open != self.modal.is_some()
+        {
             ctx.request_repaint();
         }
         let tab = &mut self.tabs[self.active];
@@ -810,10 +860,6 @@ impl SketchApp {
         };
         let page = tab.project.pages.get(tab.page);
         let active = tab.active_layer();
-        self.ribbon.sketch_locked = page
-            .zip(active)
-            .and_then(|(p, a)| p.layers().into_iter().find(|v| v.layer.id == a))
-            .is_some_and(|v| v.locked);
         let wanted = match self.ribbon.tool {
             Some("Project") => Some(ToolKind::Project),
             Some(INSERT) => Some(ToolKind::Insert),
@@ -847,15 +893,28 @@ impl SketchApp {
         }
     }
 
+    fn update_sketch_lock(&mut self) {
+        self.ribbon.sketch_locked = self
+            .line_target()
+            .is_some_and(|target| self.line_access(target) == Access::Locked);
+    }
+
     fn line_target(&self) -> Option<LineTarget> {
         LineTarget::active(self.active, self.tabs.get(self.active)?)
     }
 
     fn line_access(&self, target: LineTarget) -> Access {
-        self.tabs
-            .get(target.tab)
-            .and_then(|tab| tab.project.pages.get(tab.page))
+        self.line_page(target)
             .map_or(Access::Missing, |page| target.access(page))
+    }
+
+    fn line_page(&self, target: LineTarget) -> Option<&sketchcraft_doc::Page> {
+        self.tabs
+            .get(target.tab)?
+            .project
+            .pages
+            .iter()
+            .find(|page| page.id == target.page_id)
     }
 
     fn stop_line(&mut self, reason: Option<&str>) {
@@ -882,10 +941,13 @@ impl SketchApp {
             }
         } else if let Some(target) = target {
             let access = self.line_access(target);
-            if let Some(reason) = access.reason() {
-                self.stop_line(Some(reason));
-            } else {
-                self.line_tool = Some(LineTool::new(target));
+            match access {
+                Access::Hidden => {
+                    self.stop_line(None);
+                    self.modal = Some(Modal::ShowLayer(target));
+                }
+                Access::Editable => self.line_tool = Some(LineTool::new(target)),
+                _ => self.stop_line(access.reason()),
             }
         } else {
             self.stop_line(Access::Missing.reason());
@@ -893,6 +955,9 @@ impl SketchApp {
     }
 
     fn place_line_point(&mut self, point: Point) {
+        if self.line_tool.is_none() {
+            return;
+        }
         self.sync_line_tool();
         let Some(tool) = &mut self.line_tool else {
             return;
@@ -911,12 +976,48 @@ impl SketchApp {
         self.stop_line(result.err().map(|error| error.to_string()).as_deref());
     }
 
+    fn show_line_target(&mut self, target: LineTarget) {
+        if self.line_target() != Some(target) {
+            self.stop_line(Access::Missing.reason());
+            return;
+        }
+        let tab = &mut self.tabs[target.tab];
+        let result = tab
+            .project
+            .pages
+            .get_mut(tab.page)
+            .ok_or(SketchError::NotFound(target.page_id))
+            .and_then(|page| page.reveal_layer(target.layer_id));
+        match result {
+            Ok(()) => {
+                self.ribbon.sketch_locked = false;
+                self.ribbon.start_command(LINE);
+                self.sync_line_tool();
+            }
+            Err(error) => self.stop_line(Some(&error.to_string())),
+        }
+    }
+
     fn show_modal(&mut self, ctx: &egui::Context) {
         let Some(modal) = &self.modal else {
             return;
         };
         let name = |i: usize| self.tabs.get(i).map_or("", |t| t.project.name.as_str());
         let (text, buttons): (String, &[&str]) = match modal {
+            Modal::ShowLayer(target) => {
+                let mut text = "Show the active layer and its hidden parent groups?".to_owned();
+                if let Some(groups) = self
+                    .line_page(*target)
+                    .and_then(|page| line_tool::hidden_groups(&page.layers, target.layer_id))
+                {
+                    for group in groups.into_iter().rev() {
+                        text.push_str("\n• ");
+                        text.push_str(group);
+                    }
+                }
+                (text, &["Cancel", "Show"])
+            }
+
             Modal::ConfirmRemoveProjection { name, .. } => (
                 format!(
                     "Remove the projection of \"{name}\"? Its constraints in this sketch go away too."
@@ -990,6 +1091,7 @@ impl SketchApp {
             return;
         };
         match (modal, choice) {
+            (Modal::ShowLayer(target), "Show") => self.show_line_target(target),
             (
                 Modal::ConfirmRemoveProjection {
                     tab,
@@ -1101,6 +1203,196 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn search_enter_obeys_access_and_escape_reaches_search_before_line() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let target = app.line_target().unwrap();
+        let layer = app.tabs[0].project.pages[0]
+            .layer_mut(target.layer_id)
+            .unwrap();
+        layer.locked = true;
+        layer.visible = false;
+        app.ribbon.query = "line".into();
+        app.ribbon.focus_search = true;
+        app_frame(&mut app, &ctx, None);
+        app_frame(&mut app, &ctx, Some((egui::Key::Enter, true)));
+        assert!(app.line_tool.is_none());
+        assert!(app.modal.is_none());
+        app_frame(&mut app, &ctx, Some((egui::Key::Enter, false)));
+
+        let layer = app.tabs[0].project.pages[0]
+            .layer_mut(target.layer_id)
+            .unwrap();
+        layer.locked = false;
+        layer.visible = true;
+        app.ribbon.query = "segment".into();
+        app.ribbon.focus_search = true;
+        app_frame(&mut app, &ctx, None);
+        app_frame(&mut app, &ctx, Some((egui::Key::Enter, true)));
+        assert_eq!(app.ribbon.tool, Some(LINE));
+        assert!(app.line_tool.is_some());
+
+        app.ribbon.query = "segment".into();
+        app.ribbon.focus_search = true;
+        app_frame(&mut app, &ctx, None);
+        app_frame(&mut app, &ctx, Some((egui::Key::Escape, true)));
+        assert!(!app.ribbon.search_open());
+        assert!(app.line_tool.is_some());
+        app_frame(&mut app, &ctx, Some((egui::Key::Escape, false)));
+        app_frame(&mut app, &ctx, Some((egui::Key::Escape, true)));
+        assert!(app.line_tool.is_none());
+    }
+
+    fn app_frame(app: &mut SketchApp, ctx: &egui::Context, key: Option<(egui::Key, bool)>) {
+        use eframe::App;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            events: key
+                .into_iter()
+                .map(|(key, pressed)| egui::Event::Key {
+                    key,
+                    pressed,
+                    physical_key: None,
+                    modifiers: egui::Modifiers::NONE,
+                    repeat: false,
+                })
+                .collect(),
+            ..egui::RawInput::default()
+        };
+        let mut frame = eframe::Frame::_new_kittest();
+        ctx.run_ui(input, |ui| app.ui(ui, &mut frame))
+            .textures_delta
+            .clear();
+    }
+
+    #[test]
+    fn escape_dismisses_show_without_a_visibility_change() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let target = app.line_target().unwrap();
+        app.tabs[0].project.pages[0]
+            .layer_mut(target.layer_id)
+            .unwrap()
+            .visible = false;
+        let before = app.tabs[0].project.clone();
+        app.ribbon.start_command(LINE);
+        app_frame(&mut app, &ctx, None);
+        assert!(matches!(app.modal, Some(Modal::ShowLayer(_))));
+        app_frame(&mut app, &ctx, None);
+        app_frame(&mut app, &ctx, Some((egui::Key::Escape, true)));
+        assert!(app.modal.is_none());
+        assert!(app.line_tool.is_none());
+        assert_eq!(app.tabs[0].project, before);
+    }
+
+    #[test]
+    fn show_requires_the_original_target_and_can_be_cancelled() {
+        let mut app = SketchApp::new(&egui::Context::default(), None);
+        let target = app.line_target().unwrap();
+        let layer = app.tabs[0].project.pages[0]
+            .layer_mut(target.layer_id)
+            .unwrap();
+        layer.visible = false;
+        let before = app.tabs[0].project.clone();
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        assert!(app.line_tool.is_none());
+        assert!(app.ribbon.tool.is_none());
+        assert!(matches!(app.modal, Some(Modal::ShowLayer(t)) if t == target));
+        app.modal.take();
+        assert_eq!(app.tabs[0].project, before);
+        app.activate_project(1);
+        app.show_line_target(target);
+        assert_eq!(app.tabs[0].project, before);
+        app.activate_project(0);
+        app.show_line_target(target);
+        assert!(app.line_tool.is_some());
+        assert_eq!(app.ribbon.tool, Some(LINE));
+        app.stop_line(None);
+        assert!(
+            app.tabs[0].project.pages[0]
+                .layer(target.layer_id)
+                .unwrap()
+                .visible
+        );
+        assert_eq!(app.tabs[0].project.ids, before.ids);
+    }
+
+    #[test]
+    fn line_drops_stale_points_and_preserves_a_replacement_tool() {
+        let mut app = SketchApp::new(&egui::Context::default(), None);
+        let first = Point::default();
+        let second = Point::new(1.0, 2.0);
+        for change in ["layer", "page", "project", "tool", "hide", "lock", "delete"] {
+            app.activate_project(0);
+            app.tabs[0] = Tab::new(Project::sample("Test"));
+            app.ribbon.start_command(LINE);
+            app.sync_line_tool();
+            app.place_line_point(first);
+            let target = app.line_target().unwrap();
+            let page = &mut app.tabs[0].project.pages[0];
+            match change {
+                "page" => app.tabs[0].show_page(1),
+                "layer" => {
+                    let other = page.layers()[1].layer.id;
+                    app.tabs[0].active_layers.insert(target.page_id, other);
+                }
+                "project" => app.activate_project(1),
+                "tool" => app.ribbon.start_command("Rectangle"),
+                "hide" => page.layer_mut(target.layer_id).unwrap().visible = false,
+                "lock" => page.layer_mut(target.layer_id).unwrap().locked = true,
+                "delete" => page.delete_layer(target.layer_id).unwrap(),
+                _ => panic!(),
+            }
+            let before = app.tabs[app.active].project.clone();
+            app.place_line_point(second);
+            assert!(app.line_tool.is_none());
+            assert_eq!(app.tabs[app.active].project, before);
+            assert_eq!(app.ribbon.tool, (change == "tool").then_some("Rectangle"));
+            if matches!(change, "hide" | "lock" | "delete") {
+                assert!(app.ribbon.notice.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn line_survives_an_earlier_close_and_stops_before_tab_replacement() {
+        let mut app = SketchApp::new(&egui::Context::default(), None);
+        app.activate_project(1);
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(Point::default());
+        let target = app.line_target().unwrap();
+        app.request_close(0);
+        assert_eq!(app.line_target(), Some(LineTarget { tab: 0, ..target }));
+        assert_eq!(
+            app.line_tool.as_ref().unwrap().target,
+            app.line_target().unwrap()
+        );
+        app.close_project(1);
+        app.close_project(0);
+        assert_eq!(app.active, 0);
+        assert!(app.line_tool.is_none());
+        let before = app.tabs[0].project.clone();
+        app.place_line_point(Point::new(1.0, 2.0));
+        assert_eq!(app.tabs[0].project, before);
+
+        app.tabs = vec![Tab::new(Project::new("One")), Tab::new(Project::new("Two"))];
+        let first = app.line_target().unwrap();
+        app.ribbon.start_command(LINE);
+        app.sync_line_tool();
+        app.place_line_point(Point::default());
+        app.close_project(0);
+        assert_eq!(app.line_target(), Some(first));
+        app.place_line_point(Point::new(1.0, 2.0));
+        assert!(!app.tabs[0].changed());
+        assert!(app.line_tool.is_none());
+    }
 
     #[test]
     fn line_preserves_selection_and_changes_the_project_only_on_commit() {

@@ -280,6 +280,7 @@ pub struct Out {
     pub finish: bool,
     pub clip: Option<Clip>,
     pub line_point: Option<Point>,
+    pub cancel_line: bool,
 }
 
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
@@ -454,7 +455,18 @@ pub fn show(
     }
 
     // Snapped cursor marker; its coordinates show in the page strip.
-    let place_line = line.is_some() && !menu_open && response.clicked_by(PointerButton::Primary);
+    let cancel_line = line.is_some()
+        && !menu_open
+        && (response.secondary_clicked()
+            || (!ui.ctx().egui_wants_keyboard_input()
+                && ui.input(|i| i.key_pressed(egui::Key::Escape))));
+    let moving_view = response.dragged()
+        || ui.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO || i.zoom_delta() != 1.0);
+    let place_line = line.is_some()
+        && !menu_open
+        && !cancel_line
+        && !moving_view
+        && response.clicked_by(PointerButton::Primary);
     let screen = if place_line {
         response.interact_pointer_pos()
     } else {
@@ -503,6 +515,7 @@ pub fn show(
         finish,
         clip,
         line_point,
+        cancel_line,
     }
 }
 
@@ -552,6 +565,149 @@ fn context_menu(ui: &mut egui::Ui, ribbon: &mut RibbonState, kind: Option<&str>)
 
 #[cfg(test)]
 mod tests {
+
+    use crate::line_tool::{LINE, LineTarget};
+    use egui::{Context, Event, Key, Modifiers, RawInput};
+
+    #[test]
+    fn line_cancels_at_both_prompts_and_leaves_the_context_menu_closed() {
+        let canvas = pos2(300.0, 200.0);
+        for with_first in [false, true] {
+            for escape in [false, true] {
+                let mut fixture = CanvasTest::new(with_first);
+                let events = if escape {
+                    vec![Event::Key {
+                        key: Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    }]
+                } else {
+                    fixture.press(canvas, PointerButton::Secondary, false);
+                    vec![button(canvas, PointerButton::Secondary, false)]
+                };
+                let out = fixture.frame(events, false);
+                assert!(out.cancel_line);
+                assert!(out.line_point.is_none());
+                assert!(!egui::Popup::is_any_open(&fixture.ctx));
+                assert!(!fixture.tab.changed());
+            }
+        }
+    }
+
+    #[test]
+    fn card_and_dismissal_clicks_do_not_place_points_and_right_drag_pans() {
+        let mut fixture = CanvasTest::new(true);
+        let canvas = pos2(300.0, 200.0);
+        let card = pos2(40.0, 40.0);
+        for position in [card, canvas] {
+            let blocked = position == canvas;
+            for pointer in [PointerButton::Primary, PointerButton::Secondary] {
+                fixture.press(position, pointer, blocked);
+                let out = fixture.frame(vec![button(position, pointer, false)], blocked);
+                assert!(out.line_point.is_none());
+                assert!(!out.cancel_line);
+            }
+        }
+        let center = fixture.tab.view.center;
+        fixture.press(canvas, PointerButton::Secondary, false);
+        let end = canvas + vec2(30.0, 20.0);
+        let out = fixture.frame(vec![Event::PointerMoved(end)], false);
+        assert_ne!(fixture.tab.view.center, center);
+        assert!(out.line_point.is_none());
+        assert!(!out.cancel_line);
+        assert!(
+            !fixture
+                .frame(vec![button(end, PointerButton::Secondary, false)], false)
+                .cancel_line
+        );
+
+        fixture.press(canvas, PointerButton::Primary, false);
+        let out = fixture.frame(vec![button(canvas, PointerButton::Primary, false)], false);
+        assert_eq!(out.line_point, fixture.tab.view.cursor_mm);
+        assert!(out.line_point.is_some());
+        assert_eq!(
+            fixture.line.preview(Point::default()),
+            Some([Point::new(-1.0, 3.0), Point::default()])
+        );
+    }
+
+    struct CanvasTest {
+        ctx: Context,
+        tab: Tab,
+        ribbon: RibbonState,
+        line: LineTool,
+    }
+
+    impl CanvasTest {
+        fn new(with_first: bool) -> Self {
+            let tab = Tab::new(sketchcraft_doc::Project::new("Test"));
+            let mut line = LineTool::new(LineTarget::active(0, &tab).unwrap());
+            if with_first {
+                line.place(Point::new(-1.0, 3.0));
+            }
+            let mut ribbon = RibbonState::default();
+            ribbon.start_command(LINE);
+            let mut fixture = Self {
+                ctx: Context::default(),
+                tab,
+                ribbon,
+                line,
+            };
+            fixture.frame(Vec::new(), false);
+            fixture.frame(Vec::new(), false);
+            fixture
+        }
+
+        fn press(&mut self, pos: Pos2, pointer: PointerButton, menu_open: bool) {
+            self.frame(
+                vec![Event::PointerMoved(pos), button(pos, pointer, true)],
+                menu_open,
+            );
+        }
+
+        fn frame(&mut self, events: Vec<Event>, menu_open: bool) -> Out {
+            let rect = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0));
+            let mut out = Out::default();
+            let input = RawInput {
+                screen_rect: Some(rect),
+                events,
+                ..RawInput::default()
+            };
+            let mut output = self.ctx.run_ui(input, |ui| {
+                egui::CentralPanel::no_frame().show(ui, |ui| {
+                    out = show(
+                        ui,
+                        &mut self.tab,
+                        &mut self.ribbon,
+                        rect,
+                        menu_open,
+                        None,
+                        Some(&self.line),
+                    );
+                });
+                egui::Area::new(egui::Id::unique("line_canvas_test_card"))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(pos2(20.0, 20.0))
+                    .show(ui.ctx(), |ui| {
+                        ui.allocate_exact_size(vec2(90.0, 80.0), Sense::click());
+                    });
+            });
+            output.textures_delta.clear();
+            out
+        }
+    }
+
+    fn button(pos: Pos2, button: PointerButton, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
     use super::*;
 
     #[test]

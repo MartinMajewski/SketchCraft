@@ -1,7 +1,7 @@
 //! The ribbon: the tabs of the current workspace, their categories and the promoted commands.
 //! The commands come from `catalogue.rs`. Placeholder commands only become the active tool.
 use crate::catalogue::{CATALOGUE, Category, Command, Context, Kind, RibbonTab, Status, Workspace};
-use crate::search::search;
+use crate::search::{Hit, search};
 use crate::theme::DARK as T;
 use egui::{RichText, Vec2};
 use serde::{Deserialize, Serialize};
@@ -318,7 +318,23 @@ impl RibbonState {
         });
     }
 
-    /// The search field and its result card. `Enter` starts the first enabled result (FR-012).
+    fn search_disabled(&self, command: &Command) -> Option<&'static str> {
+        self.locked(command)
+            .or((command.status == Status::ComingLater).then_some("Coming later"))
+    }
+
+    fn search_enter(&self, hits: &[Hit]) -> Option<&'static str> {
+        hits.iter()
+            .find(|hit| hit.command.status != Status::ComingLater)
+            .filter(|hit| self.search_disabled(hit.command).is_none())
+            .map(|hit| hit.command.label)
+    }
+
+    pub fn search_open(&self) -> bool {
+        !self.query.trim().is_empty()
+    }
+
+    /// The search field and its result card. A lock blocks Enter for the highest ranked tool.
     fn search_field(&mut self, ui: &mut egui::Ui) {
         let field = ui.add(
             egui::TextEdit::singleline(&mut self.query)
@@ -341,20 +357,17 @@ impl RibbonState {
                 i.key_pressed(egui::Key::Escape),
             )
         });
-        if field.lost_focus() && escape {
+        if escape && (field.lost_focus() || self.search_open()) {
             self.query.clear();
             return;
         }
         let mut start = None;
         if field.lost_focus() && enter {
-            start = hits
-                .iter()
-                .find(|h| h.command.status != Status::ComingLater)
-                .map(|h| h.command.label);
+            start = self.search_enter(&hits);
         }
         // The card stays open while the field has text, so that a click on a result arrives.
-        if !self.query.trim().is_empty() {
-            egui::Area::new(egui::Id::unique("search_results"))
+        if self.search_open() {
+            let results = egui::Area::new(egui::Id::unique("search_results"))
                 .order(egui::Order::Foreground)
                 .pivot(egui::Align2::RIGHT_TOP)
                 .fixed_pos(field.rect.right_bottom() + egui::vec2(0.0, 6.0))
@@ -372,8 +385,13 @@ impl RibbonState {
                                 label = label.color(T.text_dim);
                             }
                             let r = ui.horizontal(|ui| {
-                                let r =
-                                    ui.add_enabled(!later, egui::Button::new(label).frame(false));
+                                let disabled = self.search_disabled(h.command);
+                                let r = ui
+                                    .add_enabled(
+                                        disabled.is_none(),
+                                        egui::Button::new(label).frame(false),
+                                    )
+                                    .on_disabled_hover_text(disabled.unwrap_or_default());
                                 let place = format!("{} › {}", h.tab, h.category);
                                 let place = if later {
                                     format!("{place} · Coming later")
@@ -389,6 +407,9 @@ impl RibbonState {
                         }
                     });
                 });
+            if results.response.clicked_elsewhere() && field.clicked_elsewhere() {
+                self.query.clear();
+            }
         }
         if let Some(label) = start {
             self.start_command(label);
@@ -592,6 +613,49 @@ fn tooltip(cmd: &Command) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn lock_reason_matches_at_all_line_entry_points() {
+        let mut ribbon = RibbonState {
+            sketch_locked: true,
+            ..RibbonState::default()
+        };
+        let (draw, _) = draw();
+        let line = ribbon.ws().find("Line").unwrap();
+        assert!(draw.promoted.contains(&line.label));
+        let hits = search("line", ribbon.ws());
+        assert_eq!(hits[0].command.label, line.label);
+        assert_eq!(ribbon.locked(line), Some("The active layer is locked."));
+        assert_eq!(ribbon.search_disabled(hits[0].command), ribbon.locked(line));
+        let mut hits = hits;
+        static UNLOCKED: Command = Command {
+            label: "Measure",
+            icon: "",
+            description: "",
+            kind: Kind::Tool,
+            shortcut: None,
+            synonyms: &[],
+            heading: None,
+            status: Status::Implemented,
+            input: &[],
+        };
+        hits.insert(
+            1,
+            Hit {
+                tab: "Analyse",
+                category: "",
+                command: &UNLOCKED,
+            },
+        );
+        assert!(ribbon.search_disabled(&UNLOCKED).is_none());
+        assert_eq!(ribbon.search_enter(&hits), None);
+        ribbon.start_command(line.label);
+        assert_eq!(ribbon.tool, None);
+        assert_eq!(ribbon.notice.as_deref(), ribbon.locked(line));
+
+        ribbon.sketch_locked = false;
+        assert_eq!(ribbon.search_enter(&hits), Some("Line"));
+    }
 
     #[test]
     fn ribbon_and_search_start_line() {
