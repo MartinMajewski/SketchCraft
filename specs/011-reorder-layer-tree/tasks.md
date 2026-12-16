@@ -60,11 +60,11 @@
 
 **Independent Test**: Create two root groups where the first group holds a nested child group and a layer. Drag the nested group by its grab area to the page root and into the second group, test `Esc` cancel and verify self-drop refusal.
 
-- [ ] T012 [US2] Add `Tab.layer_drag` session state, page-switch cleanup and `Esc` cancel priority in `crates/ui-egui/src/lib.rs`. Apply [data-model.md](data-model.md#field-references) rules for `Tab.layer_drag` and `Tab.selected_layers`.
-- [ ] T013 [US2] Start single-item `Group` drags on grab-area primary press and clear multi-selection in `crates/ui-egui/src/layers.rs`. Disable grab areas under `Guarded::LayerChange` and apply [data-model.md](data-model.md#field-references) for `Tab.layer_drag` and `Tab.selected_layers`.
-- [ ] T014 [US2] Compute tree drop targets across top zones, group middle zones and bottom horizontal depth zones in `crates/ui-egui/src/layers.rs`. Filter every candidate through `Page::can_move_node` per [contracts/layers-panel.md](contracts/layers-panel.md).
-- [ ] T015 [US2] Paint the `T.accent` preview bar, handle `Esc` cancel, commit `Page::move_node` and call `request_repaint` in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Page.layers`, `Group.children` and `Tab.active_layers`.
-- [ ] T016 [US2] Add headless pointer-drag tests for group moves in `crates/ui-egui/src/layers.rs`. Cover root extraction, drops into collapsed or empty groups, depth X choice, cycle refusal, `Esc` and tool guards.
+- [x] T012 [US2] Add `Tab.layer_drag` session state, page-switch cleanup and `Esc` cancel priority in `crates/ui-egui/src/lib.rs`. Apply [data-model.md](data-model.md#field-references) rules for `Tab.layer_drag` and `Tab.selected_layers`.
+- [x] T013 [US2] Start single-item `Group` drags on grab-area primary press and clear multi-selection in `crates/ui-egui/src/layers.rs`. Disable grab areas under `Guarded::LayerChange` and apply [data-model.md](data-model.md#field-references) for `Tab.layer_drag` and `Tab.selected_layers`.
+- [x] T014 [US2] Compute tree drop targets across top zones, group middle zones and bottom horizontal depth zones in `crates/ui-egui/src/layers.rs`. Filter every candidate through `Page::can_move_node` per [contracts/layers-panel.md](contracts/layers-panel.md).
+- [x] T015 [US2] Paint the `T.accent` preview bar, handle `Esc` cancel, commit `Page::move_node` and call `request_repaint` in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Page.layers`, `Group.children` and `Tab.active_layers`.
+- [x] T016 [US2] Add headless pointer-drag tests for group moves in `crates/ui-egui/src/layers.rs`. Cover root extraction, drops into collapsed or empty groups, depth X choice, cycle refusal, `Esc` and tool guards.
 
 **Checkpoint**: User Stories 1 and 2 both pass headless panel and document tests independently.
 
@@ -76,9 +76,9 @@
 
 **Independent Test**: Use a page with an active sketch that has projected geometry and two visible layers that intersect. Drag one layer into a collapsed group and then to the top of the page root, and verify projections and draw order.
 
-- [ ] T017 [US3] Enable `Layer` grab-area drags and preserve active sketch, selection and disclosures on drop in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Tab.layer_drag`, `Tab.active_layers`, `Tab.expanded_layers` and `Tab.selection`.
-- [ ] T018 [P] [US3] Add multi-level layer move tests with projections and inherited group states in `crates/doc/src/lib.rs`. Apply [data-model.md](data-model.md#field-references) rules for `Page.layers` and `Group.children`.
-- [ ] T019 [US3] Add headless pointer-drag tests for layer moves in `crates/ui-egui/src/layers.rs`. Cover collapsed group entry, root extraction, projections, fallback active sketch and horizontal pointer drift.
+- [x] T017 [US3] Enable `Layer` grab-area drags and preserve active sketch, selection and disclosures on drop in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Tab.layer_drag`, `Tab.active_layers`, `Tab.expanded_layers` and `Tab.selection`.
+- [x] T018 [P] [US3] Add multi-level layer move tests with projections and inherited group states in `crates/doc/src/lib.rs`. Apply [data-model.md](data-model.md#field-references) rules for `Page.layers` and `Group.children`.
+- [x] T019 [US3] Add headless pointer-drag tests for layer moves in `crates/ui-egui/src/layers.rs`. Cover collapsed group entry, root extraction, projections, fallback active sketch and horizontal pointer drift.
 
 **Checkpoint**: User Stories 1, 2 and 3 pass all document, IO and UI tests.
 
@@ -90,9 +90,9 @@
 
 **Independent Test**: Open a layer with three listed geometry items, drag the bottom item to the top row and drag it toward another layer. Confirm front-to-back order updates inside the sketch and outside drops offer zero target slots.
 
-- [ ] T020 [US4] Enable `Element` grab-area drags on open layers and disable locked-sketch geometry grab areas in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) rules for `Tab.layer_drag` and `Sketch.elements`.
-- [ ] T021 [US4] Restrict `DropTarget::Sketch` preview slots to the open parent layer and commit `Sketch::reorder_element` in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Sketch.elements` and `Tab.selection`, then request repaint.
-- [ ] T022 [US4] Add headless pointer-drag tests for intra-sketch geometry moves in `crates/ui-egui/src/layers.rs`. Cover front-to-back order, cross-layer or root refusal, locked-layer geometry guards and `Esc` cancel.
+- [x] T020 [US4] Enable `Element` grab-area drags on open layers and disable locked-sketch geometry grab areas in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) rules for `Tab.layer_drag` and `Sketch.elements`.
+- [x] T021 [US4] Restrict `DropTarget::Sketch` preview slots to the open parent layer and commit `Sketch::reorder_element` in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Sketch.elements` and `Tab.selection`, then request repaint.
+- [x] T022 [US4] Add headless pointer-drag tests for intra-sketch geometry moves in `crates/ui-egui/src/layers.rs`. Cover front-to-back order, cross-layer or root refusal, locked-layer geometry guards and `Esc` cancel.
 
 **Checkpoint**: All four user stories pass focused crate and panel tests.
 

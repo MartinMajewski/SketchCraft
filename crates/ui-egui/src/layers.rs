@@ -9,11 +9,77 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const THIN_BORDER: f32 = 1.0;
 const DEPTH_STEP: f32 = 4.0;
+const DEPTH_X_STEP: f32 = 24.0;
 const MAX_COLLAPSED_CHILDREN: usize = 8;
 const GRAB_WIDTH: f32 = 18.0;
 const BOX_PAD_X: f32 = 4.0;
 const BOX_PAD_Y: f32 = 3.0;
+const PREVIEW_BAR_HALF: f32 = 1.5;
 const LOCKED_SKETCH_TIP: &str = "The layer is locked. Unlock it first.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DragItem {
+    Group(Id),
+    Layer(Id),
+    Element(ElementRef),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum DropTarget {
+    Tree {
+        parent: Option<Id>,
+        index: usize,
+        depth: usize,
+        preview_y: f32,
+    },
+    Sketch {
+        layer: Id,
+        index: usize,
+        depth: usize,
+        preview_y: f32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LayerDrag {
+    pub(crate) page: Id,
+    pub(crate) item: DragItem,
+    pub(crate) target: Option<DropTarget>,
+}
+
+#[derive(Clone, Debug)]
+struct ExitSlot {
+    parent: Option<Id>,
+    index: usize,
+    depth: usize,
+}
+
+#[derive(Clone, Debug)]
+enum RowKind {
+    Group {
+        id: Id,
+        parent: Option<Id>,
+        storage_index: usize,
+        child_count: usize,
+        open: bool,
+    },
+    Layer {
+        parent: Option<Id>,
+        storage_index: usize,
+    },
+    Element {
+        layer: Id,
+        listed_index: usize,
+    },
+}
+
+#[derive(Clone, Debug)]
+struct RowHit {
+    rect: egui::Rect,
+    depth: usize,
+    kind: RowKind,
+    bottom_exits: Vec<ExitSlot>,
+}
 
 fn left_border_width(depth: usize) -> f32 {
     if depth == 0 {
@@ -40,7 +106,7 @@ fn row_box<R>(
     ui: &mut egui::Ui,
     spec: BoxSpec,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+) -> (R, egui::Rect, bool) {
     let left_border = left_border_width(spec.depth);
     let top_border = THIN_BORDER;
     let right_border = THIN_BORDER;
@@ -90,6 +156,9 @@ fn row_box<R>(
         egui::Sense::hover()
     };
     let grab_resp = ui.interact(grab_rect, spec.grab_id, grab_sense);
+    let drag_started = spec.grab_lock.is_none()
+        && grab_resp.is_pointer_button_down_on()
+        && ui.input(|input| input.pointer.primary_pressed());
     let grab_resp = if let Some(why) = spec.grab_lock {
         grab_resp.on_hover_text(why)
     } else if grab_resp.is_pointer_button_down_on() || grab_resp.dragged() {
@@ -151,7 +220,7 @@ fn row_box<R>(
         T.border,
     );
 
-    inner
+    (inner, box_rect, drag_started)
 }
 
 /// A glyph toggle. `lock` disables it with the reason as tooltip (FR-070).
@@ -230,7 +299,7 @@ struct Rows<'a> {
     tool_active: bool,
 }
 
-/// What a click in the tree asks for.
+/// What a click or grab in the tree asks for.
 #[derive(Default)]
 struct Clicks {
     layer: Option<(Id, bool)>,
@@ -238,6 +307,7 @@ struct Clicks {
     element: Option<(ElementRef, bool)>,
     /// The layer chosen for the layer tool.
     choose: Option<Id>,
+    drag_start: Option<DragItem>,
 }
 
 pub(super) struct LayerMenu {
@@ -260,18 +330,22 @@ impl LayerMenu {
 fn layer_ui(
     ui: &mut egui::Ui,
     layer: &mut Layer,
+    parent: Option<Id>,
+    storage_index: usize,
     depth: usize,
     shown: bool,
     locked: bool,
     rows: &Rows,
     clicks: &mut Clicks,
     expanded_layers: &mut BTreeSet<Id>,
+    bottom_exits: Vec<ExitSlot>,
+    hits: &mut Vec<RowHit>,
 ) {
     let shown = shown && layer.visible;
     let path_locked = locked || layer.locked;
     let listed = |e: &sketchcraft_doc::Element| e.link.is_none();
     let count = layer.sketch.elements.iter().filter(|e| listed(e)).count();
-    row_box(
+    let (_, layer_rect, layer_grab) = row_box(
         ui,
         BoxSpec {
             depth,
@@ -350,13 +424,37 @@ fn layer_ui(
             ui.label(RichText::new(count.to_string()).small().color(T.text_dim));
         },
     );
-    if expanded_layers.contains(&layer.id) {
+    if layer_grab {
+        clicks.drag_start = Some(DragItem::Layer(layer.id));
+    }
+    let show_children = expanded_layers.contains(&layer.id) && count > 0;
+    hits.push(RowHit {
+        rect: layer_rect,
+        depth,
+        kind: RowKind::Layer {
+            parent,
+            storage_index,
+        },
+        bottom_exits: if show_children {
+            Vec::new()
+        } else {
+            bottom_exits.clone()
+        },
+    });
+    if show_children {
         // List geometry in reverse storage order so the top row draws in front.
+        let mut remaining = count;
         for e in layer.sketch.elements.iter_mut().rev().filter(|e| listed(e)) {
+            remaining -= 1;
+            let listed_index = remaining;
+            let elem_ref = ElementRef {
+                layer: layer.id,
+                element: e.id,
+            };
             let elem_grab_lock = rows
                 .lock
                 .or_else(|| (path_locked || e.locked).then_some(LOCKED_SKETCH_TIP));
-            row_box(
+            let (_, elem_rect, elem_grab) = row_box(
                 ui,
                 BoxSpec {
                     depth: depth + 1,
@@ -366,15 +464,11 @@ fn layer_ui(
                 },
                 |ui| {
                     toggle(ui, &mut e.visible, "👁", "–", "Show / hide", None);
-                    let r = ElementRef {
-                        layer: layer.id,
-                        element: e.id,
-                    };
                     let tint = (!(shown && e.visible)).then_some(T.text_dim);
                     let kind = e.shape.kind();
                     if row_label(
                         ui,
-                        rows.selection.contains(&r),
+                        rows.selection.contains(&elem_ref),
                         Role::for_kind(kind),
                         RichText::new(&e.name),
                         tint,
@@ -383,11 +477,27 @@ fn layer_ui(
                         && !rows.tool_active
                     {
                         let shift = ui.input(|i| i.modifiers.shift);
-                        clicks.element = Some((r, shift));
+                        clicks.element = Some((elem_ref, shift));
                     }
                     ui.label(RichText::new(kind).small().color(T.text_dim));
                 },
             );
+            if elem_grab {
+                clicks.drag_start = Some(DragItem::Element(elem_ref));
+            }
+            hits.push(RowHit {
+                rect: elem_rect,
+                depth: depth + 1,
+                kind: RowKind::Element {
+                    layer: layer.id,
+                    listed_index,
+                },
+                bottom_exits: if listed_index == 0 {
+                    bottom_exits.clone()
+                } else {
+                    Vec::new()
+                },
+            });
         }
     }
 }
@@ -396,6 +506,7 @@ fn layer_ui(
 fn nodes_ui(
     ui: &mut egui::Ui,
     nodes: &mut [LayerNode],
+    parent: Option<Id>,
     depth: usize,
     shown: bool,
     locked: bool,
@@ -403,20 +514,34 @@ fn nodes_ui(
     clicks: &mut Clicks,
     expanded_layers: &mut BTreeSet<Id>,
     closed_groups: &mut BTreeSet<Id>,
+    ancestor_exits: &[ExitSlot],
+    hits: &mut Vec<RowHit>,
 ) {
     // Top of the list is the top of the drawing order.
-    for node in nodes.iter_mut().rev() {
+    for (storage_index, node) in nodes.iter_mut().enumerate().rev() {
+        let mut combined_exits = vec![ExitSlot {
+            parent,
+            index: storage_index,
+            depth,
+        }];
+        if storage_index == 0 {
+            combined_exits.extend(ancestor_exits.iter().cloned());
+        }
         match node {
             LayerNode::Layer(layer) => {
                 layer_ui(
                     ui,
                     layer,
+                    parent,
+                    storage_index,
                     depth,
                     shown,
                     locked,
                     rows,
                     clicks,
                     expanded_layers,
+                    combined_exits,
+                    hits,
                 );
             }
             LayerNode::Group(g) => {
@@ -427,7 +552,7 @@ fn nodes_ui(
                     collapsed_group_bottom_width(g.children.len())
                 };
                 let underline = !is_open && rows.underline.is_some_and(|u| holds(&g.children, u));
-                row_box(
+                let (_, group_rect, group_grab) = row_box(
                     ui,
                     BoxSpec {
                         depth,
@@ -460,10 +585,32 @@ fn nodes_ui(
                         }
                     },
                 );
-                if !closed_groups.contains(&g.id) {
+                if group_grab {
+                    clicks.drag_start = Some(DragItem::Group(g.id));
+                }
+                let open_now = !closed_groups.contains(&g.id);
+                let show_children = open_now && !g.children.is_empty();
+                hits.push(RowHit {
+                    rect: group_rect,
+                    depth,
+                    kind: RowKind::Group {
+                        id: g.id,
+                        parent,
+                        storage_index,
+                        child_count: g.children.len(),
+                        open: open_now,
+                    },
+                    bottom_exits: if show_children {
+                        Vec::new()
+                    } else {
+                        combined_exits.clone()
+                    },
+                });
+                if show_children {
                     nodes_ui(
                         ui,
                         &mut g.children,
+                        Some(g.id),
                         depth + 1,
                         shown && g.visible,
                         locked || g.locked,
@@ -471,11 +618,324 @@ fn nodes_ui(
                         clicks,
                         expanded_layers,
                         closed_groups,
+                        &combined_exits,
+                        hits,
                     );
                 }
             }
         }
     }
+}
+
+fn tree_target(
+    page: &sketchcraft_doc::Page,
+    drag_id: Id,
+    parent: Option<Id>,
+    index: usize,
+    depth: usize,
+    preview_y: f32,
+) -> Option<DropTarget> {
+    page.can_move_node(drag_id, parent, index)
+        .then_some(DropTarget::Tree {
+            parent,
+            index,
+            depth,
+            preview_y,
+        })
+}
+
+fn pick_exit_target(
+    page: &sketchcraft_doc::Page,
+    drag_id: Id,
+    exits: &[ExitSlot],
+    pointer_x: f32,
+    panel_left: f32,
+    preview_y: f32,
+) -> Option<DropTarget> {
+    let valid: Vec<&ExitSlot> = exits
+        .iter()
+        .filter(|exit| page.can_move_node(drag_id, exit.parent, exit.index))
+        .collect();
+    if valid.is_empty() {
+        return None;
+    }
+    let chosen = if valid.len() == 1 {
+        valid[0]
+    } else {
+        let desired = ((pointer_x - panel_left) / DEPTH_X_STEP).floor().max(0.0) as usize;
+        valid
+            .into_iter()
+            .min_by_key(|exit| exit.depth.abs_diff(desired))?
+    };
+    Some(DropTarget::Tree {
+        parent: chosen.parent,
+        index: chosen.index,
+        depth: chosen.depth,
+        preview_y,
+    })
+}
+
+fn resolve_tree_drop(
+    page: &sketchcraft_doc::Page,
+    hits: &[RowHit],
+    drag_id: Id,
+    pointer: egui::Pos2,
+) -> Option<DropTarget> {
+    let first = hits.first()?;
+    let last = hits.last()?;
+    let panel_left = first.rect.left();
+    if pointer.y <= first.rect.top() {
+        return tree_target(page, drag_id, None, page.layers.len(), 0, first.rect.top());
+    }
+    if pointer.y >= last.rect.bottom() {
+        return pick_exit_target(
+            page,
+            drag_id,
+            &last.bottom_exits,
+            pointer.x,
+            panel_left,
+            last.rect.bottom(),
+        );
+    }
+    for (idx, hit) in hits.iter().enumerate() {
+        if pointer.y >= hit.rect.top() && pointer.y <= hit.rect.bottom() {
+            let rel_y = (pointer.y - hit.rect.top()) / hit.rect.height().max(1.0);
+            return match hit.kind {
+                RowKind::Group {
+                    id,
+                    parent,
+                    storage_index,
+                    child_count,
+                    open,
+                } => {
+                    if rel_y < 0.25 {
+                        tree_target(
+                            page,
+                            drag_id,
+                            parent,
+                            storage_index + 1,
+                            hit.depth,
+                            hit.rect.top(),
+                        )
+                    } else if rel_y <= 0.75 || (open && child_count > 0) {
+                        let preview_y = if open && child_count > 0 {
+                            hit.rect.bottom()
+                        } else {
+                            hit.rect.center().y
+                        };
+                        tree_target(
+                            page,
+                            drag_id,
+                            Some(id),
+                            child_count,
+                            hit.depth + 1,
+                            preview_y,
+                        )
+                    } else {
+                        pick_exit_target(
+                            page,
+                            drag_id,
+                            &hit.bottom_exits,
+                            pointer.x,
+                            panel_left,
+                            hit.rect.bottom(),
+                        )
+                    }
+                }
+                RowKind::Layer {
+                    parent,
+                    storage_index,
+                } => {
+                    if rel_y < 0.5 {
+                        tree_target(
+                            page,
+                            drag_id,
+                            parent,
+                            storage_index + 1,
+                            hit.depth,
+                            hit.rect.top(),
+                        )
+                    } else if !hit.bottom_exits.is_empty() {
+                        pick_exit_target(
+                            page,
+                            drag_id,
+                            &hit.bottom_exits,
+                            pointer.x,
+                            panel_left,
+                            hit.rect.bottom(),
+                        )
+                    } else {
+                        None
+                    }
+                }
+                RowKind::Element { .. } => {
+                    if !hit.bottom_exits.is_empty() && rel_y >= 0.5 {
+                        pick_exit_target(
+                            page,
+                            drag_id,
+                            &hit.bottom_exits,
+                            pointer.x,
+                            panel_left,
+                            hit.rect.bottom(),
+                        )
+                    } else {
+                        None
+                    }
+                }
+            };
+        }
+        if let Some(next) = hits.get(idx + 1)
+            && pointer.y > hit.rect.bottom()
+            && pointer.y < next.rect.top()
+        {
+            let mid = (hit.rect.bottom() + next.rect.top()) * 0.5;
+            if pointer.y <= mid {
+                if !hit.bottom_exits.is_empty() {
+                    return pick_exit_target(
+                        page,
+                        drag_id,
+                        &hit.bottom_exits,
+                        pointer.x,
+                        panel_left,
+                        hit.rect.bottom(),
+                    );
+                }
+                if let RowKind::Group {
+                    id,
+                    child_count,
+                    open: true,
+                    ..
+                } = hit.kind
+                {
+                    return tree_target(
+                        page,
+                        drag_id,
+                        Some(id),
+                        child_count,
+                        hit.depth + 1,
+                        hit.rect.bottom(),
+                    );
+                }
+                return None;
+            }
+            return match next.kind {
+                RowKind::Group {
+                    parent,
+                    storage_index,
+                    ..
+                }
+                | RowKind::Layer {
+                    parent,
+                    storage_index,
+                } => tree_target(
+                    page,
+                    drag_id,
+                    parent,
+                    storage_index + 1,
+                    next.depth,
+                    next.rect.top(),
+                ),
+                RowKind::Element { .. } => None,
+            };
+        }
+    }
+    None
+}
+
+fn resolve_sketch_drop(hits: &[RowHit], drag_layer: Id, pointer: egui::Pos2) -> Option<DropTarget> {
+    let elem_hits: Vec<(&RowHit, usize)> = hits
+        .iter()
+        .filter_map(|hit| match hit.kind {
+            RowKind::Element {
+                layer,
+                listed_index,
+            } if layer == drag_layer => Some((hit, listed_index)),
+            _ => None,
+        })
+        .collect();
+    let &(first_hit, first_idx) = elem_hits.first()?;
+    let &(last_hit, last_idx) = elem_hits.last()?;
+    if pointer.y < first_hit.rect.top() - 8.0 || pointer.y > last_hit.rect.bottom() + 8.0 {
+        return None;
+    }
+    if pointer.y <= first_hit.rect.top() {
+        return Some(DropTarget::Sketch {
+            layer: drag_layer,
+            index: first_idx + 1,
+            depth: first_hit.depth,
+            preview_y: first_hit.rect.top(),
+        });
+    }
+    if pointer.y >= last_hit.rect.bottom() {
+        return Some(DropTarget::Sketch {
+            layer: drag_layer,
+            index: last_idx,
+            depth: last_hit.depth,
+            preview_y: last_hit.rect.bottom(),
+        });
+    }
+    for (pos, &(hit, listed_index)) in elem_hits.iter().enumerate() {
+        if pointer.y >= hit.rect.top() && pointer.y <= hit.rect.bottom() {
+            let rel_y = (pointer.y - hit.rect.top()) / hit.rect.height().max(1.0);
+            let (index, preview_y) = if rel_y < 0.5 {
+                (listed_index + 1, hit.rect.top())
+            } else {
+                (listed_index, hit.rect.bottom())
+            };
+            return Some(DropTarget::Sketch {
+                layer: drag_layer,
+                index,
+                depth: hit.depth,
+                preview_y,
+            });
+        }
+        if let Some(&(next_hit, _)) = elem_hits.get(pos + 1)
+            && pointer.y > hit.rect.bottom()
+            && pointer.y < next_hit.rect.top()
+        {
+            return Some(DropTarget::Sketch {
+                layer: drag_layer,
+                index: listed_index,
+                depth: hit.depth,
+                preview_y: hit.rect.bottom(),
+            });
+        }
+    }
+    None
+}
+
+fn resolve_drop_target(
+    page: &sketchcraft_doc::Page,
+    hits: &[RowHit],
+    item: DragItem,
+    pointer: egui::Pos2,
+) -> Option<DropTarget> {
+    match item {
+        DragItem::Group(id) | DragItem::Layer(id) => resolve_tree_drop(page, hits, id, pointer),
+        DragItem::Element(r) => resolve_sketch_drop(hits, r.layer, pointer),
+    }
+}
+
+fn paint_preview_bar(
+    painter: &egui::Painter,
+    panel_left: f32,
+    panel_right: f32,
+    target: DropTarget,
+) {
+    let (depth, preview_y) = match target {
+        DropTarget::Tree {
+            depth, preview_y, ..
+        }
+        | DropTarget::Sketch {
+            depth, preview_y, ..
+        } => (depth, preview_y),
+    };
+    let left = (panel_left + (depth as f32) * DEPTH_STEP).min(panel_right - 8.0);
+    let bar = egui::Rect::from_min_max(
+        egui::pos2(left, preview_y - PREVIEW_BAR_HALF),
+        egui::pos2(panel_right, preview_y + PREVIEW_BAR_HALF),
+    );
+    painter.rect_filled(bar, 0.0, T.accent);
 }
 
 /// `tool` is the layer tool of this tab, if it is active. `blocked` is the kind of the active
@@ -496,13 +956,27 @@ pub fn show(
         selected_layers,
         closed_groups,
         layer_menu,
+        layer_drag,
         hover_layer,
         ..
     } = tab;
     let Some(page) = project.pages.get_mut(*page) else {
+        *layer_drag = None;
         return;
     };
     let lock = lock_reason(blocked, false, Guarded::LayerChange);
+    if layer_drag
+        .as_ref()
+        .is_some_and(|drag| drag.page != page.id || lock.is_some())
+    {
+        *layer_drag = None;
+    }
+    if layer_drag.is_some()
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
+        *layer_drag = None;
+        ui.ctx().request_repaint();
+    }
     side_header(ui, "Layers", |ui| {
         if ui
             .add_enabled(lock.is_none(), egui::Button::new("+").small())
@@ -560,14 +1034,16 @@ pub fn show(
         tool_active: blocked.is_some(),
     };
     let mut clicks = Clicks::default();
+    let mut hits = Vec::new();
     // The card height agrees with the content. Longer content scrolls (FR-022).
-    egui::ScrollArea::vertical()
+    let scroll = egui::ScrollArea::vertical()
         .auto_shrink([false, true])
         .max_height(ui.available_height())
         .show(ui, |ui| {
             nodes_ui(
                 ui,
                 &mut page.layers,
+                None,
                 0,
                 true,
                 false,
@@ -575,8 +1051,75 @@ pub fn show(
                 &mut clicks,
                 expanded_layers,
                 closed_groups,
+                &[],
+                &mut hits,
             )
         });
+    if let Some(item) = clicks.drag_start
+        && lock.is_none()
+        && layer_drag.is_none()
+    {
+        selected_layers.clear();
+        *layer_drag = Some(LayerDrag {
+            page: page.id,
+            item,
+            target: None,
+        });
+    }
+    if let Some(drag) = layer_drag.as_mut() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        let pointer = ui.input(|input| input.pointer.latest_pos().or(input.pointer.interact_pos()));
+        drag.target = pointer.and_then(|pos| resolve_drop_target(page, &hits, drag.item, pos));
+        if let Some(target) = drag.target
+            && let Some(first) = hits.first()
+        {
+            let painter = ui.painter().with_clip_rect(scroll.inner_rect.expand(2.0));
+            paint_preview_bar(&painter, first.rect.left(), first.rect.right(), target);
+        }
+        if !ui.input(|input| input.pointer.primary_down()) {
+            let finished = layer_drag.take();
+            if lock.is_none()
+                && let Some(LayerDrag {
+                    item,
+                    target: Some(target),
+                    ..
+                }) = finished
+            {
+                match (item, target) {
+                    (
+                        DragItem::Group(id) | DragItem::Layer(id),
+                        DropTarget::Tree { parent, index, .. },
+                    ) => {
+                        if page.move_node(id, parent, index) == Ok(true) {
+                            if let Some(active_id) = active {
+                                active_layers.insert(page.id, active_id);
+                            }
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    (DragItem::Element(elem_ref), DropTarget::Sketch { layer, index, .. })
+                        if elem_ref.layer == layer =>
+                    {
+                        let path_locked = page
+                            .layers()
+                            .into_iter()
+                            .find(|v| v.layer.id == layer)
+                            .is_none_or(|v| v.locked);
+                        let elem_locked = page.element(elem_ref).is_none_or(|(_, e)| e.locked);
+                        if !path_locked
+                            && !elem_locked
+                            && let Some(target_layer) = page.layer_mut(layer)
+                            && target_layer.sketch.reorder_element(elem_ref.element, index)
+                                == Ok(true)
+                        {
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
     // The rows offer only layers that the tool accepts.
     match (clicks.choose, tool) {
         (Some(layer), Some(LayerTool::Project(t))) => {
@@ -784,6 +1327,68 @@ mod tests {
                 box_rect.right() - THIN_BORDER - GRAB_WIDTH / 2.0,
                 box_rect.center().y,
             )
+        }
+
+        fn drag_start(&mut self, pos: egui::Pos2) {
+            let modifiers = egui::Modifiers::NONE;
+            self.frame(vec![egui::Event::PointerMoved(pos)], modifiers);
+            self.frame(
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers,
+                }],
+                modifiers,
+            );
+        }
+
+        fn drag_move(&mut self, pos: egui::Pos2) {
+            self.frame(vec![egui::Event::PointerMoved(pos)], egui::Modifiers::NONE);
+        }
+
+        fn drag_end(&mut self, pos: egui::Pos2) {
+            let modifiers = egui::Modifiers::NONE;
+            self.frame(vec![egui::Event::PointerMoved(pos)], modifiers);
+            self.frame(
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers,
+                }],
+                modifiers,
+            );
+            self.refresh();
+        }
+
+        fn press_escape(&mut self) {
+            self.frame(
+                vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                egui::Modifiers::NONE,
+            );
+            self.refresh();
+        }
+
+        fn preview_bar(&self) -> Option<egui::Rect> {
+            self.output
+                .shapes
+                .iter()
+                .find_map(|entry| match &entry.shape {
+                    egui::Shape::Rect(rect)
+                        if rect.fill == T.accent
+                            && (rect.rect.height() - 2.0 * PREVIEW_BAR_HALF).abs() < 0.01 =>
+                    {
+                        Some(rect.rect)
+                    }
+                    _ => None,
+                })
         }
 
         fn labels(&self, label: &str) -> impl Iterator<Item = &egui::epaint::TextShape> {
@@ -1731,5 +2336,391 @@ mod tests {
         panel.refresh();
         panel.hover(panel.grab_pos("Sketch A"));
         assert_eq!(panel.labels("Stop the active tool first.").count(), 1);
+    }
+
+    #[test]
+    fn group_drag_moves_subtrees_respects_depth_x_cycles_escape_and_guards() {
+        let mut project = sketchcraft_doc::Project::new("Group Drag");
+        let page = &mut project.pages[0];
+        let base_id = page.layers()[0].layer.id;
+        page.layer_mut(base_id).unwrap().name = "Base".into();
+        let leaf = Layer::new(&mut project.ids, "Leaf");
+        let inner_id = project.ids.fresh();
+        let group_a_id = project.ids.fresh();
+        let group_b_id = project.ids.fresh();
+        page.layers.extend([
+            LayerNode::Group(Group {
+                id: group_b_id,
+                name: "Group B".into(),
+                visible: true,
+                locked: false,
+                children: Vec::new(),
+            }),
+            LayerNode::Group(Group {
+                id: group_a_id,
+                name: "Group A".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Group(Group {
+                    id: inner_id,
+                    name: "Inner".into(),
+                    visible: true,
+                    locked: false,
+                    children: vec![LayerNode::Layer(leaf)],
+                })],
+            }),
+        ]);
+
+        let mut panel = Panel::new(project);
+        // Collapse Inner and verify it moves with its entire subtree without expanding.
+        panel.double_click(panel.pos("Inner"));
+        assert_eq!(panel.labels("Leaf").count(), 0);
+        // Select Base first; starting a grab drag must clear multi-layer selection.
+        panel.tab.selected_layers.insert(base_id);
+
+        // Self-drop refusal: hovering over Inner itself shows no preview bar.
+        let inner_grab = panel.grab_pos("Inner");
+        let inner_center = panel.row_box_rect("Inner").center();
+        panel.drag_start(inner_grab);
+        assert!(panel.tab.selected_layers.is_empty());
+        assert_eq!(
+            panel.output.platform_output.cursor_icon,
+            egui::CursorIcon::Grabbing
+        );
+        panel.drag_move(inner_center);
+        assert_eq!(panel.preview_bar(), None);
+
+        // Esc cancels the active drag with zero changes and does not restart while held.
+        let before_esc = panel.tab.project.clone();
+        let top_of_group_a = egui::pos2(
+            panel.row_box_rect("Group A").center().x,
+            panel.row_box_rect("Group A").top() + 1.0,
+        );
+        panel.drag_move(top_of_group_a);
+        assert!(panel.preview_bar().is_some());
+        panel.press_escape();
+        assert!(panel.tab.layer_drag.is_none());
+        assert_eq!(panel.preview_bar(), None);
+        panel.drag_end(top_of_group_a);
+        assert_eq!(panel.tab.project, before_esc);
+        assert!(!panel.tab.changed());
+
+        // Drag Inner to the top of the page root (above Group A).
+        panel.drag_start(panel.grab_pos("Inner"));
+        let root_top = egui::pos2(
+            panel.row_box_rect("Group A").left() + 8.0,
+            panel.row_box_rect("Group A").top() + 1.0,
+        );
+        panel.drag_move(root_top);
+        let bar = panel.preview_bar().unwrap();
+        assert!((bar.left() - panel.row_box_rect("Group A").left()).abs() < 0.01);
+        panel.drag_end(root_top);
+        assert_eq!(panel.row_left_border_width("Inner"), 1.0);
+        assert!(panel.pos("Inner").y < panel.pos("Group A").y);
+        // Group A stays as an empty group.
+        assert_eq!(panel.labels("Group A").count(), 1);
+        // Expand Inner to confirm its Leaf child moved with it.
+        panel.double_click(panel.pos("Inner"));
+        assert_eq!(panel.labels("Leaf").count(), 1);
+        assert_eq!(panel.row_left_border_width("Leaf"), 4.0);
+
+        // Drag Inner into empty Group B (middle zone).
+        let group_b_center = panel.row_box_rect("Group B").center();
+        panel.drag_start(panel.grab_pos("Inner"));
+        panel.drag_move(group_b_center);
+        let bar = panel.preview_bar().unwrap();
+        let expected_left = panel.row_box_rect("Group B").left() + DEPTH_STEP;
+        assert!((bar.left() - expected_left).abs() < 0.01);
+        panel.drag_end(group_b_center);
+        assert_eq!(panel.row_left_border_width("Inner"), 4.0);
+        assert_eq!(panel.row_left_border_width("Leaf"), 8.0);
+
+        // Descendant cycle refusal: dragging Group B over its descendant Inner shows no preview.
+        let inner_mid = panel.row_box_rect("Inner").center();
+        panel.drag_start(panel.grab_pos("Group B"));
+        panel.drag_move(inner_mid);
+        assert_eq!(panel.preview_bar(), None);
+        let before_cycle = panel.tab.project.clone();
+        panel.drag_end(inner_mid);
+        assert_eq!(panel.tab.project, before_cycle);
+
+        // Horizontal depth X selection at the bottom of open Group B:
+        // Move Group A to the bottom of Leaf with leftward X -> root (depth 0),
+        // vs rightward X -> inside Inner (depth 2).
+        let leaf_bottom = panel.row_box_rect("Leaf").bottom() - 1.0;
+        let panel_left = panel.row_box_rect("Group A").left();
+        panel.drag_start(panel.grab_pos("Group A"));
+        panel.drag_move(egui::pos2(panel_left + 4.0, leaf_bottom));
+        let root_bar = panel.preview_bar().unwrap();
+        assert!((root_bar.left() - panel_left).abs() < 0.01);
+        panel.drag_move(egui::pos2(panel_left + 80.0, leaf_bottom));
+        let deep_bar = panel.preview_bar().unwrap();
+        assert!((deep_bar.left() - (panel_left + 2.0 * DEPTH_STEP)).abs() < 0.01);
+        panel.drag_end(egui::pos2(panel_left + 80.0, leaf_bottom));
+        assert_eq!(panel.row_left_border_width("Group A"), 8.0);
+
+        // Active layer tool disables grab areas and refuses drag start.
+        panel.blocked = Some(ToolKind::Project);
+        panel.refresh();
+        let before_locked = panel.tab.project.clone();
+        panel.drag_start(panel.grab_pos("Group A"));
+        assert!(panel.tab.layer_drag.is_none());
+        panel.drag_end(panel.row_box_rect("Base").center());
+        assert_eq!(panel.tab.project, before_locked);
+    }
+
+    #[test]
+    fn layer_drag_enters_collapsed_group_extracts_to_root_and_survives_drift() {
+        use sketchcraft_sketch::Ref;
+
+        let mut project = sketchcraft_doc::Project::new("Layer Drag");
+        let page = &mut project.pages[0];
+        let source_id = page.layers()[0].layer.id;
+        page.layer_mut(source_id).unwrap().name = "Source".into();
+        let line_id = page
+            .layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                sketchcraft_geom::Point::new(0.0, 0.0),
+                sketchcraft_geom::Point::new(10.0, 0.0),
+            )
+            .unwrap();
+        let target = Layer::new(&mut project.ids, "Target");
+        let target_id = target.id;
+        let group_child = Layer::new(&mut project.ids, "Inside");
+        let group_id = project.ids.fresh();
+        page.layers.extend([
+            LayerNode::Layer(target),
+            LayerNode::Group(Group {
+                id: group_id,
+                name: "Closed Group".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Layer(group_child)],
+            }),
+        ]);
+        page.project(
+            &mut project.ids,
+            target_id,
+            source_id,
+            Ref::Element(line_id),
+        )
+        .unwrap();
+
+        let mut panel = Panel::new(project);
+        // Active layer starts as fallback default (first layer = Source) with empty active_layers.
+        assert!(panel.tab.active_layers.is_empty());
+        assert_eq!(panel.tab.active_layer(), Some(source_id));
+
+        // Collapse Closed Group: 1 direct child -> bottom border = 2.0 pt.
+        panel.double_click(panel.pos("Closed Group"));
+        assert_eq!(panel.row_bottom_border_height("Closed Group"), 2.0);
+
+        // Drag Source into Closed Group (middle zone) while drifting horizontally past panel edge.
+        let group_y = panel.row_box_rect("Closed Group").center().y;
+        panel.drag_start(panel.grab_pos("Source"));
+        let drifted = egui::pos2(550.0, group_y);
+        panel.drag_move(drifted);
+        assert!(panel.preview_bar().is_some());
+        panel.drag_end(drifted);
+
+        // Collapsed group bottom border updates at once from 2.0 to 3.0 pt (2 direct children).
+        assert_eq!(panel.row_bottom_border_height("Closed Group"), 3.0);
+        // Fallback active sketch (Source) stays active even though root order changed.
+        assert_eq!(panel.tab.active_layer(), Some(source_id));
+        panel.tab.project.pages[0].refresh_projections();
+        assert!(
+            panel.tab.project.pages[0]
+                .layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+
+        // Open Closed Group and extract Source to the very top of the page root.
+        panel.double_click(panel.pos("Closed Group"));
+        assert_eq!(panel.row_left_border_width("Source"), 4.0);
+        let top_y = panel.row_box_rect("Closed Group").top() + 1.0;
+        let drop_top = egui::pos2(panel.row_box_rect("Closed Group").left() + 6.0, top_y);
+        panel.drag_start(panel.grab_pos("Source"));
+        panel.drag_move(drop_top);
+        panel.drag_end(drop_top);
+
+        assert_eq!(panel.row_left_border_width("Source"), 1.0);
+        assert!(panel.pos("Source").y < panel.pos("Closed Group").y);
+        assert_eq!(panel.tab.active_layer(), Some(source_id));
+        panel.tab.project.pages[0].refresh_projections();
+        assert!(
+            panel.tab.project.pages[0]
+                .layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+        panel.tab.project.validate().unwrap();
+    }
+
+    #[test]
+    fn geometry_drag_reorders_within_sketch_refuses_outside_obeys_locks_and_escape() {
+        use sketchcraft_sketch::{ConstraintKind, Ref};
+
+        let mut project = sketchcraft_doc::Project::new("Geom Drag");
+        let page = &mut project.pages[0];
+        let sketch_id = page.layers()[0].layer.id;
+        page.layer_mut(sketch_id).unwrap().name = "Main Sketch".into();
+        let mut elem_ids = Vec::new();
+        for (i, name) in ["Back", "Middle", "Front"].into_iter().enumerate() {
+            let y = i as f64 * 4.0;
+            let id = page
+                .layer_mut(sketch_id)
+                .unwrap()
+                .sketch
+                .add_line(
+                    &mut project.ids,
+                    sketchcraft_geom::Point::new(0.0, y),
+                    sketchcraft_geom::Point::new(10.0, y),
+                )
+                .unwrap();
+            page.layer_mut(sketch_id)
+                .unwrap()
+                .sketch
+                .element_mut(id)
+                .unwrap()
+                .name = name.into();
+            elem_ids.push(id);
+        }
+        let constraint_id = page
+            .layer_mut(sketch_id)
+            .unwrap()
+            .sketch
+            .add_constraint(
+                &mut project.ids,
+                ConstraintKind::Horizontal,
+                vec![Ref::Element(elem_ids[0])],
+            )
+            .unwrap();
+        let other_layer = Layer::new(&mut project.ids, "Other Layer");
+        let other_id = other_layer.id;
+        let holder_group = project.ids.fresh();
+        page.layers.extend([
+            LayerNode::Layer(other_layer),
+            LayerNode::Group(Group {
+                id: holder_group,
+                name: "Holder".into(),
+                visible: true,
+                locked: false,
+                children: Vec::new(),
+            }),
+        ]);
+        page.project(
+            &mut project.ids,
+            other_id,
+            sketch_id,
+            Ref::Element(elem_ids[0]),
+        )
+        .unwrap();
+
+        let mut panel = Panel::new(project);
+        panel.double_click(panel.pos("Main Sketch"));
+        // Select Back before dragging to confirm selection stays intact across reorder.
+        panel.press(panel.pos("Back"));
+        let selected_ref = ElementRef {
+            layer: sketch_id,
+            element: elem_ids[0],
+        };
+        assert_eq!(panel.tab.selection, vec![selected_ref]);
+
+        // Drag Back over Other Layer and Holder group: zero preview bar and zero change.
+        let before_outside = panel.tab.project.clone();
+        panel.drag_start(panel.grab_pos("Back"));
+        panel.drag_move(panel.row_box_rect("Other Layer").center());
+        assert_eq!(panel.preview_bar(), None);
+        panel.drag_move(panel.row_box_rect("Holder").center());
+        assert_eq!(panel.preview_bar(), None);
+        panel.drag_end(panel.row_box_rect("Holder").center());
+        assert_eq!(panel.tab.project, before_outside);
+        assert!(!panel.tab.changed());
+
+        // Drag Back to the top of Front, then cancel with Esc -> zero change.
+        let top_of_front = egui::pos2(
+            panel.row_box_rect("Front").center().x,
+            panel.row_box_rect("Front").top() + 1.0,
+        );
+        panel.drag_start(panel.grab_pos("Back"));
+        panel.drag_move(top_of_front);
+        let bar = panel.preview_bar().unwrap();
+        let expected_left = panel.row_box_rect("Front").left() + DEPTH_STEP;
+        assert!((bar.left() - expected_left).abs() < 0.01);
+        panel.press_escape();
+        assert!(panel.tab.layer_drag.is_none());
+        panel.drag_end(top_of_front);
+        assert_eq!(panel.tab.project, before_outside);
+
+        // Drag Back to the top of Front and release -> Back moves to frontmost draw position.
+        panel.drag_start(panel.grab_pos("Back"));
+        panel.drag_move(top_of_front);
+        panel.drag_end(top_of_front);
+        assert!(panel.pos("Back").y < panel.pos("Front").y);
+        assert!(panel.pos("Front").y < panel.pos("Middle").y);
+        let storage_order: Vec<Id> = panel.tab.project.pages[0]
+            .layer(sketch_id)
+            .unwrap()
+            .sketch
+            .elements
+            .iter()
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(storage_order, vec![elem_ids[1], elem_ids[2], elem_ids[0]]);
+        assert!(
+            panel.tab.project.pages[0]
+                .layer(sketch_id)
+                .unwrap()
+                .sketch
+                .constraint(constraint_id)
+                .is_some()
+        );
+        assert_eq!(panel.tab.selection, vec![selected_ref]);
+        panel.tab.project.pages[0].refresh_projections();
+        assert!(
+            panel.tab.project.pages[0]
+                .layer(other_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+
+        // Move Main Sketch into Holder, lock Holder (ancestor lock), and verify:
+        // 1) Geometry grab area inside Main Sketch is disabled.
+        // 2) Main Sketch itself can still be dragged out of the locked Holder group.
+        let holder_center = panel.row_box_rect("Holder").center();
+        panel.drag_start(panel.grab_pos("Main Sketch"));
+        panel.drag_move(holder_center);
+        panel.drag_end(holder_center);
+        panel.press(panel.control("Holder", "·"));
+        let before_locked_geom = panel.tab.project.clone();
+        panel.drag_start(panel.grab_pos("Middle"));
+        assert!(panel.tab.layer_drag.is_none());
+        panel.drag_end(panel.row_box_rect("Back").left_top());
+        assert_eq!(panel.tab.project, before_locked_geom);
+
+        // Locked Main Sketch can still be moved back to root!
+        let root_top = egui::pos2(
+            panel.row_box_rect("Holder").left() + 6.0,
+            panel.row_box_rect("Holder").top() + 1.0,
+        );
+        panel.drag_start(panel.grab_pos("Main Sketch"));
+        assert!(panel.tab.layer_drag.is_some());
+        panel.drag_move(root_top);
+        panel.drag_end(root_top);
+        assert_eq!(panel.row_left_border_width("Main Sketch"), 1.0);
+        panel.tab.project.validate().unwrap();
     }
 }

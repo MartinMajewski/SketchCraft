@@ -1346,4 +1346,91 @@ mod tests {
 
         assert_eq!(project, before);
     }
+
+    #[test]
+    fn move_node_updates_inherited_group_states_and_keeps_multilevel_projections() {
+        use sketchcraft_sketch::Ref;
+
+        let mut project = Project::new("Multilevel");
+        let page = &mut project.pages[0];
+        let source_id = page.layers()[0].layer.id;
+        let line_id = page
+            .layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 0.0),
+                Point::new(15.0, 0.0),
+            )
+            .unwrap();
+        let target = Layer::new(&mut project.ids, "Target");
+        let target_id = target.id;
+        let hidden_locked_group = project.ids.fresh();
+        let inner_open_group = project.ids.fresh();
+        page.layers.extend([
+            LayerNode::Layer(target),
+            LayerNode::Group(Group {
+                id: hidden_locked_group,
+                name: "Hidden Locked".into(),
+                visible: false,
+                locked: true,
+                children: vec![LayerNode::Group(Group {
+                    id: inner_open_group,
+                    name: "Inner Open".into(),
+                    visible: true,
+                    locked: false,
+                    children: Vec::new(),
+                })],
+            }),
+        ]);
+        page.project(
+            &mut project.ids,
+            target_id,
+            source_id,
+            Ref::Element(line_id),
+        )
+        .unwrap();
+
+        let effective = |p: &Page, id: Id| {
+            let v = p.layers().into_iter().find(|v| v.layer.id == id).unwrap();
+            (v.visible, v.locked)
+        };
+        assert_eq!(effective(page, target_id), (true, false));
+
+        // Move Target two levels deep into the hidden and locked branch.
+        assert_eq!(
+            page.move_node(target_id, Some(inner_open_group), 0),
+            Ok(true)
+        );
+        assert_eq!(effective(page, target_id), (false, true));
+        // Own flags stay unchanged while effective states follow the ancestor group.
+        assert!(page.layer(target_id).unwrap().visible);
+        assert!(!page.layer(target_id).unwrap().locked);
+        page.refresh_projections();
+        assert!(
+            page.layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+        project.validate().unwrap();
+
+        // Extract Target back to the page root: effective states return to visible and unlocked.
+        let page = &mut project.pages[0];
+        assert_eq!(page.move_node(target_id, None, 2), Ok(true));
+        assert_eq!(effective(page, target_id), (true, false));
+        page.refresh_projections();
+        assert!(
+            page.layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+        project.validate().unwrap();
+    }
 }
