@@ -18,7 +18,7 @@
 
 **Purpose**: Verify the active branch and baseline test health before implementation starts.
 
-- [ ] T001 Confirm active branch `011-reorder-layer-tree` and verify the 162-test workspace baseline recorded in `specs/011-reorder-layer-tree/plan.md`.
+- [x] T001 Confirm active branch `011-reorder-layer-tree` and verify the 162-test workspace baseline recorded in `specs/011-reorder-layer-tree/plan.md`.
 
 ---
 
@@ -28,11 +28,11 @@
 
 **CRITICAL**: Complete Phase 2 before any user story task starts.
 
-- [ ] T002 [P] Write unit tests for `Sketch::reorder_element` in `crates/sketch/src/model.rs`. Cover front, middle and back moves plus no-ops, projected items, unknown IDs and out-of-range indices.
-- [ ] T003 [P] Write unit tests for `Page::can_move_node` and `Page::move_node` in `crates/doc/src/lib.rs`. Cover sibling order, group reparent moves, self or descendant cycles, layer parents and no-ops.
-- [ ] T004 Implement `Sketch::reorder_element` in `crates/sketch/src/model.rs` (depends on `T002`). Apply [data-model.md](data-model.md#field-references) rules for `Sketch.elements` and `Element.link`.
-- [ ] T005 Implement `Page::can_move_node` and `Page::move_node` in `crates/doc/src/lib.rs` (depends on `T003`). Apply [data-model.md](data-model.md#field-references) rules for `Page.layers`, `Group.children` and `Project.ids`.
-- [ ] T006 Add format version 1 save and open round-trip tests in `crates/io/src/lib.rs`. Verify moved groups, moved layers with projections and reordered elements pass `Project::validate`.
+- [x] T002 [P] Write unit tests for `Sketch::reorder_element` in `crates/sketch/src/model.rs`. Cover front, middle and back moves plus no-ops, projected items, unknown IDs and out-of-range indices.
+- [x] T003 [P] Write unit tests for `Page::can_move_node` and `Page::move_node` in `crates/doc/src/lib.rs`. Cover sibling order, group reparent moves, self or descendant cycles, layer parents and no-ops.
+- [x] T004 Implement `Sketch::reorder_element` in `crates/sketch/src/model.rs` (depends on `T002`). Apply [data-model.md](data-model.md#field-references) rules for `Sketch.elements` and `Element.link`.
+- [x] T005 Implement `Page::can_move_node` and `Page::move_node` in `crates/doc/src/lib.rs` (depends on `T003`). Apply [data-model.md](data-model.md#field-references) rules for `Page.layers`, `Group.children` and `Project.ids`.
+- [x] T006 Add format version 1 save and open round-trip tests in `crates/io/src/lib.rs`. Verify moved groups, moved layers with projections and reordered elements pass `Project::validate`.
 
 **Checkpoint**: L1, L2 and L3 model primitives and round-trip persistence tests pass independently of the UI.
 

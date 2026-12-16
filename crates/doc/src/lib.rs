@@ -150,6 +150,64 @@ fn remove_layer(nodes: &mut Vec<LayerNode>, id: Id) -> bool {
         })
 }
 
+struct MovePlan {
+    source_parent: Option<Id>,
+    source_index: usize,
+}
+
+enum NodeMatch<'a> {
+    Layer,
+    Group(&'a Group),
+}
+
+fn find_node_location(
+    nodes: &[LayerNode],
+    parent: Option<Id>,
+    id: Id,
+) -> Option<(Option<Id>, usize, NodeMatch<'_>)> {
+    for (index, node) in nodes.iter().enumerate() {
+        match node {
+            LayerNode::Layer(layer) if layer.id == id => {
+                return Some((parent, index, NodeMatch::Layer));
+            }
+            LayerNode::Group(group) if group.id == id => {
+                return Some((parent, index, NodeMatch::Group(group)));
+            }
+            LayerNode::Group(group) => {
+                if let Some(found) = find_node_location(&group.children, Some(group.id), id) {
+                    return Some(found);
+                }
+            }
+            LayerNode::Layer(_) => {}
+        }
+    }
+    None
+}
+
+fn contains_group(nodes: &[LayerNode], id: Id) -> bool {
+    nodes.iter().any(|node| match node {
+        LayerNode::Group(group) => group.id == id || contains_group(&group.children, id),
+        LayerNode::Layer(_) => false,
+    })
+}
+
+fn siblings_mut(nodes: &mut Vec<LayerNode>, parent: Option<Id>) -> Option<&mut Vec<LayerNode>> {
+    let Some(pid) = parent else {
+        return Some(nodes);
+    };
+    for node in nodes {
+        if let LayerNode::Group(group) = node {
+            if group.id == pid {
+                return Some(&mut group.children);
+            }
+            if let Some(found) = siblings_mut(&mut group.children, Some(pid)) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     pub id: Id,
@@ -203,6 +261,89 @@ impl Page {
     /// Check if the IDs identify two or more direct sibling layers.
     pub fn can_group_layers(&self, layers: &[Id]) -> bool {
         self.group_selection(layers).is_some()
+    }
+
+    fn validate_move_node(
+        &self,
+        id: Id,
+        parent: Option<Id>,
+        index: usize,
+    ) -> Result<MovePlan, SketchError> {
+        let Some((source_parent, source_index, source_node)) =
+            find_node_location(&self.layers, None, id)
+        else {
+            return Err(SketchError::NotFound(id));
+        };
+        let target_len = match parent {
+            None => self.layers.len(),
+            Some(pid) => match find_node_location(&self.layers, None, pid) {
+                Some((_, _, NodeMatch::Group(group))) => group.children.len(),
+                Some((_, _, NodeMatch::Layer)) => {
+                    return Err(SketchError::BadValue("A layer cannot hold child nodes."));
+                }
+                None => return Err(SketchError::NotFound(pid)),
+            },
+        };
+        if let (NodeMatch::Group(source_group), Some(pid)) = (source_node, parent)
+            && (pid == id || contains_group(&source_group.children, pid))
+        {
+            return Err(SketchError::BadValue(
+                "A group cannot move into itself or its descendants.",
+            ));
+        }
+        if index > target_len {
+            return Err(SketchError::BadValue(
+                "The target tree position is out of range.",
+            ));
+        }
+        Ok(MovePlan {
+            source_parent,
+            source_index,
+        })
+    }
+
+    /// Checks whether moving node `id` to `parent` at pre-removal gap `index` is valid.
+    pub fn can_move_node(&self, id: Id, parent: Option<Id>, index: usize) -> bool {
+        self.validate_move_node(id, parent, index).is_ok()
+    }
+
+    /// Moves a layer or group node to `parent` at pre-removal gap `index`.
+    /// Consumes zero IDs and returns `Ok(false)` when the position does not change.
+    pub fn move_node(
+        &mut self,
+        id: Id,
+        parent: Option<Id>,
+        index: usize,
+    ) -> Result<bool, SketchError> {
+        let plan = self.validate_move_node(id, parent, index)?;
+        if plan.source_parent == parent {
+            let dest = if index > plan.source_index {
+                index - 1
+            } else {
+                index
+            };
+            if dest == plan.source_index {
+                return Ok(false);
+            }
+            let Some(siblings) = siblings_mut(&mut self.layers, parent) else {
+                return Err(SketchError::NotFound(id));
+            };
+            let node = siblings.remove(plan.source_index);
+            siblings.insert(dest, node);
+            return Ok(true);
+        }
+        let Some(source_siblings) = siblings_mut(&mut self.layers, plan.source_parent) else {
+            return Err(SketchError::NotFound(id));
+        };
+        let node = source_siblings.remove(plan.source_index);
+        let Some(target_siblings) = siblings_mut(&mut self.layers, parent) else {
+            if let Some(original) = siblings_mut(&mut self.layers, plan.source_parent) {
+                original.insert(plan.source_index, node);
+            }
+            return Err(SketchError::NotFound(parent.unwrap_or(id)));
+        };
+        target_siblings.insert(index, node);
+        Ok(true)
     }
 
     /// Move sibling layers into a new group at the topmost selected position.
@@ -920,5 +1061,289 @@ mod tests {
         }
         assert!(accepted > 100 && refused > 100, "{accepted} / {refused}");
         assert!(made > 10 && lost > 0, "{made} projections, {lost} lost");
+    }
+
+    #[test]
+    fn move_node_reorders_siblings_at_root_and_inside_groups() {
+        let mut project = Project::new("Reorder");
+        let page = &mut project.pages[0];
+        let l1 = page.layers()[0].layer.id;
+        let l2 = Layer::new(&mut project.ids, "Layer 2");
+        let l3 = Layer::new(&mut project.ids, "Layer 3");
+        let g1_child_a = Layer::new(&mut project.ids, "Child A");
+        let g1_child_b = Layer::new(&mut project.ids, "Child B");
+        let (l2_id, l3_id) = (l2.id, l3.id);
+        let (ca_id, cb_id) = (g1_child_a.id, g1_child_b.id);
+        let g1_id = project.ids.fresh();
+        page.layers.extend([
+            LayerNode::Layer(l2),
+            LayerNode::Layer(l3),
+            LayerNode::Group(Group {
+                id: g1_id,
+                name: "Group 1".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Layer(g1_child_a), LayerNode::Layer(g1_child_b)],
+            }),
+        ]);
+        let next_before = project.ids.next;
+
+        // Move l1 from back (0) to front (4) at root.
+        assert!(page.can_move_node(l1, None, 4));
+        assert_eq!(page.move_node(l1, None, 4), Ok(true));
+        let root_ids = |p: &Page| {
+            p.layers
+                .iter()
+                .map(|n| match n {
+                    LayerNode::Layer(l) => l.id,
+                    LayerNode::Group(g) => g.id,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(root_ids(page), vec![l2_id, l3_id, g1_id, l1]);
+
+        // Move g1 from index 2 to index 0 at root.
+        assert_eq!(page.move_node(g1_id, None, 0), Ok(true));
+        assert_eq!(root_ids(page), vec![g1_id, l2_id, l3_id, l1]);
+
+        // Reorder siblings inside Group 1.
+        assert!(page.can_move_node(cb_id, Some(g1_id), 0));
+        assert_eq!(page.move_node(cb_id, Some(g1_id), 0), Ok(true));
+        let LayerNode::Group(g1) = &page.layers[0] else {
+            panic!("Missing group")
+        };
+        let child_ids: Vec<Id> = g1
+            .children
+            .iter()
+            .map(|n| match n {
+                LayerNode::Layer(l) => l.id,
+                LayerNode::Group(g) => g.id,
+            })
+            .collect();
+        assert_eq!(child_ids, vec![cb_id, ca_id]);
+        assert_eq!(project.ids.next, next_before);
+        project.validate().unwrap();
+    }
+
+    #[test]
+    fn move_node_moves_nested_group_subtree_to_root_and_sibling_group() {
+        let mut project = Project::new("Subtree");
+        let page = &mut project.pages[0];
+        let leaf = Layer::new(&mut project.ids, "Leaf");
+        let leaf_id = leaf.id;
+        let inner_id = project.ids.fresh();
+        let outer_a_id = project.ids.fresh();
+        let outer_b_id = project.ids.fresh();
+        let inner = Group {
+            id: inner_id,
+            name: "Inner".into(),
+            visible: false,
+            locked: true,
+            children: vec![LayerNode::Layer(leaf)],
+        };
+        page.layers.extend([
+            LayerNode::Group(Group {
+                id: outer_a_id,
+                name: "Outer A".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Group(inner.clone())],
+            }),
+            LayerNode::Group(Group {
+                id: outer_b_id,
+                name: "Outer B".into(),
+                visible: true,
+                locked: false,
+                children: Vec::new(),
+            }),
+        ]);
+        let next_before = project.ids.next;
+
+        // Extract Inner to the page root; Outer A stays as an empty group.
+        assert!(page.can_move_node(inner_id, None, 3));
+        assert_eq!(page.move_node(inner_id, None, 3), Ok(true));
+        assert_eq!(page.layers.len(), 4);
+        assert_eq!(page.layers[3], LayerNode::Group(inner.clone()));
+        let LayerNode::Group(outer_a) = &page.layers[1] else {
+            panic!("Missing Outer A")
+        };
+        assert!(outer_a.children.is_empty());
+
+        // Move Inner into its former sibling Outer B.
+        assert!(page.can_move_node(inner_id, Some(outer_b_id), 0));
+        assert_eq!(page.move_node(inner_id, Some(outer_b_id), 0), Ok(true));
+        assert_eq!(page.layers.len(), 3);
+        let LayerNode::Group(outer_b) = &page.layers[2] else {
+            panic!("Missing Outer B")
+        };
+        assert_eq!(outer_b.children, vec![LayerNode::Group(inner)]);
+        assert!(page.layer(leaf_id).is_some());
+        assert_eq!(project.ids.next, next_before);
+        project.validate().unwrap();
+    }
+
+    #[test]
+    fn move_node_moves_layer_across_groups_and_preserves_sketch_and_projections() {
+        use sketchcraft_sketch::{ConstraintKind, Ref};
+
+        let mut project = Project::new("Layer Move");
+        let page = &mut project.pages[0];
+        let source_id = page.layers()[0].layer.id;
+        let line_id = page
+            .layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 0.0),
+                Point::new(20.0, 0.0),
+            )
+            .unwrap();
+        page.layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_constraint(
+                &mut project.ids,
+                ConstraintKind::Horizontal,
+                vec![Ref::Element(line_id)],
+            )
+            .unwrap();
+        let mut target = Layer::new(&mut project.ids, "Target");
+        target.visible = false;
+        let target_id = target.id;
+        let group_id = project.ids.fresh();
+        page.layers.extend([
+            LayerNode::Layer(target),
+            LayerNode::Group(Group {
+                id: group_id,
+                name: "Container".into(),
+                visible: true,
+                locked: false,
+                children: Vec::new(),
+            }),
+        ]);
+        page.project(
+            &mut project.ids,
+            target_id,
+            source_id,
+            Ref::Element(line_id),
+        )
+        .unwrap();
+        page.layer_mut(target_id).unwrap().locked = true;
+        let target_snapshot = page.layer(target_id).unwrap().clone();
+        let next_before = project.ids.next;
+
+        // Move target layer into the group, then back to root index 0.
+        assert_eq!(page.move_node(target_id, Some(group_id), 0), Ok(true));
+        assert_eq!(page.layer(target_id), Some(&target_snapshot));
+        page.refresh_projections();
+        assert!(
+            page.layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+
+        assert_eq!(page.move_node(target_id, None, 0), Ok(true));
+        assert_eq!(page.layer(target_id), Some(&target_snapshot));
+        page.refresh_projections();
+        assert!(
+            page.layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+        assert_eq!(project.ids.next, next_before);
+        project.validate().unwrap();
+    }
+
+    #[test]
+    fn move_node_rejects_cycles_invalid_parents_and_noops_without_mutation() {
+        let mut project = Project::new("Rejects");
+        let page = &mut project.pages[0];
+        let root_layer = page.layers()[0].layer.id;
+        let inner_layer = Layer::new(&mut project.ids, "Inner Layer");
+        let inner_layer_id = inner_layer.id;
+        let child_group = project.ids.fresh();
+        let parent_group = project.ids.fresh();
+        page.layers.push(LayerNode::Group(Group {
+            id: parent_group,
+            name: "Parent".into(),
+            visible: true,
+            locked: false,
+            children: vec![LayerNode::Group(Group {
+                id: child_group,
+                name: "Child".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Layer(inner_layer)],
+            })],
+        }));
+        let before = project.clone();
+        let page = &mut project.pages[0];
+
+        // Self and descendant cycle rejections.
+        assert!(!page.can_move_node(parent_group, Some(parent_group), 0));
+        assert_eq!(
+            page.move_node(parent_group, Some(parent_group), 0),
+            Err(SketchError::BadValue(
+                "A group cannot move into itself or its descendants."
+            ))
+        );
+        assert!(!page.can_move_node(parent_group, Some(child_group), 0));
+        assert_eq!(
+            page.move_node(parent_group, Some(child_group), 0),
+            Err(SketchError::BadValue(
+                "A group cannot move into itself or its descendants."
+            ))
+        );
+
+        // Layer cannot act as a parent.
+        assert!(!page.can_move_node(parent_group, Some(root_layer), 0));
+        assert_eq!(
+            page.move_node(parent_group, Some(root_layer), 0),
+            Err(SketchError::BadValue("A layer cannot hold child nodes."))
+        );
+        assert!(!page.can_move_node(root_layer, Some(inner_layer_id), 0));
+        assert_eq!(
+            page.move_node(root_layer, Some(inner_layer_id), 0),
+            Err(SketchError::BadValue("A layer cannot hold child nodes."))
+        );
+
+        // Unknown IDs and out-of-range indices.
+        let ghost = Id(u64::MAX);
+        assert!(!page.can_move_node(ghost, None, 0));
+        assert_eq!(
+            page.move_node(ghost, None, 0),
+            Err(SketchError::NotFound(ghost))
+        );
+        assert!(!page.can_move_node(root_layer, Some(ghost), 0));
+        assert_eq!(
+            page.move_node(root_layer, Some(ghost), 0),
+            Err(SketchError::NotFound(ghost))
+        );
+        assert!(!page.can_move_node(root_layer, None, 3));
+        assert_eq!(
+            page.move_node(root_layer, None, 3),
+            Err(SketchError::BadValue(
+                "The target tree position is out of range."
+            ))
+        );
+
+        // No-op moves are valid but return Ok(false) with zero mutation.
+        assert!(page.can_move_node(root_layer, None, 0));
+        assert_eq!(page.move_node(root_layer, None, 0), Ok(false));
+        assert!(page.can_move_node(root_layer, None, 1));
+        assert_eq!(page.move_node(root_layer, None, 1), Ok(false));
+        assert!(page.can_move_node(parent_group, None, 1));
+        assert_eq!(page.move_node(parent_group, None, 1), Ok(false));
+        assert!(page.can_move_node(parent_group, None, 2));
+        assert_eq!(page.move_node(parent_group, None, 2), Ok(false));
+
+        assert_eq!(project, before);
     }
 }
