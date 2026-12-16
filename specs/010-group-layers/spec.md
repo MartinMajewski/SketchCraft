@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Approved on 2026-12-16. The user approved nonadjacent siblings and placement at the topmost selected row.
+**Status**: Implemented. The user approved this specification on 2026-12-16. The user approved nonadjacent siblings and placement at the topmost selected row.
 
 **Input**: Select more than one layer at the same level. Use a right-click menu to group the selected layers under a new parent node.
 
