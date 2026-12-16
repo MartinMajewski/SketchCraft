@@ -8,6 +8,7 @@ mod validate;
 use serde::{Deserialize, Serialize};
 use sketchcraft_geom::{Point, Rect, Unit};
 pub use sketchcraft_sketch::{Element, Id, Ids, Rgba, Sketch, SketchError, Style};
+use std::collections::BTreeSet;
 
 /// One element on a page: its layer and its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +39,7 @@ impl Layer {
     }
 }
 
-/// A group of layers in the layer tree. No command makes a group yet (plan, Complexity Tracking).
+/// A group of nodes in the layer tree.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub id: Id,
@@ -83,6 +84,37 @@ fn find_mut(nodes: &mut [LayerNode], id: Id) -> Option<&mut Layer> {
         LayerNode::Layer(_) => None,
         LayerNode::Group(g) => find_mut(&mut g.children, id),
     })
+}
+
+fn sibling_layers(
+    nodes: &[LayerNode],
+    requested: &BTreeSet<Id>,
+    first: Id,
+    path: &mut Vec<usize>,
+) -> Option<Vec<usize>> {
+    let mut indices = Vec::new();
+    let mut has_first = false;
+    for (index, node) in nodes.iter().enumerate() {
+        if let LayerNode::Layer(layer) = node {
+            has_first |= layer.id == first;
+            if requested.contains(&layer.id) {
+                indices.push(index);
+            }
+        }
+    }
+    if has_first {
+        return (indices.len() == requested.len()).then_some(indices);
+    }
+    for (index, node) in nodes.iter().enumerate() {
+        if let LayerNode::Group(group) = node {
+            path.push(index);
+            if let Some(indices) = sibling_layers(&group.children, requested, first, path) {
+                return Some(indices);
+            }
+            path.pop();
+        }
+    }
+    None
 }
 
 fn reveal(nodes: &mut [LayerNode], id: Id, locked: bool) -> Result<bool, SketchError> {
@@ -156,6 +188,75 @@ impl Page {
 
     pub fn layer_mut(&mut self, id: Id) -> Option<&mut Layer> {
         find_mut(&mut self.layers, id)
+    }
+
+    fn group_selection(&self, layers: &[Id]) -> Option<(Vec<usize>, Vec<usize>)> {
+        let requested: BTreeSet<_> = layers.iter().copied().collect();
+        if requested.len() < 2 || requested.len() != layers.len() {
+            return None;
+        }
+        let mut path = Vec::new();
+        let indices = sibling_layers(&self.layers, &requested, layers[0], &mut path)?;
+        Some((path, indices))
+    }
+
+    /// Check if the IDs identify two or more direct sibling layers.
+    pub fn can_group_layers(&self, layers: &[Id]) -> bool {
+        self.group_selection(layers).is_some()
+    }
+
+    /// Move sibling layers into a new group at the topmost selected position.
+    pub fn group_layers(&mut self, layers: &[Id], ids: &mut Ids) -> Result<Id, SketchError> {
+        let invalid = SketchError::BadValue("Select two or more layers with the same parent.");
+        let (path, indices) = self.group_selection(layers).ok_or(invalid.clone())?;
+        let top = *indices.last().ok_or(invalid.clone())?;
+        let mut siblings = &mut self.layers;
+        for index in path {
+            let Some(LayerNode::Group(group)) = siblings.get_mut(index) else {
+                return Err(invalid);
+            };
+            siblings = &mut group.children;
+        }
+        let names: BTreeSet<_> = siblings
+            .iter()
+            .map(|node| match node {
+                LayerNode::Layer(layer) => layer.name.as_str(),
+                LayerNode::Group(group) => group.name.as_str(),
+            })
+            .collect();
+        let name = (1..=siblings.len() + 1)
+            .map(|number| format!("Group {number}"))
+            .find(|name| !names.contains(name.as_str()))
+            .ok_or(SketchError::BadValue("No group name is available."))?;
+        let next = ids
+            .next
+            .checked_add(1)
+            .ok_or(SketchError::BadValue("No project ID is available."))?;
+        let id = Id(ids.next);
+        let mut children = Vec::with_capacity(indices.len());
+        let mut remaining = Vec::with_capacity(siblings.len() - indices.len() + 1);
+        let position = top + 1 - indices.len();
+        let mut selected = indices.into_iter().peekable();
+        for (index, node) in std::mem::take(siblings).into_iter().enumerate() {
+            if selected.next_if_eq(&index).is_some() {
+                children.push(node);
+            } else {
+                remaining.push(node);
+            }
+        }
+        remaining.insert(
+            position,
+            LayerNode::Group(Group {
+                id,
+                name,
+                visible: true,
+                locked: false,
+                children,
+            }),
+        );
+        *siblings = remaining;
+        ids.next = next;
+        Ok(id)
     }
 
     /// Shows the layer and its parent groups if the full path permits edits.
@@ -308,6 +409,201 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn only_direct_sibling_layers_are_eligible() {
+        let mut project = Project::new("Test");
+        let foreign = project.add_page();
+        let other_page = project.pages[foreign].layers()[0].layer.id;
+        let page = &mut project.pages[0];
+        let root = page.layers()[0].layer.id;
+        let second = Layer::new(&mut project.ids, "Root 2");
+        let second_id = second.id;
+        page.layers.push(LayerNode::Layer(second));
+        let a = Layer::new(&mut project.ids, "A");
+        let b = Layer::new(&mut project.ids, "B");
+        let c = Layer::new(&mut project.ids, "C");
+        let (a_id, b_id, c_id) = (a.id, b.id, c.id);
+        let first_group = project.ids.fresh();
+        for (id, children) in [
+            (first_group, vec![LayerNode::Layer(a), LayerNode::Layer(b)]),
+            (project.ids.fresh(), vec![LayerNode::Layer(c)]),
+        ] {
+            page.layers.push(LayerNode::Group(Group {
+                id,
+                name: "Branch".into(),
+                visible: true,
+                locked: false,
+                children,
+            }));
+        }
+        assert!(page.can_group_layers(&[second_id, root]));
+        assert!(page.can_group_layers(&[a_id, b_id]));
+        for invalid in [
+            vec![],
+            vec![root],
+            vec![root, root],
+            vec![root, Id(u64::MAX)],
+            vec![root, first_group],
+            vec![root, other_page],
+            vec![a_id, c_id],
+            vec![root, a_id],
+        ] {
+            assert!(!page.can_group_layers(&invalid), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn group_layers_uses_sibling_order_and_first_free_name() {
+        for adjacent in [false, true] {
+            let mut project = Project::new("Test");
+            let page = &mut project.pages[0];
+            let layers: Vec<_> = ["D", "C", "B", "Group 1"]
+                .map(|name| Layer::new(&mut project.ids, name))
+                .into();
+            let occupied = LayerNode::Group(Group {
+                id: project.ids.fresh(),
+                name: "Group 3".into(),
+                visible: true,
+                locked: false,
+                children: vec![page.layers.remove(0)],
+            });
+            page.layers = std::iter::once(occupied.clone())
+                .chain(layers.iter().cloned().map(LayerNode::Layer))
+                .collect();
+            let lower = if adjacent { 2 } else { 1 };
+            let next = project.ids.next;
+            let group_id = page
+                .group_layers(&[layers[3].id, layers[lower].id], &mut project.ids)
+                .unwrap();
+            assert_eq!(group_id, Id(next));
+            assert_eq!(project.ids.next, next + 1);
+            let mut expected = vec![occupied];
+            expected.extend(
+                layers[..3]
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| *index != lower)
+                    .map(|(_, layer)| LayerNode::Layer(layer.clone())),
+            );
+            expected.push(LayerNode::Group(Group {
+                id: group_id,
+                name: "Group 2".into(),
+                visible: true,
+                locked: false,
+                children: vec![
+                    LayerNode::Layer(layers[lower].clone()),
+                    LayerNode::Layer(layers[3].clone()),
+                ],
+            }));
+            assert_eq!(page.layers, expected);
+            assert_eq!(page.layers().len(), 5);
+            project.validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn invalid_group_commands_preserve_the_project() {
+        let mut project = Project::sample("Test");
+        let other_page = project.add_page();
+        let other = project.pages[other_page].layers()[0].layer.id;
+        let ids: Vec<_> = project.pages[0]
+            .layers()
+            .iter()
+            .map(|v| v.layer.id)
+            .collect();
+        let refuse = |layers: &[Id], exhausted| {
+            let mut trial = project.clone();
+            if exhausted {
+                trial.ids.next = u64::MAX;
+            }
+            let before = trial.clone();
+            assert!(trial.pages[0].group_layers(layers, &mut trial.ids).is_err());
+            assert_eq!(trial, before);
+        };
+        refuse(&[ids[0]], false);
+        refuse(&[ids[0], ids[0]], false);
+        refuse(&[ids[0], other], false);
+        refuse(&[ids[0], Id(u64::MAX)], false);
+        refuse(&ids[..2], true);
+        let group = project.pages[0]
+            .group_layers(&ids[..2], &mut project.ids)
+            .unwrap();
+        let before = project.clone();
+        assert!(
+            project.pages[0]
+                .group_layers(&[group, ids[2]], &mut project.ids)
+                .is_err()
+        );
+        assert_eq!(project, before);
+    }
+
+    #[test]
+    fn nested_group_retains_complete_layers_and_inherited_states() {
+        use sketchcraft_sketch::{ConstraintKind, Ref};
+
+        let mut project = Project::new("Test");
+        let page = &mut project.pages[0];
+        let outside = page.layers()[0].layer.id;
+        let mut source = Layer::new(&mut project.ids, "Source");
+        let target = Layer::new(&mut project.ids, "Target");
+        let line = source
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 0.0),
+                Point::new(10.0, 0.0),
+            )
+            .unwrap();
+        source
+            .sketch
+            .add_constraint(
+                &mut project.ids,
+                ConstraintKind::Horizontal,
+                vec![Ref::Element(line)],
+            )
+            .unwrap();
+        source.visible = false;
+        let (a, b) = (source.id, target.id);
+        page.layers
+            .extend([LayerNode::Layer(source), LayerNode::Layer(target)]);
+        page.project(&mut project.ids, b, a, Ref::Element(line))
+            .unwrap();
+        page.layer_mut(b).unwrap().locked = true;
+        let target = page.layer(b).unwrap().clone();
+        let source = page.layer(a).unwrap().clone();
+        let outer = page.group_layers(&[a, b], &mut project.ids).unwrap();
+        let LayerNode::Group(parent) = &mut page.layers[1] else {
+            panic!("Missing parent")
+        };
+        parent.visible = false;
+        parent.locked = true;
+        let before = project.clone();
+        let page = &mut project.pages[0];
+        assert!(page.group_layers(&[a, outside], &mut project.ids).is_err());
+        assert_eq!(project, before);
+
+        let page = &mut project.pages[0];
+        let inner = page.group_layers(&[b, a], &mut project.ids).unwrap();
+        let LayerNode::Group(parent) = &page.layers[1] else {
+            panic!("Missing parent")
+        };
+        assert_eq!(parent.id, outer);
+        assert_eq!(
+            parent.children,
+            vec![LayerNode::Group(Group {
+                id: inner,
+                name: "Group 1".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Layer(source), LayerNode::Layer(target)],
+            })]
+        );
+        for view in page.layers().into_iter().filter(|v| v.layer.id != outside) {
+            assert!(!view.visible && view.locked);
+        }
+        project.validate().unwrap();
+    }
 
     #[test]
     fn reveal_changes_only_the_unlocked_target_path() {

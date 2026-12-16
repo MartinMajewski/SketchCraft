@@ -193,6 +193,46 @@ mod tests {
     }
 
     #[test]
+    fn save_and_open_preserve_nested_groups_with_a_projection() {
+        let mut project = Project::new("Nested");
+        let page = &mut project.pages[0];
+        let source = page.layers()[0].layer.id;
+        let line = page
+            .layer_mut(source)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 0.0),
+                Point::new(10.0, 0.0),
+            )
+            .unwrap();
+        let target = sketchcraft_doc::Layer::new(&mut project.ids, "Target");
+        let target_id = target.id;
+        page.layers.push(sketchcraft_doc::LayerNode::Layer(target));
+        page.project(
+            &mut project.ids,
+            target_id,
+            source,
+            sketchcraft_sketch::Ref::Element(line),
+        )
+        .unwrap();
+        page.group_layers(&[source, target_id], &mut project.ids)
+            .unwrap();
+        page.group_layers(&[target_id, source], &mut project.ids)
+            .unwrap();
+
+        let directory = dir("nested-groups");
+        let path = directory.join("project.sketchcraft");
+        save(&path, &project).unwrap();
+        let reopened = open(&path).unwrap();
+        assert_eq!(reopened.project, project);
+        assert_eq!(reopened.upgraded_from, None);
+        reopened.project.validate().unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn ten_thousand_elements_in_less_than_one_second() {
         let mut p = Project::new("big");
         let layer = p.pages[0].layers()[0].layer.id;
