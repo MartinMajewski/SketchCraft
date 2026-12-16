@@ -539,6 +539,73 @@ mod tests {
     }
 
     #[test]
+    fn nested_group_retains_complete_layers_and_inherited_states() {
+        use sketchcraft_sketch::{ConstraintKind, Ref};
+
+        let mut project = Project::new("Test");
+        let page = &mut project.pages[0];
+        let outside = page.layers()[0].layer.id;
+        let mut source = Layer::new(&mut project.ids, "Source");
+        let target = Layer::new(&mut project.ids, "Target");
+        let line = source
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 0.0),
+                Point::new(10.0, 0.0),
+            )
+            .unwrap();
+        source
+            .sketch
+            .add_constraint(
+                &mut project.ids,
+                ConstraintKind::Horizontal,
+                vec![Ref::Element(line)],
+            )
+            .unwrap();
+        source.visible = false;
+        let (a, b) = (source.id, target.id);
+        page.layers
+            .extend([LayerNode::Layer(source), LayerNode::Layer(target)]);
+        page.project(&mut project.ids, b, a, Ref::Element(line))
+            .unwrap();
+        page.layer_mut(b).unwrap().locked = true;
+        let target = page.layer(b).unwrap().clone();
+        let source = page.layer(a).unwrap().clone();
+        let outer = page.group_layers(&[a, b], &mut project.ids).unwrap();
+        let LayerNode::Group(parent) = &mut page.layers[1] else {
+            panic!("Missing parent")
+        };
+        parent.visible = false;
+        parent.locked = true;
+        let before = project.clone();
+        let page = &mut project.pages[0];
+        assert!(page.group_layers(&[a, outside], &mut project.ids).is_err());
+        assert_eq!(project, before);
+
+        let page = &mut project.pages[0];
+        let inner = page.group_layers(&[b, a], &mut project.ids).unwrap();
+        let LayerNode::Group(parent) = &page.layers[1] else {
+            panic!("Missing parent")
+        };
+        assert_eq!(parent.id, outer);
+        assert_eq!(
+            parent.children,
+            vec![LayerNode::Group(Group {
+                id: inner,
+                name: "Group 1".into(),
+                visible: true,
+                locked: false,
+                children: vec![LayerNode::Layer(source), LayerNode::Layer(target)],
+            })]
+        );
+        for view in page.layers().into_iter().filter(|v| v.layer.id != outside) {
+            assert!(!view.visible && view.locked);
+        }
+        project.validate().unwrap();
+    }
+
+    #[test]
     fn reveal_changes_only_the_unlocked_target_path() {
         let mut ids = Ids::default();
         let mut page = Page::new(&mut ids, "Test");

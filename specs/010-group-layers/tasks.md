@@ -28,10 +28,10 @@ The first usable increment groups root siblings from their layer labels. For the
 
 For the independent test, select layers from different parents at the same depth. Verify that the command cannot run. Group two siblings inside one parent. Save and reopen the project. Verify both group levels and the child order.
 
-- [ ] T012 [P] [US2] Test nested moves in `crates/doc/src/lib.rs`. Verify inherited visibility and locks. Compare complete moved layers, including constraints, projection sources and projected geometry. Verify project equality after cross-parent refusal.
-- [ ] T013 [P] [US2] Exercise nested row selection and both layer tool guards in `crates/ui-egui/src/layers.rs`. Test the disabled reason, source choice and visibility controls. Verify stale targets, changed selections, changed guards and dismissed menus cause zero project changes.
-- [ ] T014 [P] [US2] Test actual save and open in `crates/io/src/lib.rs` after a nested group command. Compare the complete project and validate its references. Use the existing format and a projection between sketches.
-- [ ] T015 [US2] Verify both story scenarios with the focused commands in `specs/010-group-layers/quickstart.md`. Resolve failures in the crate that owns each behavior.
+- [X] T012 [P] [US2] Test nested moves in `crates/doc/src/lib.rs`. Verify inherited visibility and locks. Compare complete moved layers, including constraints, projection sources and projected geometry. Verify project equality after cross-parent refusal.
+- [X] T013 [P] [US2] Exercise nested row selection and both layer tool guards in `crates/ui-egui/src/layers.rs`. Test the disabled reason, source choice and visibility controls. Verify stale targets, changed selections, changed guards and dismissed menus cause zero project changes.
+- [X] T014 [P] [US2] Test actual save and open in `crates/io/src/lib.rs` after a nested group command. Compare the complete project and validate its references. Use the existing format and a projection between sketches.
+- [X] T015 [US2] Verify both story scenarios with the focused commands in `specs/010-group-layers/quickstart.md`. Resolve failures in the crate that owns each behavior.
 
 ## Phase 5 — Desktop evidence and workspace checks
 

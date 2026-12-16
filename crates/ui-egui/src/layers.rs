@@ -740,6 +740,127 @@ mod tests {
     }
 
     #[test]
+    fn nested_menu_refuses_cross_parent_selection_and_stale_commands() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+        let outline = panel.layer("Outline");
+        let holes = panel.layer("Holes");
+        let construction = panel.layer("Construction");
+        let crate::Project { pages, ids, .. } = &mut panel.tab.project;
+        pages[0].group_layers(&[outline, holes], ids).unwrap();
+        panel.refresh();
+        panel.press(panel.pos("Outline"));
+        panel.click(panel.pos("Construction"), egui::Modifiers::COMMAND);
+        let before = panel.tab.project.clone();
+        panel.secondary(panel.pos("Outline"));
+        assert_eq!(panel.labels("Group Layers").count(), 0);
+        assert_eq!(
+            panel.tab.selected_layers,
+            BTreeSet::from([outline, construction])
+        );
+
+        for change in ["selection", "target", "guard", "dismiss", "page", "tab"] {
+            panel.tab.selected_layers = BTreeSet::from([holes, outline]);
+            panel.secondary(panel.pos("Holes"));
+            let command = panel.pos("Group Layers");
+            let mut original_tab = None;
+            match change {
+                "selection" => {
+                    panel.tab.selected_layers.remove(&outline);
+                }
+                "target" => {
+                    panel.tab.project.pages[0].delete_layer(holes).unwrap();
+                }
+                "guard" => panel.blocked = Some(ToolKind::Project),
+                "dismiss" => panel.press(egui::pos2(360.0, 480.0)),
+                "page" => {
+                    panel.tab.show_page(1);
+                    panel.tab.show_page(0);
+                }
+                "tab" => {
+                    let replacement = Tab::new(before.clone());
+                    let mut original = std::mem::replace(&mut panel.tab, replacement);
+                    original.layer_menu = None;
+                    panel.tab.selected_layers = original.selected_layers.clone();
+                    original_tab = Some(original);
+                }
+                _ => unreachable!(),
+            }
+            let expected = panel.tab.project.clone();
+            panel.refresh();
+            assert_eq!(panel.labels("Group Layers").count(), 0, "{change}");
+            panel.press(command);
+            assert_eq!(panel.tab.project, expected, "{change}");
+            if let Some(original) = original_tab {
+                panel.tab = original;
+            }
+            panel.blocked = None;
+            panel.tab.project = before.clone();
+            panel.refresh();
+        }
+        panel.press(panel.pos("Outline"));
+        panel.click(panel.pos("Holes"), egui::Modifiers::COMMAND);
+        panel.secondary(panel.pos("Holes"));
+        panel.press(panel.pos("Group Layers"));
+        assert_eq!(panel.labels("Group 1").count(), 2);
+        assert!(panel.pos("Holes").y < panel.pos("Outline").y);
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert!(panel.tab.selected_layers.is_empty());
+    }
+
+    #[test]
+    fn both_layer_tools_disable_group_layers_and_keep_source_choice() {
+        for kind in [ToolKind::Project, ToolKind::Insert] {
+            let mut panel = Panel::new(sketchcraft_doc::Project::sample("Panel"));
+            let target = panel.layer("Holes");
+            let source = panel.layer("Outline");
+            let crate::Project { pages, ids, .. } = &mut panel.tab.project;
+            pages[0].group_layers(&[target, source], ids).unwrap();
+            let page = &pages[0];
+            panel.tool = Some(match kind {
+                ToolKind::Project => {
+                    let mut tool = crate::project_tool::ProjectTool::start(page, target).unwrap();
+                    tool.choosing = true;
+                    LayerTool::Project(tool)
+                }
+                ToolKind::Insert => {
+                    let mut tool = crate::insert_tool::InsertTool::start(page, target).unwrap();
+                    tool.choosing = true;
+                    LayerTool::Insert(tool)
+                }
+            });
+            panel.blocked = Some(kind);
+            panel.tab.selected_layers = BTreeSet::from([target, source]);
+            panel.refresh();
+            let before = panel.tab.project.clone();
+            panel.secondary(panel.pos("Holes"));
+            let command = panel.pos("Group Layers");
+            panel.hover(command);
+            let why = lock_reason(Some(kind), false, Guarded::LayerChange).unwrap();
+            assert_eq!(panel.labels(why).count(), 1);
+            panel.press(command);
+            assert_eq!(panel.tab.project, before);
+            assert_eq!(panel.tab.selected_layers, BTreeSet::from([target, source]));
+            panel.press(egui::pos2(360.0, 480.0));
+            panel.click(panel.icon_pos("Outline"), egui::Modifiers::COMMAND);
+            match panel.tool.as_ref().unwrap() {
+                LayerTool::Project(tool) => assert_eq!(tool.source, Some(source)),
+                LayerTool::Insert(tool) => {
+                    assert_eq!(tool.chosen, Some((before.pages[0].id, source)))
+                }
+            }
+            assert_eq!(panel.tab.selected_layers, BTreeSet::from([target, source]));
+            panel.press(panel.control("Group 1", "👁"));
+            assert!(
+                panel.tab.project.pages[0]
+                    .layers()
+                    .iter()
+                    .filter(|view| [target, source].contains(&view.layer.id))
+                    .all(|view| !view.visible)
+            );
+        }
+    }
+
+    #[test]
     fn row_icons_follow_roles_through_rename_and_disclosure() {
         use crate::scene_tree_icons::Role;
 
