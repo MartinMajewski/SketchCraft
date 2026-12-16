@@ -35,8 +35,8 @@ For the independent test, select layers from different parents at the same depth
 
 ## Phase 5 — Desktop evidence and workspace checks
 
-- [ ] T016 Run the desktop procedure in `specs/010-group-layers/quickstart.md`. Capture the expanded nonadjacent result and attach the screenshot to the PR or commit description. Verify cross-parent refusal, nested controls and the reopened tree.
-- [ ] T017 Run the workspace format, Clippy and test commands in `specs/010-group-layers/quickstart.md`. If Cargo.lock changed, run `scripts/third-party-licenses.sh --check`.
+- [X] T016 Run the desktop procedure in `specs/010-group-layers/quickstart.md`. Capture the expanded nonadjacent result and attach the screenshot to the PR or commit description. Verify cross-parent refusal, nested controls and the reopened tree.
+- [X] T017 Run the workspace format, Clippy and test commands in `specs/010-group-layers/quickstart.md`. If Cargo.lock changed, run `scripts/third-party-licenses.sh --check`.
 
 ## Dependencies and delivery
 
