@@ -11,6 +11,7 @@ mod page_strip;
 mod project_tool;
 mod properties;
 mod ribbon;
+mod scene_tree_icons;
 mod search;
 mod theme;
 
