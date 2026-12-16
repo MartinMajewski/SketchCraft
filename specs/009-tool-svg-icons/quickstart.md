@@ -97,3 +97,13 @@ The preview stops at the centre of the cross. The endpoint in Properties agrees 
 | `cargo run -p sketchcraft` | Pass, native desktop checks at 1× and 2× |
 
 The dependency licence check applies when Cargo.lock changes. This feature has no Cargo.lock change.
+
+## Independent review
+
+The review covered the ribbon commit `de66a61`, the cursor commit `1507640` and the verification commit `a304248`. All 14 tasks met the approved specification and interface contract.
+
+The reviewer inspected all 16 native captures. The 1× compact capture used the temporary window size limit described above. The reviewer also ran the stock desktop build and searched for each Draw command at both densities. Each result had the correct image, accessible command name and Draw location. The left column shows 1×. The right column shows 2×. The crops retain their native pixels. [Independent search captures](review-search.png)
+
+The five command roles use the same embedded masters and context texture cache as the Layers panel. The ribbon tests checked both click targets, command guards, the separate pin action and the compact hit area. The cursor tests confirmed the snapped Line point, Project glyph, card exclusion, no-space behaviour and cursor transitions without pointer motion.
+
+The independent format check and workspace Clippy passed. All 152 workspace tests passed. A separate UI run passed all 95 tests. The feature diff passed the Git whitespace check. Cargo.lock and the artwork had no changes.

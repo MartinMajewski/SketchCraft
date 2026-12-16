@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Approved on 2026-12-16. The user approved reuse of the five existing geometry SVGs.
+**Status**: Implemented. The user approved reuse of the five existing geometry SVGs on 2026-12-16.
 
 **Input**: Use the SVG icons in the ribbon and next to the cursor when a drawing tool is active.
 
