@@ -67,13 +67,6 @@ impl Role {
         let handle = self.texture(ui.ctx())?;
         Some(atom(ui, handle, tint))
     }
-
-    pub(super) fn show(self, ui: &mut Ui) {
-        if let Some(handle) = self.texture(ui.ctx()) {
-            let (rect, _) = ui.allocate_exact_size(vec2(SIZE, SIZE), egui::Sense::hover());
-            paint(ui.painter(), rect, &handle, ui.visuals().text_color());
-        }
-    }
 }
 
 pub(super) fn command_texture(ctx: &Context, command: &Command) -> Option<TextureHandle> {

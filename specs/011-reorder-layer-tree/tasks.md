@@ -44,11 +44,11 @@
 
 **Independent Test**: Open a page with root layers, nested groups at three depths and geometry in one layer. Double-click group and layer labels to collapse and open them, and confirm full-width boxes, zero chevrons and exact left and bottom border widths.
 
-- [ ] T007 [US1] Replace `CollapsingState`, `ui.indent` and chevron buttons with full-width box containers in `crates/ui-egui/src/layers.rs`. List open layer elements in reverse order per [contracts/layers-panel.md](contracts/layers-panel.md) and [data-model.md](data-model.md#field-references) for `Sketch.elements`.
-- [ ] T008 [US1] Paint rectangular box borders in `crates/ui-egui/src/layers.rs` with `crates/ui-egui/src/theme.rs` tokens. Use `d * 4.0` pt left borders (`d >= 1`) and `1.0 + min(direct_children, 8)` pt collapsed group bottom borders.
-- [ ] T009 [US1] Paint the procedural right-side grab area and `Grab` hover cursor in `crates/ui-egui/src/layers.rs`. Use only `crates/ui-egui/src/theme.rs` tokens and add zero SVG or brand files.
-- [ ] T010 [US1] Implement double-click disclosure on group and layer labels in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Tab.closed_groups`, `Tab.expanded_layers`, `Tab.active_layers`, `Tab.selection` and `Tab.selected_layers`.
-- [ ] T011 [US1] Add `double_click` to `Panel` and migrate prior chevron tests in `crates/ui-egui/src/layers.rs`. Add assertions for full-width boxes, zero `"▸"` or `"▾"` glyphs, depth left borders and capped bottom borders.
+- [x] T007 [US1] Replace `CollapsingState`, `ui.indent` and chevron buttons with full-width box containers in `crates/ui-egui/src/layers.rs`. List open layer elements in reverse order per [contracts/layers-panel.md](contracts/layers-panel.md) and [data-model.md](data-model.md#field-references) for `Sketch.elements`.
+- [x] T008 [US1] Paint rectangular box borders in `crates/ui-egui/src/layers.rs` with `crates/ui-egui/src/theme.rs` tokens. Use `d * 4.0` pt left borders (`d >= 1`) and `1.0 + min(direct_children, 8)` pt collapsed group bottom borders.
+- [x] T009 [US1] Paint the procedural right-side grab area and `Grab` hover cursor in `crates/ui-egui/src/layers.rs`. Use only `crates/ui-egui/src/theme.rs` tokens and add zero SVG or brand files.
+- [x] T010 [US1] Implement double-click disclosure on group and layer labels in `crates/ui-egui/src/layers.rs`. Apply [data-model.md](data-model.md#field-references) for `Tab.closed_groups`, `Tab.expanded_layers`, `Tab.active_layers`, `Tab.selection` and `Tab.selected_layers`.
+- [x] T011 [US1] Add `double_click` to `Panel` and migrate prior chevron tests in `crates/ui-egui/src/layers.rs`. Add assertions for full-width boxes, zero `"▸"` or `"▾"` glyphs, depth left borders and capped bottom borders.
 
 **Checkpoint**: User Story 1 is complete and independently testable through `cargo test -p sketchcraft-ui-egui`.
 
