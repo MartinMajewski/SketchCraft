@@ -74,6 +74,9 @@ pub struct Tab {
     pub active_layers: BTreeMap<Id, Id>,
     /// The layers with an open child list in this tab.
     expanded_layers: BTreeSet<Id>,
+    selected_layers: BTreeSet<Id>,
+    closed_groups: BTreeSet<Id>,
+    layer_menu: Option<layers::LayerMenu>,
     /// The layer of the reference geometry under the pointer, for the underline in the layers
     /// panel (FR-065). UI state.
     pub hover_layer: Option<Id>,
@@ -91,6 +94,9 @@ impl Tab {
             selection: Vec::new(),
             active_layers: BTreeMap::new(),
             expanded_layers: BTreeSet::new(),
+            selected_layers: BTreeSet::new(),
+            closed_groups: BTreeSet::new(),
+            layer_menu: None,
             hover_layer: None,
             view: View::default(),
         }
@@ -117,6 +123,8 @@ impl Tab {
     pub fn show_page(&mut self, index: usize) {
         self.page = index;
         self.selection.clear();
+        self.selected_layers.clear();
+        self.layer_menu = None;
         self.view.fit_pending = true;
     }
 }
@@ -420,6 +428,9 @@ impl SketchApp {
         if index != self.active {
             self.stop_line(None);
             self.dismiss_show_layer();
+            if let Some(tab) = self.tabs.get_mut(self.active) {
+                tab.layer_menu = None;
+            }
             self.active = index;
         }
     }
@@ -1253,6 +1264,28 @@ pub(crate) fn heading(ui: &mut egui::Ui, text: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn layer_selection_belongs_to_the_current_page_and_tab() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let outline = layer_id(&app.tabs[0], 0, "Outline");
+        assert_eq!(outline, layer_id(&app.tabs[1], 0, "Outline"));
+        app.tabs[0].selected_layers.insert(outline);
+        app.activate_project(1);
+        assert!(app.tabs[1].selected_layers.is_empty());
+        app.activate_project(0);
+        assert_eq!(app.tabs[0].selected_layers, BTreeSet::from([outline]));
+        assert!(
+            Tab::new(app.tabs[0].project.clone())
+                .selected_layers
+                .is_empty()
+        );
+        app.tabs[0].show_page(1);
+        app.tabs[0].show_page(0);
+        assert!(app.tabs[0].selected_layers.is_empty());
+        assert!(!app.tabs[0].changed());
+    }
 
     #[test]
     fn disclosure_belongs_to_the_open_tab() {
