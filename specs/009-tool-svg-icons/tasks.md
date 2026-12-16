@@ -25,11 +25,11 @@ Use the [approved plan](plan.md), [icon contract](contracts/tool-icons.md) and [
 
 **Independent check** — The Line image follows both prompts. The preview and endpoint agree with the cross for both snap states. Completion and cancellation restore the pointer without pointer motion.
 
-- [ ] T009 [P] [US2] Update the frame assertions in `crates/ui-egui/src/lib.rs`. Check the Line texture near the cross and the Project glyph during candidate selection. Exercise stationary transitions, ordinary selection, placeholder activation, locked layers, absent hover and control ownership.
-- [ ] T010 [P] [US2] Extend the badge tests in `crates/ui-egui/src/canvas.rs`. Exercise the padded SVG at canvas edges, card corners and narrow gaps. Check that insufficient space suppresses only the badge. Retain snap and preview tests.
-- [ ] T011 [US2] Pass the final eligible command from `crates/ui-egui/src/lib.rs` to `CursorDisplay::paint` in `crates/ui-egui/src/canvas.rs`. Retain the existing dispatch order, tool guards and repaint requests.
-- [ ] T012 [US2] Paint the shared Line texture in `crates/ui-egui/src/canvas.rs`. Fit its padded badge with `icon_rect`. Use [CursorDisplay.line](data-model.md#field-references-for-implementation) for the Line centre. Keep the Project glyph at the raw pointer. Preserve card exclusion, system pointer visibility and theme tokens.
-- [ ] T013 [US2] Verify the cursor scenarios in `specs/009-tool-svg-icons/quickstart.md` at 1× and 2×. Attach native screenshots of the active Line cursor. Record snap, placement, cancellation, ownership and Project results alongside the evidence.
+- [X] T009 [P] [US2] Update the frame assertions in `crates/ui-egui/src/lib.rs`. Check the Line texture near the cross and the Project glyph during candidate selection. Exercise stationary transitions, ordinary selection, placeholder activation, locked layers, absent hover and control ownership.
+- [X] T010 [P] [US2] Extend the badge tests in `crates/ui-egui/src/canvas.rs`. Exercise the padded SVG at canvas edges, card corners and narrow gaps. Check that insufficient space suppresses only the badge. Retain snap and preview tests.
+- [X] T011 [US2] Pass the final eligible command from `crates/ui-egui/src/lib.rs` to `CursorDisplay::paint` in `crates/ui-egui/src/canvas.rs`. Retain the existing dispatch order, tool guards and repaint requests.
+- [X] T012 [US2] Paint the shared Line texture in `crates/ui-egui/src/canvas.rs`. Fit its padded badge with `icon_rect`. Use [CursorDisplay.line](data-model.md#field-references-for-implementation) for the Line centre. Keep the Project glyph at the raw pointer. Preserve card exclusion, system pointer visibility and theme tokens.
+- [X] T013 [US2] Verify the cursor scenarios in `specs/009-tool-svg-icons/quickstart.md` at 1× and 2×. Attach native screenshots of the active Line cursor. Record snap, placement, cancellation, ownership and Project results alongside the evidence.
 
 ## Phase 5 — Final checks
 

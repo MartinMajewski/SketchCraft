@@ -60,3 +60,28 @@ The files are crops of the native pixels.
 - Draw shows the Point, Line, Circle, Arc and Polygon images. Rectangle and Project retain their symbols.
 - The Point pin adds the image to the full and compact ribbon. The second pin click removes the image and leaves Line inactive.
 - The frame tests check all five search images at both densities. They also check command clicks, the lock and the separate pin action.
+
+## Cursor results
+
+The Line badge shows the same segment and endpoints as the ribbon at both prompts.
+The preview stops at the centre of the cross. The endpoint in Properties agrees with the status strip at its displayed precision.
+
+| Evidence | 1 pixel per egui point | 2 pixels per egui point |
+|---|---|---|
+| First point prompt | [First point 1×](line-first-1x.png) | [First point 2×](line-first-2x.png) |
+| Second point with grid snap | [Snap 1×](line-snap-1x.png) | [Snap 2×](line-snap-2x.png) |
+| Second point without grid snap | [Free point 1×](line-free-1x.png) | [Free point 2×](line-free-2x.png) |
+| Project candidate cursor | [Project 1×](project-cursor-1x.png) | [Project 2×](project-cursor-2x.png) |
+
+| Density | Grid snap | Cross coordinates in mm | Endpoint in Properties in mm |
+|---|---|---|---|
+| 1× | On | (190.00, 125.00) | (190.0, 125.0) |
+| 1× | Off | (209.89, 137.61) | (209.886, 137.611) |
+| 2× | On | (165.00, 150.00) | (165.0, 150.0) |
+| 2× | Off | (179.76, 166.99) | (179.763, 166.993) |
+
+- Completion and Escape at each prompt remove the cross and badge without pointer motion. The frame tests confirm the standard pointer in the same frame.
+- The badge fits beside the Layers corner. The two-density frame test checks that a narrow gap leaves only the cross.
+- The cross and badge clear over the Layers card and when search, Draw or the close dialog owns the pointer. The frame tests check the system pointer and ordinary selection.
+- A locked active layer disables Line in the ribbon and search at both densities. Circle leaves the canvas in the standard pointer state.
+- Project uses its catalogue glyph after Outline becomes the source for Holes in Mounting plate. The frame tests check its raw pointer position.

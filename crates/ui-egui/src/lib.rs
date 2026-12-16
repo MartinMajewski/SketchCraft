@@ -856,11 +856,7 @@ impl eframe::App for SketchApp {
             && let Some(command) = self.cursor_command()
             && let Some(command) = self.ribbon.ws().find(command)
         {
-            cursor.paint(
-                command.icon,
-                command.label == LINE,
-                &[ribbon, workspace, layers, properties, strip],
-            );
+            cursor.paint(command, &[ribbon, workspace, layers, properties, strip]);
         }
         let tab = &mut self.tabs[self.active];
         // After all panels: the next frame shows the source and its projections together
@@ -1561,7 +1557,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn assert_cursor(output: &egui::FullOutput, tool: Option<&str>, app: &SketchApp) {
+    fn assert_cursor(output: &egui::FullOutput, tool: Option<&str>, ctx: &egui::Context) {
         let expected = if tool.is_some() {
             egui::CursorIcon::None
         } else {
@@ -1572,9 +1568,16 @@ mod tests {
             canvas::tests::cross_count(output),
             usize::from(tool.is_some())
         );
-        if let Some(label) = tool {
-            let icon = app.ribbon.ws().find(label).unwrap().icon;
-            let centre = canvas::tests::cross_centres(output).next().unwrap();
+        let line = scene_tree_icons::Role::Line.texture(ctx).unwrap().id();
+        let centre = canvas::tests::cross_centres(output).next();
+        let badges = output.shapes.iter().filter(|shape| {
+            matches!(&shape.shape, egui::Shape::Mesh(mesh) if mesh.texture_id == line
+                && centre.is_some_and(|p| mesh.calc_bounds().center().distance(p) < 40.0))
+        });
+        assert_eq!(badges.count(), usize::from(tool == Some(LINE)));
+        if tool == Some("Project") {
+            let icon = catalogue::CATALOGUE[0].find("Project").unwrap().icon;
+            let centre = centre.unwrap();
             assert_eq!(output.shapes.iter().filter(|shape| {
                 matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == icon && text.pos.distance(centre) < 40.0)
             }).count(), 1);
@@ -1589,12 +1592,12 @@ mod tests {
         app_frame(&mut app, &ctx, None);
         frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
         app.ribbon.start_command(LINE);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &ctx);
         frame_events(&mut app, &ctx, vec![click(pos, true)]);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![click(pos, false)]),
             Some(LINE),
-            &app,
+            &ctx,
         );
         let end = pos + egui::vec2(40.0, 30.0);
         frame_events(
@@ -1605,25 +1608,25 @@ mod tests {
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![click(end, false)]),
             None,
-            &app,
+            &ctx,
         );
         assert!(app.tabs[0].changed());
 
         app.ribbon.start_command(LINE);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &ctx);
         app.ribbon.query = "project".into();
         app.ribbon.focus_search = true;
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Enter, true)]),
             None,
-            &app,
+            &ctx,
         );
         assert_eq!(app.ribbon.tool, Some("Project"));
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Enter, false)]),
             None,
-            &app,
+            &ctx,
         );
         let layer = layer_id(&app.tabs[0], 0, "Construction");
         let Some((_, LayerTool::Project(tool))) = &mut app.layer_tool else {
@@ -1632,12 +1635,12 @@ mod tests {
         tool.choose(&app.tabs[0].project.pages[0], layer).unwrap();
         tool.choosing = true;
         let output = frame_events(&mut app, &ctx, vec![]);
-        assert_cursor(&output, Some("Project"), &app);
+        assert_cursor(&output, Some("Project"), &ctx);
         assert_eq!(canvas::tests::cross_centres(&output).next(), Some(end));
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
             None,
-            &app,
+            &ctx,
         );
         frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, false)]);
         app.ribbon.start_command("Project");
@@ -1648,25 +1651,25 @@ mod tests {
         let page = &app.tabs[0].project.pages[0];
         tool.choose(page, layer).unwrap();
         tool.select_all(page);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some("Project"), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some("Project"), &ctx);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Enter, true)]),
             None,
-            &app,
+            &ctx,
         );
         assert!(app.layer_tool.is_none());
-        for label in [INSERT, "Rectangle"] {
+        for label in [INSERT, "Rectangle", "Circle"] {
             app.ribbon.start_command(label);
             assert_eq!(app.ribbon.tool, Some(label));
-            assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+            assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         }
         app.ribbon.start_command(LINE);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &ctx);
         frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, false)]);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
             None,
-            &app,
+            &ctx,
         );
     }
 
@@ -1676,56 +1679,56 @@ mod tests {
         let mut app = SketchApp::new(&ctx, None);
         app_frame(&mut app, &ctx, None);
         app.ribbon.start_command(LINE);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         app.tabs[0].view.snap_grid = false;
         let gap = egui::pos2(60.0, 700.0);
         let card = egui::pos2(70.0, 255.0);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(gap)]),
             Some(LINE),
-            &app,
+            &ctx,
         );
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(card)]),
             None,
-            &app,
+            &ctx,
         );
         let pos = egui::pos2(640.0, 550.0);
         frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
         let popup = egui::Id::unique("cursor test popup");
         egui::Popup::open_id(&ctx, popup);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         egui::Popup::close_all(&ctx);
         app.about_open = true;
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         app.about_open = false;
         app.modal = Some(Modal::Info("Test".to_owned()));
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
             None,
-            &app,
+            &ctx,
         );
         assert!(app.modal.is_none());
         // The modal backdrop owns the pointer until egui clears its layer.
         frame_events(&mut app, &ctx, vec![]);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &ctx);
         app.ribbon.focus_search = true;
         frame_events(&mut app, &ctx, vec![]);
         assert!(!app.ribbon.search_open());
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![egui::Event::Text("segment".into())]),
             None,
-            &app,
+            &ctx,
         );
         assert!(app.ribbon.search_open());
         frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, false)]);
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]),
             None,
-            &app,
+            &ctx,
         );
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &ctx);
     }
 
     #[test]
@@ -1745,7 +1748,7 @@ mod tests {
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]),
             None,
-            &app,
+            &ctx,
         );
 
         app.tabs[0].project.pages[0]
@@ -1754,10 +1757,10 @@ mod tests {
             .locked = false;
         app_frame(&mut app, &ctx, None);
         app.ribbon.start_command(LINE);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), None, &ctx);
         assert!(matches!(app.modal.take(), Some(Modal::ShowLayer(pending)) if pending == target));
         app.show_line_target(target);
-        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &app);
+        assert_cursor(&frame_events(&mut app, &ctx, vec![]), Some(LINE), &ctx);
     }
 
     #[test]
@@ -1771,7 +1774,7 @@ mod tests {
         app.ribbon.start_command(LINE);
         let pos = egui::pos2(280.0, 255.0);
         let output = frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
-        assert_cursor(&output, Some(LINE), &app);
+        assert_cursor(&output, Some(LINE), &ctx);
         let view = &mut app.tabs[0].view;
         let raw = view.cursor_mm.unwrap();
         let delta = card - pos;
@@ -1784,7 +1787,7 @@ mod tests {
         assert_cursor(
             &frame_events(&mut app, &ctx, vec![egui::Event::PointerMoved(gap)]),
             None,
-            &app,
+            &ctx,
         );
         assert_eq!(app.tabs[0].view.cursor_mm, Some(Point::default()));
     }
