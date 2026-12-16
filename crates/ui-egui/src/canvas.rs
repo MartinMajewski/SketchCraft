@@ -1,9 +1,10 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
-use crate::catalogue::{Status, commands_for};
+use crate::catalogue::{Command, Status, commands_for};
 use crate::line_tool::LineTool;
 use crate::project_tool::{ProjectTool, State};
 use crate::ribbon::RibbonState;
+use crate::scene_tree_icons as icons;
 use crate::{Tab, View, theme::DARK as T};
 use egui::{
     Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, pos2,
@@ -293,8 +294,12 @@ pub struct CursorDisplay {
 const CROSS_ARM: f32 = 6.0;
 
 impl CursorDisplay {
-    pub fn paint(&self, icon: &str, line: bool, cards: &[Rect]) {
-        let centre = if line { self.line } else { Some(self.hover) };
+    pub fn paint(&self, command: &Command, cards: &[Rect]) {
+        let centre = if command.label == crate::line_tool::LINE {
+            self.line
+        } else {
+            Some(self.hover)
+        };
         let Some(centre) = centre.filter(|p| self.bounds.contains(*p)) else {
             return;
         };
@@ -309,13 +314,23 @@ impl CursorDisplay {
             self.painter
                 .line_segment([centre - arm, centre + arm], stroke);
         }
-        let galley =
+        let texture = icons::command_texture(self.painter.ctx(), command);
+        let galley = texture.is_none().then(|| {
             self.painter
-                .layout_no_wrap(icon.to_owned(), FontId::proportional(14.0), T.text);
-        if let Some(icon) = icon_rect(self.bounds, centre, galley.size() + vec2(6.0, 4.0), cards) {
-            self.painter.rect_filled(icon, 3, T.panel);
-            self.painter
-                .galley(icon.min + vec2(3.0, 2.0), galley, T.text);
+                .layout_no_wrap(command.icon.to_owned(), FontId::proportional(14.0), T.text)
+        });
+        let size = galley
+            .as_ref()
+            .map_or(vec2(icons::SIZE, icons::SIZE), |g| g.size());
+        let padding = vec2(3.0, 2.0);
+        if let Some(badge) = icon_rect(self.bounds, centre, size + 2.0 * padding, cards) {
+            self.painter.rect_filled(badge, 3, T.panel);
+            if let Some(texture) = texture {
+                let image = Rect::from_min_size(badge.min + padding, size);
+                icons::paint(&self.painter, image, &texture, T.text);
+            } else if let Some(galley) = galley {
+                self.painter.galley(badge.min + padding, galley, T.text);
+            }
         }
         self.painter.ctx().set_cursor_icon(egui::CursorIcon::None);
     }
@@ -797,7 +812,7 @@ pub(crate) mod tests {
     #[test]
     fn icon_fits_at_canvas_edges_and_avoids_cards() {
         let bounds = Rect::from_min_max(pos2(0.0, 0.0), pos2(160.0, 120.0));
-        let size = vec2(20.0, 16.0);
+        let size = vec2(22.0, 20.0);
         let card = Rect::from_min_max(pos2(64.0, 35.0), pos2(110.0, 85.0));
         for centre in [
             bounds.left_top(),
@@ -829,7 +844,7 @@ pub(crate) mod tests {
             Rect::from_min_max(pos2(126.0, 97.0), pos2(1998.0, 209.0)),
             Rect::from_min_max(pos2(8.0, 217.0), pos2(268.0, 610.0)),
         ];
-        let size = vec2(16.0, 20.0);
+        let size = vec2(22.0, 20.0);
         for x in [258.0, 260.0] {
             let centre = pos2(x, 214.0);
             let icon = icon_rect(bounds, centre, size, &cards).unwrap();
@@ -842,36 +857,66 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn narrow_card_gap_keeps_the_cross_when_the_icon_cannot_fit() {
+    fn line_badge_uses_the_tree_texture_when_space_permits() {
         let ctx = Context::default();
         let bounds = Rect::from_min_size(Pos2::ZERO, vec2(160.0, 120.0));
         let cards = [
             Rect::from_min_max(bounds.min, pos2(160.0, 56.0)),
             Rect::from_min_max(pos2(0.0, 64.0), bounds.max),
         ];
-        let centre = pos2(80.0, 60.0);
-        let icon = crate::catalogue::CATALOGUE[0].find(LINE).unwrap().icon;
-        let mut output = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(bounds),
-                ..RawInput::default()
-            },
-            |ui| {
-                let display = CursorDisplay {
-                    painter: ui.painter().with_clip_rect(bounds),
-                    bounds,
-                    hover: centre,
-                    line: Some(centre),
+        let command = crate::catalogue::CATALOGUE[0].find(LINE).unwrap();
+        for density in [1.0, 2.0] {
+            for (centre, cards) in [
+                (bounds.right_top(), &[][..]),
+                (pos2(80.0, 60.0), &cards[..]),
+            ] {
+                let mut input = RawInput {
+                    screen_rect: Some(bounds),
+                    ..RawInput::default()
                 };
-                display.paint(icon, true, &cards);
-            },
-        );
-        output.textures_delta.clear();
-        assert_eq!(cross_centres(&output).collect::<Vec<_>>(), [centre]);
-        assert_eq!(output.platform_output.cursor_icon, egui::CursorIcon::None);
-        assert!(!output.shapes.iter().any(|shape| {
-            matches!(&shape.shape, Shape::Text(text) if text.galley.text() == icon)
-        }));
+                input
+                    .viewports
+                    .get_mut(&egui::ViewportId::ROOT)
+                    .unwrap()
+                    .native_pixels_per_point = Some(density);
+                let mut texture_id = None;
+                let mut output = ctx.run_ui(input, |ui| {
+                    let display = CursorDisplay {
+                        painter: ui.painter().with_clip_rect(bounds),
+                        bounds,
+                        hover: centre,
+                        line: Some(centre),
+                    };
+                    display.paint(command, cards);
+                    let texture = icons::Role::Line.texture(&ctx).unwrap();
+                    assert_eq!(texture.size(), [(icons::SIZE * density) as usize; 2]);
+                    texture_id = Some(texture.id());
+                });
+                output.textures_delta.clear();
+                assert_eq!(cross_centres(&output).collect::<Vec<_>>(), [centre]);
+                assert_eq!(output.platform_output.cursor_icon, egui::CursorIcon::None);
+                let image = output.shapes.iter().find_map(|shape| match &shape.shape {
+                    Shape::Mesh(mesh) if Some(mesh.texture_id) == texture_id => {
+                        Some(mesh.calc_bounds())
+                    }
+                    _ => None,
+                });
+                if cards.is_empty() {
+                    let image = image.unwrap();
+                    assert!(bounds.contains_rect(image));
+                    assert_eq!(image.size(), vec2(icons::SIZE, icons::SIZE));
+                    assert!(image.distance_to_pos(centre) > CROSS_ARM);
+                } else {
+                    assert!(image.is_none());
+                    assert!(
+                        !output
+                            .shapes
+                            .iter()
+                            .any(|shape| matches!(shape.shape, Shape::Rect(_)))
+                    );
+                }
+            }
+        }
     }
 
     #[test]
