@@ -85,6 +85,37 @@ fn find_mut(nodes: &mut [LayerNode], id: Id) -> Option<&mut Layer> {
     })
 }
 
+fn sibling_layers(
+    nodes: &[LayerNode],
+    requested: &std::collections::BTreeSet<Id>,
+    first: Id,
+    path: &mut Vec<usize>,
+) -> Option<Vec<usize>> {
+    let mut indices = Vec::new();
+    let mut has_first = false;
+    for (index, node) in nodes.iter().enumerate() {
+        if let LayerNode::Layer(layer) = node {
+            has_first |= layer.id == first;
+            if requested.contains(&layer.id) {
+                indices.push(index);
+            }
+        }
+    }
+    if has_first {
+        return (indices.len() == requested.len()).then_some(indices);
+    }
+    for (index, node) in nodes.iter().enumerate() {
+        if let LayerNode::Group(group) = node {
+            path.push(index);
+            if let Some(indices) = sibling_layers(&group.children, requested, first, path) {
+                return Some(indices);
+            }
+            path.pop();
+        }
+    }
+    None
+}
+
 fn reveal(nodes: &mut [LayerNode], id: Id, locked: bool) -> Result<bool, SketchError> {
     for node in nodes {
         match node {
@@ -156,6 +187,21 @@ impl Page {
 
     pub fn layer_mut(&mut self, id: Id) -> Option<&mut Layer> {
         find_mut(&mut self.layers, id)
+    }
+
+    fn group_selection(&self, layers: &[Id]) -> Option<(Vec<usize>, Vec<usize>)> {
+        let requested: std::collections::BTreeSet<_> = layers.iter().copied().collect();
+        if requested.len() < 2 || requested.len() != layers.len() {
+            return None;
+        }
+        let mut path = Vec::new();
+        let indices = sibling_layers(&self.layers, &requested, layers[0], &mut path)?;
+        Some((path, indices))
+    }
+
+    /// Check if the IDs identify two or more direct sibling layers.
+    pub fn can_group_layers(&self, layers: &[Id]) -> bool {
+        self.group_selection(layers).is_some()
     }
 
     /// Shows the layer and its parent groups if the full path permits edits.
@@ -308,6 +354,49 @@ impl Project {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn only_direct_sibling_layers_are_eligible() {
+        let mut project = Project::new("Test");
+        let foreign = project.add_page();
+        let other_page = project.pages[foreign].layers()[0].layer.id;
+        let page = &mut project.pages[0];
+        let root = page.layers()[0].layer.id;
+        let second = Layer::new(&mut project.ids, "Root 2");
+        let second_id = second.id;
+        page.layers.push(LayerNode::Layer(second));
+        let a = Layer::new(&mut project.ids, "A");
+        let b = Layer::new(&mut project.ids, "B");
+        let c = Layer::new(&mut project.ids, "C");
+        let (a_id, b_id, c_id) = (a.id, b.id, c.id);
+        let first_group = project.ids.fresh();
+        for (id, children) in [
+            (first_group, vec![LayerNode::Layer(a), LayerNode::Layer(b)]),
+            (project.ids.fresh(), vec![LayerNode::Layer(c)]),
+        ] {
+            page.layers.push(LayerNode::Group(Group {
+                id,
+                name: "Branch".into(),
+                visible: true,
+                locked: false,
+                children,
+            }));
+        }
+        assert!(page.can_group_layers(&[second_id, root]));
+        assert!(page.can_group_layers(&[a_id, b_id]));
+        for invalid in [
+            vec![],
+            vec![root],
+            vec![root, root],
+            vec![root, Id(u64::MAX)],
+            vec![root, first_group],
+            vec![root, other_page],
+            vec![a_id, c_id],
+            vec![root, a_id],
+        ] {
+            assert!(!page.can_group_layers(&invalid), "{invalid:?}");
+        }
+    }
 
     #[test]
     fn reveal_changes_only_the_unlocked_target_path() {
