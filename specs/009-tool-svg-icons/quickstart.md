@@ -40,3 +40,23 @@ If Cargo.lock changes, run `scripts/third-party-licenses.sh --check`.
 14. Attach native screenshots of the full and compact ribbon, menu, search and active Line cursor. Include the Layers reference and both densities.
 
 Record the observed snap positions and pointer transitions with the screenshots. Use the frame tests for stationary-pointer transitions and exact no-space geometry.
+
+## Ribbon results
+
+The desktop ran macOS 27.2.1 on an Apple M4 Max with a Retina display.
+The display used two backing pixels per macOS point.
+The 2× captures use the default egui zoom. The 1× captures use 50% egui zoom.
+For the 1× compact capture, a temporary build permitted a 620-point window. It used the same ribbon code.
+The files are crops of the native pixels.
+
+| Evidence | 1 pixel per egui point | 2 pixels per egui point |
+|---|---|---|
+| Full ribbon and Layers | [Full 1×](ribbon-full-1x.png) | [Full 2×](ribbon-full-2x.png) |
+| Compact ribbon and Layers | [Compact 1×](ribbon-compact-1x.png) | [Compact 2×](ribbon-compact-2x.png) |
+| Draw menu | [Draw 1×](draw-1x.png) | [Draw 2×](draw-2x.png) |
+| Search result | [Search 1×](search-1x.png) | [Search 2×](search-2x.png) |
+
+- The Structure sample shows Line endpoints in the Base layer and on the ribbon.
+- Draw shows the Point, Line, Circle, Arc and Polygon images. Rectangle and Project retain their symbols.
+- The Point pin adds the image to the full and compact ribbon. The second pin click removes the image and leaves Line inactive.
+- The frame tests check all five search images at both densities. They also check command clicks, the lock and the separate pin action.

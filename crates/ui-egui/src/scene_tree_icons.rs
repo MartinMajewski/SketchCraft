@@ -1,3 +1,4 @@
+use crate::catalogue::Command;
 use egui::emath::GuiRounding as _;
 
 use egui::{Color32, ColorImage, Context, Rect, TextureHandle, TextureOptions, Ui, pos2, vec2};
@@ -21,14 +22,22 @@ pub(super) enum Role {
 
 impl Role {
     pub(super) fn for_kind(kind: &str) -> Self {
-        match kind {
+        Self::geometry(kind).unwrap_or(Self::Geometry)
+    }
+
+    fn for_command(command: &Command) -> Option<Self> {
+        Self::geometry(command.label)
+    }
+
+    fn geometry(kind: &str) -> Option<Self> {
+        Some(match kind {
             "Point" => Self::Point,
             "Line" => Self::Line,
             "Circle" => Self::Circle,
             "Arc" => Self::Arc,
             "Polygon" => Self::Polygon,
-            _ => Self::Geometry,
-        }
+            _ => return None,
+        })
     }
 
     fn svg(self) -> &'static str {
@@ -56,23 +65,31 @@ impl Role {
 
     pub(super) fn atom(self, ui: &Ui, tint: Option<Color32>) -> Option<egui::Atom<'static>> {
         let handle = self.texture(ui.ctx())?;
-        let tint = tint.or(ui.visuals().override_text_color);
-        Some(egui::Atom::paint(vec2(SIZE, SIZE), move |ui, args| {
-            paint(
-                ui,
-                args.rect,
-                &handle,
-                tint.unwrap_or(args.fallback_text_color),
-            );
-        }))
+        Some(atom(ui, handle, tint))
     }
 
     pub(super) fn show(self, ui: &mut Ui) {
         if let Some(handle) = self.texture(ui.ctx()) {
             let (rect, _) = ui.allocate_exact_size(vec2(SIZE, SIZE), egui::Sense::hover());
-            paint(ui, rect, &handle, ui.visuals().text_color());
+            paint(ui.painter(), rect, &handle, ui.visuals().text_color());
         }
     }
+}
+
+pub(super) fn command_texture(ctx: &Context, command: &Command) -> Option<TextureHandle> {
+    texture(ctx, Role::for_command(command)?.svg())
+}
+
+pub(super) fn atom(ui: &Ui, handle: TextureHandle, tint: Option<Color32>) -> egui::Atom<'static> {
+    let tint = tint.or(ui.visuals().override_text_color);
+    egui::Atom::paint(vec2(SIZE, SIZE), move |ui, args| {
+        paint(
+            ui.painter(),
+            args.rect,
+            &handle,
+            tint.unwrap_or(args.fallback_text_color),
+        );
+    })
 }
 
 #[derive(Clone, Default)]
@@ -120,12 +137,12 @@ fn texture(ctx: &Context, svg: &'static str) -> Option<TextureHandle> {
     handle
 }
 
-fn paint(ui: &Ui, rect: Rect, handle: &TextureHandle, tint: Color32) {
+pub(super) fn paint(painter: &egui::Painter, rect: Rect, handle: &TextureHandle, tint: Color32) {
     let rect = Rect::from_min_size(
-        rect.min.round_to_pixels(ui.pixels_per_point()),
+        rect.min.round_to_pixels(painter.ctx().pixels_per_point()),
         vec2(SIZE, SIZE),
     );
-    ui.painter().image(
+    painter.image(
         handle.id(),
         rect,
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
@@ -139,6 +156,47 @@ mod tests {
     use crate::theme::DARK as T;
 
     const SAMPLE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path fill="white" d="M3 3H13V13H3Z"/></svg>"#;
+
+    #[test]
+    fn only_draw_commands_use_their_exact_masters() {
+        let cases = [
+            (
+                "Point",
+                include_str!("../../../assets/icons/scene-tree/point.svg"),
+            ),
+            (
+                "Line",
+                include_str!("../../../assets/icons/scene-tree/line.svg"),
+            ),
+            (
+                "Circle",
+                include_str!("../../../assets/icons/scene-tree/circle.svg"),
+            ),
+            (
+                "Arc",
+                include_str!("../../../assets/icons/scene-tree/arc.svg"),
+            ),
+            (
+                "Polygon",
+                include_str!("../../../assets/icons/scene-tree/polygon.svg"),
+            ),
+        ];
+        let mut matched = 0;
+        for workspace in crate::catalogue::CATALOGUE {
+            for (_, category, command) in workspace.commands() {
+                let expected = cases.iter().find(|(label, _)| *label == command.label);
+                assert_eq!(
+                    Role::for_command(command).map(Role::svg),
+                    expected.map(|(_, svg)| *svg)
+                );
+                if expected.is_some() {
+                    assert_eq!(category.name, "Draw");
+                    matched += 1;
+                }
+            }
+        }
+        assert_eq!(matched, cases.len());
+    }
 
     #[test]
     fn geometry_kinds_use_their_images_or_the_generic_image() {
@@ -246,11 +304,13 @@ mod tests {
                 .unwrap()
                 .native_pixels_per_point = Some(density);
             let mut output = ctx.run_ui(input, |ui| {
-                let handle = texture(&ctx, SAMPLE).unwrap();
+                let command = crate::catalogue::CATALOGUE[0].find("Line").unwrap();
+                let handle = command_texture(&ctx, command).unwrap();
+                assert_eq!(handle.id(), Role::Line.texture(&ctx).unwrap().id());
                 assert_eq!(handle.size(), [(SIZE * density) as usize; 2]);
                 ids.push(handle.id());
                 paint(
-                    ui,
+                    ui.painter(),
                     Rect::from_min_size(pos2(0.0, 0.0), vec2(SIZE, SIZE)),
                     &handle,
                     tint,

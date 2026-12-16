@@ -1,6 +1,7 @@
 //! The ribbon: the tabs of the current workspace, their categories and the promoted commands.
 //! The commands come from `catalogue.rs`. Placeholder commands only become the active tool.
 use crate::catalogue::{CATALOGUE, Category, Command, Context, Kind, RibbonTab, Status, Workspace};
+use crate::scene_tree_icons as icons;
 use crate::search::{Hit, search};
 use crate::theme::DARK as T;
 use egui::{RichText, Vec2};
@@ -379,17 +380,13 @@ impl RibbonState {
                         }
                         for h in hits.iter().take(MAX_HITS) {
                             let later = h.command.status == Status::ComingLater;
-                            let mut label =
-                                RichText::new(format!("{}  {}", h.command.icon, h.command.label));
-                            if later {
-                                label = label.color(T.text_dim);
-                            }
                             let r = ui.horizontal(|ui| {
                                 let disabled = self.search_disabled(h.command);
                                 let r = ui
                                     .add_enabled(
                                         disabled.is_none(),
-                                        egui::Button::new(label).frame(false),
+                                        command_row(ui, h.command, later.then_some(T.text_dim))
+                                            .frame(false),
                                     )
                                     .on_disabled_hover_text(disabled.unwrap_or_default());
                                 let place = format!("{} › {}", h.tab, h.category);
@@ -508,28 +505,79 @@ impl RibbonState {
         });
     }
 
-    fn command_button(&mut self, ui: &mut egui::Ui, cmd: &'static Command, labels: bool) {
-        let later = cmd.status == Status::ComingLater;
-        let (text, size) = if labels {
-            (format!("{}\n{}", cmd.icon, cmd.label), BUTTON_FULL)
+    fn command_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        cmd: &'static Command,
+        labels: bool,
+    ) -> egui::Response {
+        let tint = (cmd.status == Status::ComingLater).then_some(T.text_dim.gamma_multiply(0.6));
+        let size = if labels { BUTTON_FULL } else { BUTTON_ICON };
+        let selected = self.tool == Some(cmd.label);
+        let texture = icons::command_texture(ui.ctx(), cmd);
+        let mapped = texture.is_some();
+        let button = if let Some(texture) = texture {
+            let atom = if labels {
+                let name = ui.painter().layout_no_wrap(
+                    cmd.label.to_owned(),
+                    egui::FontId::proportional(13.0),
+                    egui::Color32::PLACEHOLDER,
+                );
+                let size = egui::vec2(name.size().x.max(icons::SIZE), icons::SIZE + name.size().y);
+                let tint = tint.or(ui.visuals().override_text_color);
+                egui::Atom::paint(size, move |ui, args| {
+                    let color = tint.unwrap_or(args.fallback_text_color);
+                    let top = args.rect.center_top();
+                    let image = egui::Rect::from_min_size(
+                        top - egui::vec2(icons::SIZE / 2.0, 0.0),
+                        egui::Vec2::splat(icons::SIZE),
+                    );
+                    icons::paint(ui.painter(), image, &texture, color);
+                    ui.painter().galley(
+                        top + egui::vec2(-name.size().x / 2.0, icons::SIZE),
+                        name.clone(),
+                        color,
+                    );
+                })
+            } else {
+                icons::atom(ui, texture, tint)
+            };
+            egui::Button::selectable(selected, atom)
         } else {
-            (cmd.icon.to_owned(), BUTTON_ICON)
+            let text = if labels {
+                format!("{}\n{}", cmd.icon, cmd.label)
+            } else {
+                cmd.icon.to_owned()
+            };
+            let text = RichText::new(text).size(13.0);
+            egui::Button::selectable(
+                selected,
+                if let Some(color) = tint {
+                    text.color(color)
+                } else {
+                    text
+                },
+            )
         };
-        let text = RichText::new(text).size(13.0);
-        let text = if later {
-            text.color(T.text_dim.gamma_multiply(0.6))
-        } else {
-            text
-        };
-        let button = egui::Button::selectable(self.tool == Some(cmd.label), text).min_size(size);
         let locked = self.locked(cmd);
         let response = ui
-            .add_enabled(locked.is_none(), button)
+            .add_enabled(locked.is_none(), button.min_size(size))
             .on_hover_text(tooltip(cmd))
             .on_disabled_hover_text(format!("{}\n{}", tooltip(cmd), locked.unwrap_or_default()));
+        if mapped {
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::Role::Button,
+                    response.enabled(),
+                    selected,
+                    cmd.label,
+                )
+            });
+        }
         if response.clicked() {
             self.start_command(cmd.label);
         }
+        response
     }
 
     /// A long menu scrolls, so that it opens under the ribbon in a small window.
@@ -574,13 +622,11 @@ impl RibbonState {
                         self.pin(key, cat, cmd.label);
                     }
                 }
-                let mut text = RichText::new(format!("{}  {}", cmd.icon, cmd.label));
-                if cmd.status == Status::ComingLater {
-                    text = text.color(T.text_dim.gamma_multiply(0.6));
-                }
+                let tint =
+                    (cmd.status == Status::ComingLater).then_some(T.text_dim.gamma_multiply(0.6));
                 let locked = self.locked(cmd);
                 if ui
-                    .add_enabled(locked.is_none(), egui::Button::new(text))
+                    .add_enabled(locked.is_none(), command_row(ui, cmd, tint))
                     .on_hover_text(tooltip(cmd))
                     .on_disabled_hover_text(locked.unwrap_or_default())
                     .clicked()
@@ -597,6 +643,22 @@ impl RibbonState {
         if ui.button("Reset category").clicked() {
             self.reset(key);
         }
+    }
+}
+
+fn command_row(ui: &egui::Ui, cmd: &Command, tint: Option<egui::Color32>) -> egui::Button<'static> {
+    let label = |text| {
+        let text = RichText::new(text);
+        if let Some(color) = tint {
+            text.color(color)
+        } else {
+            text
+        }
+    };
+    if let Some(texture) = icons::command_texture(ui.ctx(), cmd) {
+        egui::Button::new((icons::atom(ui, texture, tint), label(cmd.label.to_owned())))
+    } else {
+        egui::Button::new(label(format!("{}  {}", cmd.icon, cmd.label)))
     }
 }
 
@@ -670,6 +732,250 @@ mod tests {
     }
 
     use super::*;
+
+    fn texture_rect(output: &egui::FullOutput, id: egui::TextureId) -> egui::Rect {
+        let meshes: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Mesh(mesh) if mesh.texture_id == id => Some(mesh.calc_bounds()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(meshes.len(), 1);
+        meshes[0]
+    }
+
+    fn ribbon_frame(
+        ctx: &egui::Context,
+        density: f32,
+        events: Vec<egui::Event>,
+        show: impl FnMut(&mut egui::Ui),
+    ) -> egui::FullOutput {
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        input
+            .viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .unwrap()
+            .native_pixels_per_point = Some(density);
+        let mut output = ctx.run_ui(input, show);
+        output.textures_delta.clear();
+        output
+    }
+
+    #[test]
+    fn promoted_and_pinned_images_share_the_button_response() {
+        let (draw, key) = draw();
+        for density in [1.0, 2.0] {
+            for (label, role) in [("Line", icons::Role::Line), ("Point", icons::Role::Point)] {
+                for labels in [false, true] {
+                    let ctx = egui::Context::default();
+                    let mut ribbon = RibbonState::default();
+                    if label == "Point" {
+                        ribbon.pin(&key, draw, label);
+                    }
+                    let command = ribbon
+                        .promoted(&key, draw)
+                        .into_iter()
+                        .find(|c| c.label == label)
+                        .unwrap();
+                    let mut button = egui::Rect::NOTHING;
+                    let output = ribbon_frame(&ctx, density, vec![], |ui| {
+                        button = ribbon.command_button(ui, command, labels).rect;
+                    });
+                    let icon = texture_rect(&output, role.texture(&ctx).unwrap().id());
+                    assert!(button.contains_rect(icon));
+                    assert_eq!(icon.size(), egui::vec2(16.0, 16.0));
+                    let minimum = if labels { BUTTON_FULL } else { BUTTON_ICON };
+                    assert!(button.width() >= minimum.x && button.height() >= minimum.y);
+                    let mut targets = vec![icon.center()];
+                    if labels {
+                        let text = output
+                            .shapes
+                            .iter()
+                            .find_map(|shape| match &shape.shape {
+                                egui::Shape::Text(text) if text.galley.text() == label => {
+                                    Some(text.visual_bounding_rect())
+                                }
+                                _ => None,
+                            })
+                            .unwrap();
+                        assert!(button.contains_rect(text));
+                        assert!(text.top() >= icon.bottom());
+                        targets.push(text.center());
+                    }
+                    for locked in [false, true] {
+                        ribbon.sketch_locked = locked;
+                        for &point in &targets {
+                            ribbon.stop_tool();
+                            for pressed in [true, false] {
+                                ribbon_frame(
+                                    &ctx,
+                                    density,
+                                    vec![
+                                        egui::Event::PointerMoved(point),
+                                        super::super::tests::click(point, pressed),
+                                    ],
+                                    |ui| {
+                                        ribbon.command_button(ui, command, labels);
+                                    },
+                                );
+                            }
+                            assert_eq!(ribbon.tool, (!locked).then_some(label));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn line_row_accepts_image_and_label_clicks_in_menu_and_search() {
+        let (draw, key) = draw();
+        for density in [1.0, 2.0] {
+            for search in [false, true] {
+                for locked in [false, true] {
+                    for click_image in [false, true] {
+                        let ctx = egui::Context::default();
+                        let mut ribbon = RibbonState {
+                            sketch_locked: locked,
+                            query: if search { "line".into() } else { String::new() },
+                            ..Default::default()
+                        };
+                        let mut show = |ui: &mut egui::Ui| {
+                            if search {
+                                crate::card(
+                                    ui.ctx(),
+                                    "ribbon",
+                                    egui::Rect::from_min_size(
+                                        egui::pos2(1000.0, 40.0),
+                                        egui::vec2(260.0, 45.0),
+                                    ),
+                                    false,
+                                    |ui| ribbon.search_field(ui),
+                                );
+                            } else {
+                                ribbon.category_menu_rows(ui, &key, draw);
+                            }
+                        };
+                        ribbon_frame(&ctx, density, vec![], &mut show);
+                        let output = ribbon_frame(&ctx, density, vec![], &mut show);
+                        let icon =
+                            texture_rect(&output, icons::Role::Line.texture(&ctx).unwrap().id());
+                        let point = if click_image {
+                            icon.center()
+                        } else {
+                            output
+                                .shapes
+                                .iter()
+                                .find_map(|shape| match &shape.shape {
+                                    egui::Shape::Text(text) if text.galley.text() == "Line" => {
+                                        Some(text.visual_bounding_rect().center())
+                                    }
+                                    _ => None,
+                                })
+                                .unwrap()
+                        };
+                        ribbon_frame(
+                            &ctx,
+                            density,
+                            vec![egui::Event::PointerMoved(point)],
+                            &mut show,
+                        );
+                        for pressed in [true, false] {
+                            ribbon_frame(
+                                &ctx,
+                                density,
+                                vec![
+                                    egui::Event::PointerMoved(point),
+                                    super::super::tests::click(point, pressed),
+                                ],
+                                &mut show,
+                            );
+                        }
+                        assert_eq!(
+                            ribbon.tool,
+                            (!locked).then_some("Line"),
+                            "{density} search={search} locked={locked} image={click_image} point={point:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn draw_menu_and_search_use_all_five_tree_textures() {
+        let (draw, key) = draw();
+        for density in [1.0, 2.0] {
+            let ctx = egui::Context::default();
+            let mut ribbon = RibbonState::default();
+            let menu = ribbon_frame(&ctx, density, vec![], |ui| {
+                ribbon.category_menu_rows(ui, &key, draw)
+            });
+            let mut point_icon = None;
+            for (label, role) in [
+                ("Point", icons::Role::Point),
+                ("Line", icons::Role::Line),
+                ("Circle", icons::Role::Circle),
+                ("Arc", icons::Role::Arc),
+                ("Polygon", icons::Role::Polygon),
+            ] {
+                let id = role.texture(&ctx).unwrap().id();
+                let icon = texture_rect(&menu, id);
+                if label == "Point" {
+                    point_icon = Some(icon);
+                }
+                ribbon.query = label.into();
+                // Give the result card a frame to determine its size.
+                for _ in 0..2 {
+                    ribbon_frame(&ctx, density, vec![], |ui| ribbon.search_field(ui));
+                }
+                let results = ribbon_frame(&ctx, density, vec![], |ui| ribbon.search_field(ui));
+                assert_eq!(texture_rect(&results, id).size(), icon.size());
+            }
+            let point_icon = point_icon.unwrap();
+            let pin = menu
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == "☆" => {
+                        Some(text.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .find(|p| (p.y - point_icon.center().y).abs() < 3.0)
+                .unwrap();
+            ribbon_frame(&ctx, density, vec![], |ui| {
+                ribbon.category_menu_rows(ui, &key, draw)
+            });
+            for pressed in [true, false] {
+                ribbon_frame(
+                    &ctx,
+                    density,
+                    vec![
+                        egui::Event::PointerMoved(pin),
+                        super::super::tests::click(pin, pressed),
+                    ],
+                    |ui| ribbon.category_menu_rows(ui, &key, draw),
+                );
+            }
+            assert!(
+                ribbon
+                    .promoted(&key, draw)
+                    .iter()
+                    .any(|cmd| cmd.label == "Point")
+            );
+            assert_eq!(ribbon.tool, None);
+        }
+    }
 
     fn draw() -> (&'static Category, String) {
         let ws = &CATALOGUE[0];

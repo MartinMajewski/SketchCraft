@@ -4,22 +4,22 @@ Use the [approved plan](plan.md), [icon contract](contracts/tool-icons.md) and [
 
 ## Phase 1 — Setup
 
-- [ ] T001 Confirm the feature branch and run the UI baseline from `Cargo.toml`. Compare the result with `specs/009-tool-svg-icons/plan.md`.
+- [X] T001 Confirm the feature branch and run the UI baseline from `Cargo.toml`. Compare the result with `specs/009-tool-svg-icons/plan.md`.
 
 ## Phase 2 — Shared renderer
 
-- [ ] T002 Test the Draw mappings in `crates/ui-egui/src/scene_tree_icons.rs`. Check Point, Line, Circle, Arc and Polygon against their exact masters. Check every other catalogue entry for the symbol path.
-- [ ] T003 Resolve the optional command role in `crates/ui-egui/src/scene_tree_icons.rs`. Use the exact master or the command symbol. Preserve the tree fallback. Apply [Command.label, Command.icon and Role.for_command](data-model.md#field-references-for-implementation).
-- [ ] T004 Share pixel-aligned texture paint with the cursor painter in `crates/ui-egui/src/scene_tree_icons.rs`. Reuse the current cache. Check texture identity across repeated requests and tints. Check 16-pixel and 32-pixel rasters after density changes. Apply [IconCache.pixel_size and IconCache.handles](data-model.md#field-references-for-implementation).
+- [X] T002 Test the Draw mappings in `crates/ui-egui/src/scene_tree_icons.rs`. Check Point, Line, Circle, Arc and Polygon against their exact masters. Check every other catalogue entry for the symbol path.
+- [X] T003 Resolve the optional command role in `crates/ui-egui/src/scene_tree_icons.rs`. Use the exact master or the command symbol. Preserve the tree fallback. Apply [Command.label, Command.icon and Role.for_command](data-model.md#field-references-for-implementation).
+- [X] T004 Share pixel-aligned texture paint with the cursor painter in `crates/ui-egui/src/scene_tree_icons.rs`. Reuse the current cache. Check texture identity across repeated requests and tints. Check 16-pixel and 32-pixel rasters after density changes. Apply [IconCache.pixel_size and IconCache.handles](data-model.md#field-references-for-implementation).
 
 ## Phase 3 — US1, recognize a ribbon tool (P1)
 
 **Independent check** — Line matches the Layers image at both densities in full and compact buttons. All five images appear in Draw and search. A click on either part of a command uses its existing action.
 
-- [ ] T005 [US1] Add frame tests in `crates/ui-egui/src/ribbon.rs` for full, compact, pinned, menu and search images. Compare their texture IDs with the tree role. Check button bounds, image and label clicks, lock refusal and the separate pin action.
-- [ ] T006 [US1] Compose mapped full and compact buttons in `crates/ui-egui/src/ribbon.rs`. Keep one selectable response, the accessible name, tooltips and state tints. Preserve the full label position, minimum sizes and category layout for default and user pins.
-- [ ] T007 [US1] Compose the category and search rows in `crates/ui-egui/src/ribbon.rs`. Keep each command image and label in one button. Preserve shortcuts, rank, location text, pin controls and keyboard activation. Retain the guards and [Command.status](data-model.md#field-references-for-implementation).
-- [ ] T008 [US1] Verify the ribbon scenarios in `specs/009-tool-svg-icons/quickstart.md` at 1× and 2×. Attach desktop screenshots of Layers, full and compact buttons, Draw and search. Record the platform, density and results in the guide.
+- [X] T005 [US1] Add frame tests in `crates/ui-egui/src/ribbon.rs` for full, compact, pinned, menu and search images. Compare their texture IDs with the tree role. Check button bounds, image and label clicks, lock refusal and the separate pin action.
+- [X] T006 [US1] Compose mapped full and compact buttons in `crates/ui-egui/src/ribbon.rs`. Keep one selectable response, the accessible name, tooltips and state tints. Preserve the full label position, minimum sizes and category layout for default and user pins.
+- [X] T007 [US1] Compose the category and search rows in `crates/ui-egui/src/ribbon.rs`. Keep each command image and label in one button. Preserve shortcuts, rank, location text, pin controls and keyboard activation. Retain the guards and [Command.status](data-model.md#field-references-for-implementation).
+- [X] T008 [US1] Verify the ribbon scenarios in `specs/009-tool-svg-icons/quickstart.md` at 1× and 2×. Attach desktop screenshots of Layers, full and compact buttons, Draw and search. Record the platform, density and results in the guide.
 
 ## Phase 4 — US2, identify the active canvas tool (P1)
 

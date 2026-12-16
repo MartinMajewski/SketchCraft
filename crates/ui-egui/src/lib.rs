@@ -1513,7 +1513,7 @@ mod tests {
         output
     }
 
-    fn click(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    pub(super) fn click(pos: egui::Pos2, pressed: bool) -> egui::Event {
         egui::Event::PointerButton {
             pos,
             pressed,
