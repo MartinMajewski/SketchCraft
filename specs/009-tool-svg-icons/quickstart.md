@@ -85,3 +85,15 @@ The preview stops at the centre of the cross. The endpoint in Properties agrees 
 - The cross and badge clear over the Layers card and when search, Draw or the close dialog owns the pointer. The frame tests check the system pointer and ordinary selection.
 - A locked active layer disables Line in the ribbon and search at both densities. Circle leaves the canvas in the standard pointer state.
 - Project uses its catalogue glyph after Outline becomes the source for Holes in Mounting plate. The frame tests check its raw pointer position.
+
+## Final checks
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all` | Pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Pass |
+| `cargo test --workspace` | Pass, 152 tests |
+| `cargo test -p sketchcraft-ui-egui` | Pass, 95 tests |
+| `cargo run -p sketchcraft` | Pass, native desktop checks at 1× and 2× |
+
+The dependency licence check applies when Cargo.lock changes. This feature has no Cargo.lock change.

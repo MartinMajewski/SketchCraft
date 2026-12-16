@@ -33,7 +33,7 @@ Use the [approved plan](plan.md), [icon contract](contracts/tool-icons.md) and [
 
 ## Phase 5 — Final checks
 
-- [ ] T014 Run format, workspace Clippy and workspace tests from `Cargo.toml`. If Cargo.lock changes, run the licence check. Record the results and evidence links in `specs/009-tool-svg-icons/quickstart.md`.
+- [X] T014 Run format, workspace Clippy and workspace tests from `Cargo.toml`. If Cargo.lock changes, run the licence check. Record the results and evidence links in `specs/009-tool-svg-icons/quickstart.md`.
 
 ## Dependencies and delivery
 
