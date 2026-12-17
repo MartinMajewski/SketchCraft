@@ -19,8 +19,8 @@
 
 **Purpose**: Make sure that the branch and the baseline are correct. Add the empty L1 module.
 
-- [ ] T001 Confirm that the active branch is `012-geometry-control-points`. Run `cargo test --workspace` and confirm the 179-test baseline of `specs/012-geometry-control-points/plan.md`.
-- [ ] T002 Create `crates/sketch/src/control.rs` with the types `ControlKey` and `ControlPoint` of [data-model.md](data-model.md) §1. Add `mod control;` and the re-exports to `crates/sketch/src/lib.rs`. Test: none (types only); `cargo build -p sketchcraft-sketch` must pass.
+- [x] T001 Confirm that the active branch is `012-geometry-control-points`. Run `cargo test --workspace` and confirm the 179-test baseline of `specs/012-geometry-control-points/plan.md`.
+- [x] T002 Create `crates/sketch/src/control.rs` with the types `ControlKey` and `ControlPoint` of [data-model.md](data-model.md) §1. Add `mod control;` and the re-exports to `crates/sketch/src/lib.rs`. Test: none (types only); `cargo build -p sketchcraft-sketch` must pass.
 
 ---
 
