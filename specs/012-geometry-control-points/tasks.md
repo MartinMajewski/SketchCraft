@@ -52,8 +52,8 @@
 
 **Independent Test**: Select a point, a line, a circle, an arc and a 6-side polygon one at a time and together. Zoom in and out. Clear the selection.
 
-- [ ] T007 [US1] Create `crates/ui-egui/src/control.rs` with `Shown` and `collect` of [data-model.md](data-model.md) §4 (FR-004, FR-005, FR-008). Add `mod control;` to `crates/ui-egui/src/lib.rs`. Add the test `collect_keeps_active_visible_selection_and_merges_shared_points`.
-- [ ] T008 [US1] Add `draw` to `crates/ui-egui/src/control.rs` with the editable look of [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §2. Call it in `crates/ui-egui/src/canvas.rs` after the dimension label, only when no tool accepts canvas input (FR-004, FR-006, FR-007). Add these tests in `crates/ui-egui/src/canvas.rs`:
+- [x] T007 [US1] Create `crates/ui-egui/src/control.rs` with `Shown` and `collect` of [data-model.md](data-model.md) §4 (FR-004, FR-005, FR-008). Add `mod control;` to `crates/ui-egui/src/lib.rs`. Add the test `collect_keeps_active_visible_selection_and_merges_shared_points`.
+- [x] T008 [US1] Add `draw` to `crates/ui-egui/src/control.rs` with the editable look of [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §2. Call it in `crates/ui-egui/src/canvas.rs` after the dimension label, only when no tool accepts canvas input (FR-004, FR-006, FR-007). Add these tests in `crates/ui-egui/src/canvas.rs`:
   - `control_points_show_for_the_selection_and_hide_during_a_tool`: the dot counts 1, 2, 2, 3 and 7, and zero dots with Line active or no selection.
   - `control_dot_size_stays_fixed_at_two_zooms`: the dot diameter is 8.0 screen points at both zooms (SC-002).
 

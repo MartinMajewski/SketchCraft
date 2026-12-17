@@ -3,6 +3,7 @@
 mod canvas;
 mod cards;
 mod catalogue;
+mod control;
 mod insert_tool;
 mod layers;
 mod line_tool;

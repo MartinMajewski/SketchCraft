@@ -1,6 +1,7 @@
 //! Centre: the sketch plane. Model space is millimetres with y up; the camera is `View`.
 //! Scroll pans, pinch or Cmd/Ctrl+scroll zooms, middle or right drag pans, click selects.
 use crate::catalogue::{Command, Status, commands_for};
+use crate::control;
 use crate::line_tool::LineTool;
 use crate::project_tool::{ProjectTool, State};
 use crate::ribbon::RibbonState;
@@ -555,6 +556,12 @@ pub fn show(
     {
         dimension_label(&painter, &cam, &entity, tab.project.unit);
     }
+    // Control points of the selection, only when no tool accepts canvas input (FR-004, FR-006).
+    let tool_input = line.is_some() || project.as_deref().is_some_and(|t| t.source.is_some());
+    if let Some(a) = active.filter(|_| !tool_input) {
+        let shown = control::collect(page, &tab.selection, a);
+        control::draw(&painter, |p| cam.to_screen(p), &shown);
+    }
 
     // Use the tool position for the page strip coordinates.
     let cancel_line = line.is_some()
@@ -967,6 +974,95 @@ pub(crate) mod tests {
         );
     }
 
+    /// A tab with one point, line, circle, arc and 6-side polygon on the active layer.
+    fn shapes_tab() -> (Tab, [sketchcraft_doc::ElementRef; 5]) {
+        use sketchcraft_sketch::Shape as S;
+        let mut project = sketchcraft_doc::Project::new("Test");
+        let layer = project.pages[0].layers()[0].layer.id;
+        let ids = &mut project.ids;
+        let s = &mut project.pages[0].layer_mut(layer).unwrap().sketch;
+        let mut pt =
+            |s: &mut sketchcraft_doc::Sketch, x, y| s.add_point(ids, Point::new(x, y)).unwrap();
+        let [q, c, ac, st, en, pc] = [
+            pt(s, 20.0, 150.0),
+            pt(s, 80.0, 150.0),
+            pt(s, 140.0, 150.0),
+            pt(s, 150.0, 150.0),
+            pt(s, 140.0, 160.0),
+            pt(s, 220.0, 150.0),
+        ];
+        let line = s
+            .add_line(ids, Point::new(20.0, 100.0), Point::new(60.0, 100.0))
+            .unwrap();
+        let mut add =
+            |s: &mut sketchcraft_doc::Sketch, shape| s.add_element(ids, "E", shape).unwrap();
+        let elements = [
+            add(s, S::Point { p: q }),
+            line,
+            add(
+                s,
+                S::Circle {
+                    center: c,
+                    radius: 10.0,
+                },
+            ),
+            add(
+                s,
+                S::Arc {
+                    center: ac,
+                    start: st,
+                    end: en,
+                },
+            ),
+            add(
+                s,
+                S::Polygon {
+                    center: pc,
+                    radius: 10.0,
+                    sides: 6,
+                    rotation_deg: 0.0,
+                },
+            ),
+        ];
+        let refs = elements.map(|element| sketchcraft_doc::ElementRef { layer, element });
+        (Tab::new(project), refs)
+    }
+
+    #[test]
+    fn control_points_show_for_the_selection_and_hide_during_a_tool() {
+        let (tab, refs) = shapes_tab();
+        let mut fixture = CanvasTest::new(false);
+        fixture.tab = tab;
+        fixture.ribbon.stop_tool();
+        for (r, count) in refs.iter().zip([1, 2, 2, 3, 7]) {
+            fixture.tab.selection = vec![*r];
+            fixture.frame(Vec::new(), false);
+            assert_eq!(fixture.dots.len(), count, "{r:?}");
+        }
+        fixture.tab.selection.clear();
+        fixture.frame(Vec::new(), false);
+        assert!(fixture.dots.is_empty());
+        // The Line tool accepts canvas input: no control points.
+        fixture.tab.selection = vec![refs[1]];
+        fixture.ribbon.start_command(LINE);
+        fixture.frame(Vec::new(), false);
+        assert!(fixture.dots.is_empty());
+    }
+
+    #[test]
+    fn control_dot_size_stays_fixed_at_two_zooms() {
+        let (tab, refs) = shapes_tab();
+        let mut fixture = CanvasTest::new(false);
+        fixture.tab = tab;
+        fixture.ribbon.stop_tool();
+        fixture.tab.selection = vec![refs[1]];
+        for zoom in [1.0, 6.0] {
+            fixture.tab.view.zoom = zoom;
+            fixture.frame(Vec::new(), false);
+            assert_eq!(fixture.dots, [4.0, 4.0], "zoom {zoom}");
+        }
+    }
+
     struct CanvasTest {
         ctx: Context,
         tab: Tab,
@@ -978,6 +1074,8 @@ pub(crate) mod tests {
         hover: Option<Pos2>,
         preview: Option<[Pos2; 2]>,
         project: Option<ProjectTool>,
+        /// The radii of the control point dots of the last frame (editable look).
+        dots: Vec<f32>,
     }
 
     impl CanvasTest {
@@ -1000,6 +1098,7 @@ pub(crate) mod tests {
                 hover: None,
                 preview: None,
                 project: None,
+                dots: Vec::new(),
             };
             fixture.frame(Vec::new(), false);
             fixture.frame(Vec::new(), false);
@@ -1052,6 +1151,16 @@ pub(crate) mod tests {
                 }
                 _ => None,
             });
+            self.dots = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    Shape::Circle(c) if c.fill == T.sheet && c.stroke.color == T.chrome => {
+                        Some(c.radius)
+                    }
+                    _ => None,
+                })
+                .collect();
             output.textures_delta.clear();
             out
         }
