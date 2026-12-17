@@ -77,6 +77,7 @@ pub struct Tab {
     selected_layers: BTreeSet<Id>,
     closed_groups: BTreeSet<Id>,
     layer_menu: Option<layers::LayerMenu>,
+    pub(crate) layer_drag: Option<layers::LayerDrag>,
     /// The layer of the reference geometry under the pointer, for the underline in the layers
     /// panel (FR-065). UI state.
     pub hover_layer: Option<Id>,
@@ -97,6 +98,7 @@ impl Tab {
             selected_layers: BTreeSet::new(),
             closed_groups: BTreeSet::new(),
             layer_menu: None,
+            layer_drag: None,
             hover_layer: None,
             view: View::default(),
         }
@@ -125,6 +127,7 @@ impl Tab {
         self.selection.clear();
         self.selected_layers.clear();
         self.layer_menu = None;
+        self.layer_drag = None;
         self.view.fit_pending = true;
     }
 }
@@ -430,6 +433,7 @@ impl SketchApp {
             self.dismiss_show_layer();
             if let Some(tab) = self.tabs.get_mut(self.active) {
                 tab.layer_menu = None;
+                tab.layer_drag = None;
             }
             self.active = index;
         }
@@ -668,7 +672,21 @@ impl eframe::App for SketchApp {
             self.apply(action, &ctx);
         }
         let search_open = self.ribbon.search_open();
-        if !menu_open
+        let drag_cancelled = self
+            .tabs
+            .get_mut(self.active)
+            .filter(|tab| tab.layer_drag.is_some())
+            .is_some_and(|tab| {
+                if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+                    tab.layer_drag = None;
+                    ctx.request_repaint();
+                    true
+                } else {
+                    false
+                }
+            });
+        if !drag_cancelled
+            && !menu_open
             && !search_open
             && self.ribbon.tool != Some(LINE)
             && ui.input(|i| i.key_pressed(egui::Key::Escape))
@@ -2156,5 +2174,69 @@ mod tests {
         assert_eq!(sel, vec![r(2)]);
         select(&mut sel, None, false);
         assert!(sel.is_empty());
+    }
+
+    #[test]
+    fn layer_drag_clears_on_page_switch_and_escape_beats_active_line() {
+        let ctx = egui::Context::default();
+        let mut app = SketchApp::new(&ctx, None);
+        let page_id = app.tabs[0].project.pages[0].id;
+        let outline = layer_id(&app.tabs[0], 0, "Outline");
+        app.tabs[0].layer_drag = Some(layers::LayerDrag {
+            page: page_id,
+            item: layers::DragItem::Layer(outline),
+            target: None,
+        });
+        app.tabs[0].show_page(1);
+        assert!(app.tabs[0].layer_drag.is_none());
+        app.tabs[0].show_page(0);
+
+        // With both an active Line tool and an active layer_drag, Esc cancels layer_drag first.
+        app.ribbon.tool = Some(LINE);
+        app.sync_line_tool();
+        assert!(app.line_tool.is_some());
+        app.tabs[0].layer_drag = Some(layers::LayerDrag {
+            page: page_id,
+            item: layers::DragItem::Layer(outline),
+            target: None,
+        });
+        let before = app.tabs[0].project.clone();
+        let esc = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(esc, |ui| {
+            let drag_cancelled = app
+                .tabs
+                .get_mut(app.active)
+                .filter(|tab| tab.layer_drag.is_some())
+                .is_some_and(|tab| {
+                    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+                        tab.layer_drag = None;
+                        true
+                    } else {
+                        false
+                    }
+                });
+            assert!(drag_cancelled);
+            // Escape is now consumed, so neither ribbon nor line tool sees it on this frame.
+            assert!(!ui.input(|i| i.key_pressed(egui::Key::Escape)));
+        });
+        out.textures_delta.clear();
+        assert!(app.tabs[0].layer_drag.is_none());
+        assert_eq!(app.ribbon.tool, Some(LINE));
+        assert!(app.line_tool.is_some());
+        assert_eq!(app.tabs[0].project, before);
+        assert!(!app.tabs[0].changed());
     }
 }

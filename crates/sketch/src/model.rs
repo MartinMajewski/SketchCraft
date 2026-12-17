@@ -391,6 +391,48 @@ impl Sketch {
         Ok(())
     }
 
+    /// Moves one listed element to the pre-removal gap `index` among listed elements.
+    /// Projected elements stay at their indices. Returns `Ok(false)` if the order does not change.
+    pub fn reorder_element(&mut self, id: Id, index: usize) -> Result<bool, SketchError> {
+        let Some(element) = self.element(id) else {
+            return Err(SketchError::NotFound(id));
+        };
+        if element.link.is_some() {
+            return Err(SketchError::ReadOnly(id));
+        }
+        let listed_slots: Vec<usize> = self
+            .elements
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, item)| item.link.is_none().then_some(slot))
+            .collect();
+        if index > listed_slots.len() {
+            return Err(SketchError::BadValue(
+                "The target element position is out of range.",
+            ));
+        }
+        let Some(from) = listed_slots
+            .iter()
+            .position(|&slot| self.elements[slot].id == id)
+        else {
+            return Err(SketchError::NotFound(id));
+        };
+        let dest = if index > from { index - 1 } else { index };
+        if dest == from {
+            return Ok(false);
+        }
+        if dest > from {
+            for pos in from..dest {
+                self.elements.swap(listed_slots[pos], listed_slots[pos + 1]);
+            }
+        } else {
+            for pos in (dest..from).rev() {
+                self.elements.swap(listed_slots[pos], listed_slots[pos + 1]);
+            }
+        }
+        Ok(true)
+    }
+
     /// Adds a projection with its read-only parts: one point for each position in `at`, and
     /// for an element source a copy of `shape` named `name` that uses these points
     /// (data-model.md, `Projection`; research D16). The page checks the source and the cycle rules.
@@ -1035,6 +1077,141 @@ mod tests {
         assert_eq!(
             s.delete_constraint(Id(999)),
             Err(SketchError::NotFound(Id(999)))
+        );
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn reorder_element_moves_front_middle_back_and_keeps_constraints() {
+        let (mut s, mut ids, _, l) = square();
+        let c1 = s
+            .add_constraint(
+                &mut ids,
+                ConstraintKind::Horizontal,
+                vec![Ref::Element(l[0])],
+            )
+            .unwrap();
+        let c2 = s
+            .add_constraint(
+                &mut ids,
+                ConstraintKind::Parallel,
+                vec![Ref::Element(l[0]), Ref::Element(l[2])],
+            )
+            .unwrap();
+        let constraints_before = s.constraints.clone();
+        let points_before = s.points.clone();
+
+        // Move the back element to the front.
+        assert_eq!(s.reorder_element(l[0], 4), Ok(true));
+        let order = |sketch: &Sketch| sketch.elements.iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(order(&s), vec![l[1], l[2], l[3], l[0]]);
+
+        // Move the front element to the middle.
+        assert_eq!(s.reorder_element(l[0], 1), Ok(true));
+        assert_eq!(order(&s), vec![l[1], l[0], l[2], l[3]]);
+
+        // Move a middle element to the back.
+        assert_eq!(s.reorder_element(l[2], 0), Ok(true));
+        assert_eq!(order(&s), vec![l[2], l[1], l[0], l[3]]);
+
+        assert_eq!(s.constraints, constraints_before);
+        assert_eq!(s.points, points_before);
+        assert!(s.constraint(c1).is_some() && s.constraint(c2).is_some());
+    }
+
+    #[test]
+    fn reorder_element_keeps_projected_indices_fixed() {
+        let mut ids = Ids::default();
+        let mut s = Sketch::default();
+        let e0 = s
+            .add_line(&mut ids, Point::new(0.0, 0.0), Point::new(10.0, 0.0))
+            .unwrap();
+        let p1_proj = s
+            .add_projection(
+                &mut ids,
+                Id(900),
+                Ref::Element(Id(901)),
+                &[Point::new(0.0, 1.0), Point::new(10.0, 1.0)],
+                Some(&Shape::Line { a: Id(1), b: Id(2) }),
+                "Proj 1",
+            )
+            .unwrap();
+        let e1 = s
+            .add_line(&mut ids, Point::new(0.0, 2.0), Point::new(10.0, 2.0))
+            .unwrap();
+        let p2_proj = s
+            .add_projection(
+                &mut ids,
+                Id(900),
+                Ref::Element(Id(902)),
+                &[Point::new(0.0, 3.0), Point::new(10.0, 3.0)],
+                Some(&Shape::Line { a: Id(1), b: Id(2) }),
+                "Proj 2",
+            )
+            .unwrap();
+        let e2 = s
+            .add_line(&mut ids, Point::new(0.0, 4.0), Point::new(10.0, 4.0))
+            .unwrap();
+        let p1 = s
+            .elements
+            .iter()
+            .find(|e| e.link == Some(p1_proj))
+            .unwrap()
+            .id;
+        let p2 = s
+            .elements
+            .iter()
+            .find(|e| e.link == Some(p2_proj))
+            .unwrap()
+            .id;
+        let order = |sketch: &Sketch| sketch.elements.iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(order(&s), vec![e0, p1, e1, p2, e2]);
+
+        // Move e0 to the front among listed elements.
+        assert_eq!(s.reorder_element(e0, 3), Ok(true));
+        assert_eq!(order(&s), vec![e1, p1, e2, p2, e0]);
+
+        // Move e0 back to the first listed slot.
+        assert_eq!(s.reorder_element(e0, 0), Ok(true));
+        assert_eq!(order(&s), vec![e0, p1, e1, p2, e2]);
+    }
+
+    #[test]
+    fn reorder_element_handles_noops_and_errors_without_mutation() {
+        let (mut s, mut ids, _, l) = square();
+        let proj = s
+            .add_projection(
+                &mut ids,
+                Id(999),
+                Ref::Element(Id(998)),
+                &[Point::new(0.0, 0.0), Point::new(1.0, 1.0)],
+                Some(&Shape::Line { a: Id(1), b: Id(2) }),
+                "Proj",
+            )
+            .unwrap();
+        let proj_elem = s.elements.iter().find(|e| e.link == Some(proj)).unwrap().id;
+        let before = s.clone();
+
+        // Both adjacent gaps around the current listed position are no-ops.
+        assert_eq!(s.reorder_element(l[1], 1), Ok(false));
+        assert_eq!(s.reorder_element(l[1], 2), Ok(false));
+        assert_eq!(s.reorder_element(l[0], 0), Ok(false));
+        assert_eq!(s.reorder_element(l[3], 4), Ok(false));
+
+        // Refusals leave the sketch unchanged.
+        assert_eq!(
+            s.reorder_element(proj_elem, 0),
+            Err(SketchError::ReadOnly(proj_elem))
+        );
+        assert_eq!(
+            s.reorder_element(Id(u64::MAX), 0),
+            Err(SketchError::NotFound(Id(u64::MAX)))
+        );
+        assert_eq!(
+            s.reorder_element(l[0], 5),
+            Err(SketchError::BadValue(
+                "The target element position is out of range."
+            ))
         );
         assert_eq!(s, before);
     }

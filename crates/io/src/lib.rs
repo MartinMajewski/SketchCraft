@@ -233,6 +233,157 @@ mod tests {
     }
 
     #[test]
+    fn save_and_open_preserve_moved_groups_layers_and_reordered_elements() {
+        let mut project = Project::new("Reordered");
+        let page = &mut project.pages[0];
+        let source_id = page.layers()[0].layer.id;
+        let line_a = page
+            .layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 0.0),
+                Point::new(10.0, 0.0),
+            )
+            .unwrap();
+        let line_b = page
+            .layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 5.0),
+                Point::new(10.0, 5.0),
+            )
+            .unwrap();
+        let line_c = page
+            .layer_mut(source_id)
+            .unwrap()
+            .sketch
+            .add_line(
+                &mut project.ids,
+                Point::new(0.0, 10.0),
+                Point::new(10.0, 10.0),
+            )
+            .unwrap();
+
+        let target = sketchcraft_doc::Layer::new(&mut project.ids, "Target");
+        let target_id = target.id;
+        let sibling = sketchcraft_doc::Layer::new(&mut project.ids, "Sibling");
+        let sibling_id = sibling.id;
+        let group_a = project.ids.fresh();
+        let group_b = project.ids.fresh();
+        let nested_group = project.ids.fresh();
+        page.layers.extend([
+            sketchcraft_doc::LayerNode::Group(sketchcraft_doc::Group {
+                id: group_a,
+                name: "Group A".into(),
+                visible: true,
+                locked: false,
+                children: vec![sketchcraft_doc::LayerNode::Group(sketchcraft_doc::Group {
+                    id: nested_group,
+                    name: "Nested".into(),
+                    visible: true,
+                    locked: false,
+                    children: vec![sketchcraft_doc::LayerNode::Layer(target)],
+                })],
+            }),
+            sketchcraft_doc::LayerNode::Group(sketchcraft_doc::Group {
+                id: group_b,
+                name: "Group B".into(),
+                visible: true,
+                locked: false,
+                children: vec![sketchcraft_doc::LayerNode::Layer(sibling)],
+            }),
+        ]);
+
+        // Add a cross-sketch projection and listed geometry to Target, then reorder elements.
+        let target_line_1 = page
+            .layer_mut(target_id)
+            .unwrap()
+            .sketch
+            .add_line(&mut project.ids, Point::new(1.0, 1.0), Point::new(4.0, 1.0))
+            .unwrap();
+        page.project(
+            &mut project.ids,
+            target_id,
+            source_id,
+            sketchcraft_sketch::Ref::Element(line_a),
+        )
+        .unwrap();
+        let target_line_2 = page
+            .layer_mut(target_id)
+            .unwrap()
+            .sketch
+            .add_line(&mut project.ids, Point::new(1.0, 2.0), Point::new(4.0, 2.0))
+            .unwrap();
+
+        assert_eq!(
+            page.layer_mut(source_id)
+                .unwrap()
+                .sketch
+                .reorder_element(line_a, 3),
+            Ok(true)
+        );
+        assert_eq!(
+            page.layer_mut(target_id)
+                .unwrap()
+                .sketch
+                .reorder_element(target_line_1, 2),
+            Ok(true)
+        );
+
+        // Move the nested group into Group B and move the source layer into Nested.
+        assert_eq!(page.move_node(nested_group, Some(group_b), 0), Ok(true));
+        assert_eq!(page.move_node(source_id, Some(nested_group), 1), Ok(true));
+        assert_eq!(page.move_node(sibling_id, None, 0), Ok(true));
+        page.refresh_projections();
+        project.validate().unwrap();
+
+        let directory = dir("reordered-tree");
+        let path = directory.join("project.sketchcraft");
+        save(&path, &project).unwrap();
+        assert_eq!(FORMAT_VERSION, 1);
+        let mut reopened = open(&path).unwrap();
+        assert_eq!(reopened.upgraded_from, None);
+        assert_eq!(reopened.project, project);
+        reopened.project.validate().unwrap();
+
+        let reopened_page = &mut reopened.project.pages[0];
+        reopened_page.refresh_projections();
+        let source_elements: Vec<_> = reopened_page
+            .layer(source_id)
+            .unwrap()
+            .sketch
+            .elements
+            .iter()
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(source_elements, vec![line_b, line_c, line_a]);
+        let target_listed: Vec<_> = reopened_page
+            .layer(target_id)
+            .unwrap()
+            .sketch
+            .elements
+            .iter()
+            .filter(|e| e.link.is_none())
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(target_listed, vec![target_line_2, target_line_1]);
+        assert!(
+            reopened_page
+                .layer(target_id)
+                .unwrap()
+                .sketch
+                .projections
+                .iter()
+                .all(|pr| !pr.lost)
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn ten_thousand_elements_in_less_than_one_second() {
         let mut p = Project::new("big");
         let layer = p.pages[0].layers()[0].layer.id;
