@@ -105,7 +105,7 @@
 
 **Independent Test**: Select a locked element, an element on a locked layer, an element in a locked group and a projected line. Hover and drag each control point.
 
-- [ ] T016 [US4] In `crates/ui-egui/src/control.rs`, draw the non-editable look of [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §2 for `Shown.editable == false` (FR-009). In `crates/ui-egui/src/canvas.rs`, keep `CursorIcon::Default` over it and create no `ControlDrag` on a press (FR-014, FR-024, FR-025). Add the test `non_editable_control_points_refuse_the_drag` in `crates/ui-egui/src/canvas.rs`. It covers the four cases, checks the `Default` cursor, an unchanged page and `Tab::changed` false.
+- [x] T016 [US4] In `crates/ui-egui/src/control.rs`, draw the non-editable look of [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §2 for `Shown.editable == false` (FR-009). In `crates/ui-egui/src/canvas.rs`, keep `CursorIcon::Default` over it and create no `ControlDrag` on a press (FR-014, FR-024, FR-025). Add the test `non_editable_control_points_refuse_the_drag` in `crates/ui-egui/src/canvas.rs`. It covers the four cases, checks the `Default` cursor, an unchanged page and `Tab::changed` false.
 
 **Checkpoint**: All user stories pass `cargo test -p sketchcraft-ui-egui`.
 

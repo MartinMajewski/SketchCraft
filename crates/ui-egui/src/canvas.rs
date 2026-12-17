@@ -1345,6 +1345,65 @@ pub(crate) mod tests {
         assert_eq!(fixture.tab.project, committed);
     }
 
+    #[test]
+    fn non_editable_control_points_refuse_the_drag() {
+        use sketchcraft_doc::{Group, Layer, LayerNode};
+        for case in [
+            "locked element",
+            "locked layer",
+            "locked group",
+            "projected line",
+        ] {
+            let (mut fixture, vertex) = CanvasTest::with_selected_line();
+            let r = fixture.tab.selection[0];
+            let project = &mut fixture.tab.project;
+            let page = &mut project.pages[0];
+            match case {
+                "locked element" => {
+                    let layer = page.layer_mut(r.layer).unwrap();
+                    layer.sketch.element_mut(r.element).unwrap().locked = true;
+                }
+                "locked layer" => page.layer_mut(r.layer).unwrap().locked = true,
+                "locked group" => {
+                    let children = std::mem::take(&mut page.layers);
+                    page.layers = vec![LayerNode::Group(Group {
+                        id: project.ids.fresh(),
+                        name: "Group".into(),
+                        visible: true,
+                        locked: true,
+                        children,
+                    })];
+                }
+                _ => {
+                    let other = Layer::new(&mut project.ids, "B");
+                    let target = other.id;
+                    page.layers.push(LayerNode::Layer(other));
+                    page.project(&mut project.ids, target, r.layer, Ref::Element(r.element))
+                        .unwrap();
+                    let projected = page.layer(target).unwrap().sketch.elements[0].id;
+                    let id = page.id;
+                    fixture.tab.active_layers.insert(id, target);
+                    fixture.tab.selection = vec![sketchcraft_doc::ElementRef {
+                        layer: target,
+                        element: projected,
+                    }];
+                }
+            }
+            fixture.tab.saved = fixture.tab.project.clone();
+            let before = fixture.tab.project.clone();
+            fixture.frame(vec![Event::PointerMoved(vertex)], false);
+            assert_eq!(fixture.cursor, egui::CursorIcon::Default, "{case}");
+            assert_eq!(fixture.hot_dots, 0, "{case}");
+            fixture.press(vertex, PointerButton::Primary, false);
+            assert!(fixture.tab.control_drag.is_none(), "{case}");
+            assert_eq!(fixture.cursor, egui::CursorIcon::Default, "{case}");
+            fixture.frame(vec![Event::PointerMoved(vertex + vec2(40.0, 30.0))], false);
+            fixture.frame(vec![button(vertex, PointerButton::Primary, false)], false);
+            assert_eq!(fixture.tab.project, before, "{case}");
+            assert!(!fixture.tab.changed(), "{case}");
+        }
+    }
+
     struct CanvasTest {
         ctx: Context,
         tab: Tab,
