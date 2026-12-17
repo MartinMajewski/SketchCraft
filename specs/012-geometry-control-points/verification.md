@@ -58,7 +58,27 @@ Observations, not failures of a step:
 3. After `Esc`, the page strip showed `X – Y –` until the next pointer movement.
 4. The app sets the hand cursors only when its window is the front window. This is the standard macOS behaviour.
 
-The gap of observation 1 was seen in the walkthrough at `379e2d9`. The fix commit of the review findings removes it. The regression test `mounting_plate_right_edge_drag_keeps_the_fillet_joined` verifies the fix. No new desktop run was made.
+The gap of observation 1 was seen in the walkthrough at `379e2d9`. The fix commit of the review findings removes it. The regression test `mounting_plate_right_edge_drag_keeps_the_fillet_joined` verifies the fix. The desktop run at `63ecab2` below confirms it.
+
+### Desktop run at `63ecab2` (T026 and the corner fixes)
+
+Date: 2026-12-17. Commit: `63ecab2`. Build and method: the same as above.
+
+| Check | Result | Observation |
+|---|---|---|
+| Step 9, locked `Construction` layer | Pass | `Center line X` showed 2 hollow grey dots. On the dot at (258.5, 105.0), the system cursor stayed the arrow, and a dark badge with a padlock glyph showed beside the pointer. The glyph was a padlock, not a missing-glyph box. The badge disappeared when the pointer left the dot. A drag try changed nothing: the length stayed 220.000 mm. |
+| Step 9, locked `Outline` layer | Pass | `Right edge` showed hollow grey dots. On the end vertex, the cursor stayed the arrow and the same lock badge showed. The badge disappeared when the pointer left the dot. |
+| Step 9, projected line | Not verified | The run did not include a projected line. The test `lock_symbol_shows_beside_the_pointer_over_non_editable_control_points` includes this case. |
+| Step 11 | Pass | After the unlock of `Construction`, the end vertex of `Center line X` showed the open hand and no lock badge. The drag showed the closed hand and moved the end from (258.5, 105.0) to (260.0, 120.0). |
+| Corner fix, drag of the `Right edge` top vertex to (235.0, 130.0) | Pass | The `Top edge` start moved to (228.5, 161.348), which is the visible arc end. No gap showed between `Top edge`, `Corner fillet` and `Right edge`. |
+| Corner fix, drag of the `Top edge` start vertex to (220.0, 170.0) | Pass | The fillet end was (220.0, 170.0) and the radius was 26.405 mm. The fillet start and the `Right edge` end were both (238.999, 120.771). No gap showed. |
+
+Screenshots:
+
+- Lock symbol: [locked `Construction` line](evidence/step-9-lock-symbol-construction.png) and [locked `Outline` layer](evidence/step-9-lock-symbol-locked-outline.png).
+- Corner fixes: [outline joined after the two drags](evidence/corner-joined-after-drags.png).
+
+The sample was not saved.
 
 ## Review findings
 
@@ -82,5 +102,4 @@ The tests `lock_symbol_shows_beside_the_pointer_over_non_editable_control_points
 
 ## Not done yet
 
-- T026: the desktop check and the screenshot of the lock symbol.
 - T020: the status line of `spec.md` after the merge into `main`.

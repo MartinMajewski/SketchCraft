@@ -132,7 +132,7 @@
 - [x] T023 [P] [US4] Add the regression test `construction_line_on_an_unlocked_layer_drags` in `crates/ui-egui/src/canvas.rs`. A line with `Style.construction` true on an unlocked layer shows the `Grab` cursor, no lock badge, and moves its vertex on a drag.
 - [x] T024 [P] Add the lock badge to the cursor text in `docs/architecture.md`. Add it to the spec 012 note in the Assumptions of `specs/006-canvas-tool-cursor/spec.md`. Test: none (documents only).
 - [x] T025 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. Record the results and the new test count in `specs/012-geometry-control-points/verification.md`.
-- [ ] T026 Do steps 9 and 11 of [quickstart.md](quickstart.md) §3 with `cargo run -p sketchcraft`. Save a screenshot of the lock symbol in `specs/012-geometry-control-points/evidence/`. Link it in `specs/012-geometry-control-points/verification.md`.
+- [x] T026 Do steps 9 and 11 of [quickstart.md](quickstart.md) §3 with `cargo run -p sketchcraft`. Save a screenshot of the lock symbol in `specs/012-geometry-control-points/evidence/`. Link it in `specs/012-geometry-control-points/verification.md`.
 
 ---
 
