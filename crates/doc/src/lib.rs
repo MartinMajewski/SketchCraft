@@ -7,7 +7,9 @@ mod validate;
 
 use serde::{Deserialize, Serialize};
 use sketchcraft_geom::{Point, Rect, Unit};
-pub use sketchcraft_sketch::{Element, Id, Ids, Rgba, Sketch, SketchError, Style};
+pub use sketchcraft_sketch::{
+    ControlKey, ControlPoint, Element, Id, Ids, Rgba, Sketch, SketchError, Style,
+};
 use std::collections::BTreeSet;
 
 /// One element on a page: its layer and its id.
@@ -421,6 +423,39 @@ impl Page {
             ));
         }
         remove_layer(&mut self.layers, id);
+        self.refresh_projections();
+        Ok(())
+    }
+
+    /// True if the user can drag the control point `key` of `r`: the layer is visible and not
+    /// locked, and the sketch accepts the drag (`Sketch::can_drag`).
+    pub fn control_editable(&self, r: ElementRef, key: ControlKey) -> bool {
+        self.layers()
+            .iter()
+            .find(|v| v.layer.id == r.layer)
+            .is_some_and(|v| v.visible && !v.locked && v.layer.sketch.can_drag(r.element, key))
+    }
+
+    /// Drags the control point `key` of `r` to `to`. A locked layer or group refuses it. On an
+    /// error the page stays unchanged. Projections in other layers follow at once (FR-017).
+    pub fn drag_control(
+        &mut self,
+        r: ElementRef,
+        key: ControlKey,
+        to: Point,
+    ) -> Result<(), SketchError> {
+        let view = self
+            .layers()
+            .into_iter()
+            .find(|v| v.layer.id == r.layer)
+            .ok_or(SketchError::NotFound(r.layer))?;
+        if view.locked {
+            return Err(SketchError::LockedLayer);
+        }
+        let layer = self
+            .layer_mut(r.layer)
+            .ok_or(SketchError::NotFound(r.layer))?;
+        layer.sketch.drag_control(r.element, key, to)?;
         self.refresh_projections();
         Ok(())
     }
@@ -1432,5 +1467,93 @@ mod tests {
                 .all(|pr| !pr.lost)
         );
         project.validate().unwrap();
+    }
+
+    /// The element of the sample page with this name, and its first control key.
+    fn named(page: &Page, name: &str) -> (ElementRef, ControlKey) {
+        let v = page
+            .layers()
+            .into_iter()
+            .find(|v| v.layer.sketch.elements.iter().any(|e| e.name == name))
+            .unwrap();
+        let e = v
+            .layer
+            .sketch
+            .elements
+            .iter()
+            .find(|e| e.name == name)
+            .unwrap();
+        let r = ElementRef {
+            layer: v.layer.id,
+            element: e.id,
+        };
+        (r, v.layer.sketch.control_points(e.id)[0].key)
+    }
+
+    #[test]
+    fn page_drag_control_refuses_locked_layer_and_group() {
+        let project = Project::sample("Test");
+        let (r, key) = named(&project.pages[0], "Left edge");
+        let to = Point::new(1.0, 1.0);
+
+        let mut page = project.pages[0].clone();
+        assert!(page.control_editable(r, key));
+        page.layer_mut(r.layer).unwrap().locked = true;
+        let before = page.clone();
+        assert!(!page.control_editable(r, key));
+        assert_eq!(page.drag_control(r, key, to), Err(SketchError::LockedLayer));
+        assert_eq!(page, before);
+
+        // A locked group locks its children, also when the layer itself is unlocked.
+        let mut page = project.pages[0].clone();
+        let nodes = std::mem::take(&mut page.layers);
+        page.layers = vec![LayerNode::Group(Group {
+            id: Id(9000),
+            name: "Locked".into(),
+            visible: true,
+            locked: true,
+            children: nodes,
+        })];
+        let before = page.clone();
+        assert!(!page.control_editable(r, key));
+        assert_eq!(page.drag_control(r, key, to), Err(SketchError::LockedLayer));
+        assert_eq!(page, before);
+
+        let unknown = ElementRef {
+            layer: Id(9001),
+            element: r.element,
+        };
+        assert!(!page.control_editable(unknown, key));
+        assert_eq!(
+            page.drag_control(unknown, key, to),
+            Err(SketchError::NotFound(Id(9001)))
+        );
+    }
+
+    #[test]
+    fn page_drag_control_refreshes_projections() {
+        let mut page = Project::sample("Test").pages[0].clone();
+        let (r, key) = named(&page, "Left edge");
+        let to = Point::new(60.0, 70.0);
+        // The sample projects the left edge into a different layer.
+        let projected = |page: &Page| {
+            page.layers()
+                .into_iter()
+                .filter(|v| v.layer.id != r.layer)
+                .flat_map(|v| {
+                    v.layer
+                        .sketch
+                        .elements
+                        .iter()
+                        .filter(|e| e.link.is_some())
+                        .map(|e| v.layer.sketch.control_points(e.id)[0].pos)
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(projected(&page).len(), 1);
+        assert_ne!(projected(&page)[0], to);
+        page.drag_control(r, key, to).unwrap();
+        assert_eq!(projected(&page), [to]);
     }
 }

@@ -30,17 +30,17 @@
 
 **CRITICAL**: Complete Phase 2 before a user story task starts.
 
-- [ ] T003 Implement `Sketch::control_points` in `crates/sketch/src/control.rs` with the key table of [data-model.md](data-model.md) §1 (`ControlKey`, `ControlPoint.pos`) and research Decision 2. Add the test `control_points_match_each_shape_set`: counts 1, 2, 2, 3 and `n + 1`, the circle point at 0 degrees, the arc end on the arc, and polygon corners equal to `Entity::polyline`.
-- [ ] T004 Implement `Sketch::can_drag` and `Sketch::drag_control` in `crates/sketch/src/control.rs` with the steps of [data-model.md](data-model.md) §2 and the rules of research Decisions 3 and 4. Add these tests:
+- [x] T003 Implement `Sketch::control_points` in `crates/sketch/src/control.rs` with the key table of [data-model.md](data-model.md) §1 (`ControlKey`, `ControlPoint.pos`) and research Decision 2. Add the test `control_points_match_each_shape_set`: counts 1, 2, 2, 3 and `n + 1`, the circle point at 0 degrees, the arc end on the arc, and polygon corners equal to `Entity::polyline`.
+- [x] T004 Implement `Sketch::can_drag` and `Sketch::drag_control` in `crates/sketch/src/control.rs` with the steps of [data-model.md](data-model.md) §2 and the rules of research Decisions 3 and 4. Add these tests:
   - `drag_control_applies_each_rule`: each key of each shape to 0.001 mm (spec story 3, scenarios 1 to 10).
   - `drag_control_moves_shared_points`: two lines that share a vertex, and an arc whose start and end points other lines share.
   - `drag_control_refuses_invalid_without_change`: zero line length, radius 0, an arc point at the centre, equal arc angles and a non-finite position. Each case leaves the sketch equal to its copy.
   - `drag_control_refuses_locked_projected_and_foreign_keys`: a locked element, a locked user of a shared point, a projected element and a key of a different element. `can_drag` agrees with each result.
-- [ ] T005 [P] Implement `Page::control_editable` and `Page::drag_control` in `crates/doc/src/lib.rs` per [data-model.md](data-model.md) §3 (`LayerView.locked`, `Element.locked`, `Element.link`) and research Decision 5. Add these tests:
+- [x] T005 [P] Implement `Page::control_editable` and `Page::drag_control` in `crates/doc/src/lib.rs` per [data-model.md](data-model.md) §3 (`LayerView.locked`, `Element.locked`, `Element.link`) and research Decision 5. Add these tests:
   - `page_drag_control_refuses_locked_layer_and_group`: the page stays equal to its copy.
   - `page_drag_control_refreshes_projections`: a projection of the moved line in a different layer follows at once.
   - `mounting_plate_fillet_drag_keeps_edges_joined`: a drag of the `Corner fillet` start moves the `Right edge` end. The `Top edge` start stays on the arc end. `Project::validate` passes.
-- [ ] T006 [P] Add the test `control_drag_round_trip_keeps_format_1` in `crates/io/src/lib.rs`. Drag one control point of each shape type with `Sketch::drag_control`, save and open. The project must be equal, and `FORMAT_VERSION` must be 1 (research Decision 6).
+- [x] T006 [P] Add the test `control_drag_round_trip_keeps_format_1` in `crates/io/src/lib.rs`. Drag one control point of each shape type with `Sketch::drag_control`, save and open. The project must be equal, and `FORMAT_VERSION` must be 1 (research Decision 6).
 
 **Checkpoint**: `cargo test -p sketchcraft-sketch -p sketchcraft-doc -p sketchcraft-io` passes.
 
