@@ -12,17 +12,17 @@
 - **Rationale**: Pre-checks for node presence, target group identity, subtree non-containment and index bounds run on `&self` before mutation, so refused or no-op calls leave `Page` untouched. Removal by `source_parent` ID and insertion by `parent` ID avoid stale path indices when an outer removal shifts sibling positions.
 - **Alternatives considered**: Stored index paths fail when a root node moves into a higher-index root group. `SketchError::Cycle` emits projection-specific text from `crates/sketch/src/error.rs`, so `SketchError::BadValue` gives accurate group-cycle text.
 
-## Decision 3: Full-width box containers and per-side border widths (`L5: sketchcraft-ui-egui`)
+## Decision 3: Full-width box containers, per-side border widths and contrast (`L5: sketchcraft-ui-egui`)
 
-- **Decision**: Remove `CollapsingState`, `ui.indent` and `"▸"` / `"▾"` toggle buttons from `crates/ui-egui/src/layers.rs`. Render each visible group, layer and listed geometry item inside a full-width rectangular box (`ui.available_width()`) painted with four edge strips from `crates/ui-egui/src/theme.rs` tokens.
-- **Rationale**: `egui::Stroke` supports only one uniform stroke width per rectangle. Four filled edge strips paint independent widths: `1.0` point top and right, `1.0` point left at depth `0`, and `(d as f32) * 4.0` points left at depth `d >= 1`. On the bottom, a collapsed non-empty group paints `1.0 + (direct_children.min(8) as f32)` points, and all other rows paint `1.0` point.
-- **Alternatives considered**: `CollapsingState` and `ui.indent` draw triangle chevrons and vertical connector lines that violate FR-001 and FR-002.
+- **Decision**: Remove `CollapsingState`, `ui.indent` and `"▸"` / `"▾"` toggle buttons from `crates/ui-egui/src/layers.rs`. Render each visible group, layer and listed geometry item inside a full-width rectangular box (`ui.available_width()`) painted with four edge strips from `crates/ui-egui/src/theme.rs` tokens. Paint `1.0`-pt thin edges in `T.border` and depth `d >= 1` left borders (`(d as f32) * 4.0` pt) in `T.text_dim`. On collapsed non-empty groups and layers (`k >= 1`), paint a clickable `2.0 + (k.min(8) as f32)` pt bottom border in `T.text_dim` (`T.text` hovered).
+- **Rationale**: `T.border` suits `1.0`-pt frames, while `T.text_dim` gives clear contrast for hierarchy depth and collapsed counts on groups and layers. A single click on the thick bottom border (`PointingHand` cursor, `"Show contents"` tooltip) lets the user open any collapsed row directly from its visual stack cue.
+- **Alternatives considered**: Thick bottom borders on groups alone or in low-contrast `T.border` left collapsed layers indistinguishable on pages like `Mounting plate`.
 
-## Decision 4: Double-click disclosure and test harness migration (`L5: sketchcraft-ui-egui`)
+## Decision 4: Bordered `[+k]` / `[−]` disclosure pills and double-click shortcut (`L5: sketchcraft-ui-egui`)
 
-- **Decision**: Render group icons and names through a clickable label response. Toggle `closed_groups` or `expanded_layers` on `response.double_clicked()` when no command modifier or active source-choice pick applies. Add a `double_click` helper to `layers::tests::Panel` and update prior tests that clicked `"▸"`, `"▾"` or `CollapsingState` header offsets.
-- **Rationale**: A single click on a layer still activates its sketch, Command/Ctrl-click still toggles `selected_layers`, and right-click still opens `Group Layers`. Active layer tools still pick a source sketch on single click, and `ui.selectable_label` retains the single AccessKit button node per row.
-- **Alternatives considered**: Single-click disclosure on a layer label would open or close child lists whenever the user switches the active sketch.
+- **Decision**: Display a single-click bordered disclosure pill button (styled with `theme.rs` tokens and `PointingHand` cursor) on every group or layer with `k >= 1` direct children. Show `egui::Atoms` `("+", k.to_string())` with `"Show contents"` when collapsed, and `"−"` with `"Hide contents"` when open (empty nodes omit the pill). Keep `response.double_clicked()` on group and layer labels as an additional shortcut and mention disclosure in non-empty label hover tooltips.
+- **Rationale**: The `[+k]` and `[−]` pill provides an explicit, chevron-free control that toggles `closed_groups` or `expanded_layers` on one click and leaves `active_layers` and `selected_layers` unchanged. Two text atoms (`"+"` and `k.to_string()`) keep the direct child count discoverable in tests and readable in the row.
+- **Alternatives considered**: Label double-click alone gave zero visual hint that collapsed layers or groups could open.
 
 ## Decision 5: Procedural right-side grab handle (`L5: sketchcraft-ui-egui`)
 

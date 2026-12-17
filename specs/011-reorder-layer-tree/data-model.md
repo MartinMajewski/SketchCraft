@@ -85,4 +85,4 @@ Add transient UI state `layer_drag: Option<layers::LayerDrag>` on `Tab` (not ser
 | `L2` | `Project.ids` | Saved in version 1 JSON. Reorder and reparent operations allocate zero new IDs. |
 | `L5` | `Tab.layer_drag` | Session-only UI state (`Option<LayerDrag>`). Starts `None` on new or opened tabs; cleared on cancel, drop or page change. |
 | `L5` | `Tab.active_layers`, `Tab.selection`, `Tab.selected_layers` | Session-only UI state. `Tab.selected_layers` clears on drag start; `Tab.active_layers` and `Tab.selection` persist across moves. |
-| `L5` | `Tab.expanded_layers`, `Tab.closed_groups` | Session-only UI state. Double-click toggles open or closed state; both sets persist across moves. |
+| `L5` | `Tab.expanded_layers`, `Tab.closed_groups` | Session-only UI state. Single-click `[+k]` / `[−]` pills, thick collapsed bottom-border clicks and label double-clicks update disclosure; both sets persist across moves. |

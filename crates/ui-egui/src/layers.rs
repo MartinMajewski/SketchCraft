@@ -89,24 +89,69 @@ fn left_border_width(depth: usize) -> f32 {
     }
 }
 
-fn collapsed_group_bottom_width(direct_children: usize) -> f32 {
-    THIN_BORDER + direct_children.min(MAX_COLLAPSED_CHILDREN) as f32
+fn collapsed_parent_bottom_width(direct_children: usize) -> f32 {
+    if direct_children == 0 {
+        THIN_BORDER
+    } else {
+        2.0 + direct_children.min(MAX_COLLAPSED_CHILDREN) as f32
+    }
+}
+
+/// Renders the bordered `[+N]` or `[−]` disclosure pill for a non-empty group or layer.
+fn disclosure_pill(ui: &mut egui::Ui, open: bool, count: usize) -> bool {
+    if count == 0 {
+        return false;
+    }
+    let button = if open {
+        egui::Button::new(RichText::new("−").small().strong().color(T.text))
+    } else {
+        let mut atoms = egui::Atoms::new(RichText::new("+").small().strong().color(T.text));
+        atoms.push_right(RichText::new(count.to_string()).small().color(T.text));
+        egui::Button::new(atoms)
+    };
+    let tip = if open {
+        "Hide contents"
+    } else {
+        "Show contents"
+    };
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = egui::vec2(4.0, 1.0);
+        ui.spacing_mut().icon_spacing = 1.0;
+        ui.add(
+            button
+                .frame(true)
+                .fill(T.panel_raised)
+                .stroke(egui::Stroke::new(THIN_BORDER, T.border)),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip)
+        .clicked()
+    })
+    .inner
 }
 
 struct BoxSpec {
     depth: usize,
     bottom_border: f32,
+    bottom_id: egui::Id,
+    dragging: bool,
     grab_id: egui::Id,
     grab_lock: Option<&'static str>,
 }
 
+struct BoxOutcome {
+    rect: egui::Rect,
+    drag_started: bool,
+    bottom_clicked: bool,
+}
+
 /// Draws a full-width rectangular box container with depth-scaled left border,
-/// optional thick bottom border, and a trailing procedural grab area.
-fn row_box<R>(
+/// optional clickable thick bottom border, and a trailing procedural grab area.
+fn row_box(
     ui: &mut egui::Ui,
     spec: BoxSpec,
-    add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> (R, egui::Rect, bool) {
+    add_contents: impl FnOnce(&mut egui::Ui),
+) -> BoxOutcome {
     let left_border = left_border_width(spec.depth);
     let top_border = THIN_BORDER;
     let right_border = THIN_BORDER;
@@ -131,7 +176,7 @@ fn row_box<R>(
             ))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    let inner = child.horizontal(add_contents).inner;
+    child.horizontal(add_contents);
     let content_height = child.min_rect().height().max(ui.spacing().interact_size.y);
     let total_height = top_border + BOX_PAD_Y + content_height + BOX_PAD_Y + bottom_border;
     let (box_rect, _) =
@@ -185,15 +230,43 @@ fn row_box<R>(
         }
     }
 
+    let bottom_rect = egui::Rect::from_min_max(
+        egui::pos2(box_rect.left(), box_rect.bottom() - bottom_border),
+        box_rect.max,
+    );
+    let (bottom_color, bottom_clicked) = if bottom_border > THIN_BORDER {
+        if !spec.dragging {
+            let bottom_resp = ui
+                .interact(bottom_rect, spec.bottom_id, egui::Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Show contents");
+            let color = if bottom_resp.hovered() {
+                T.text
+            } else {
+                T.text_dim
+            };
+            (color, bottom_resp.clicked())
+        } else {
+            (T.text_dim, false)
+        }
+    } else {
+        (T.border, false)
+    };
+    let left_color = if spec.depth >= 1 {
+        T.text_dim
+    } else {
+        T.border
+    };
+
     let painter = ui.painter();
-    // Paint four independent sharp edge strips so left and bottom widths vary per row.
+    // Paint four independent sharp edge strips so left and bottom widths and contrast vary per row.
     painter.rect_filled(
         egui::Rect::from_min_max(
             box_rect.min,
             egui::pos2(box_rect.left() + left_border, box_rect.bottom()),
         ),
         0.0,
-        T.border,
+        left_color,
     );
     painter.rect_filled(
         egui::Rect::from_min_max(
@@ -211,16 +284,13 @@ fn row_box<R>(
         0.0,
         T.border,
     );
-    painter.rect_filled(
-        egui::Rect::from_min_max(
-            egui::pos2(box_rect.left(), box_rect.bottom() - bottom_border),
-            box_rect.max,
-        ),
-        0.0,
-        T.border,
-    );
+    painter.rect_filled(bottom_rect, 0.0, bottom_color);
 
-    (inner, box_rect, drag_started)
+    BoxOutcome {
+        rect: box_rect,
+        drag_started,
+        bottom_clicked,
+    }
 }
 
 /// A glyph toggle. `lock` disables it with the reason as tooltip (FR-070).
@@ -297,6 +367,8 @@ struct Rows<'a> {
     lock: Option<&'static str>,
     /// A layer tool is active: the active layer and the selection stay as they are.
     tool_active: bool,
+    /// True while a grab-area drag is active so collapsed bottom borders do not intercept drops.
+    dragging: bool,
 }
 
 /// What a click or grab in the tree asks for.
@@ -345,11 +417,19 @@ fn layer_ui(
     let path_locked = locked || layer.locked;
     let listed = |e: &sketchcraft_doc::Element| e.link.is_none();
     let count = layer.sketch.elements.iter().filter(|e| listed(e)).count();
-    let (_, layer_rect, layer_grab) = row_box(
+    let is_open = expanded_layers.contains(&layer.id);
+    let bottom_border = if is_open {
+        THIN_BORDER
+    } else {
+        collapsed_parent_bottom_width(count)
+    };
+    let layer_box = row_box(
         ui,
         BoxSpec {
             depth,
-            bottom_border: THIN_BORDER,
+            bottom_border,
+            bottom_id: ui.make_persistent_id(("layer_bottom", layer.id)),
+            dragging: rows.dragging,
             grab_id: ui.make_persistent_id(("layer_grab", layer.id)),
             grab_lock: rows.lock,
         },
@@ -385,6 +465,9 @@ fn layer_ui(
                 (Some(_), Some(why)) => why.as_str(),
                 (Some(_), None) => rows.choose_tip,
                 (None, _) if rows.tool_active => "Stop the active tool first.",
+                (None, _) if count > 0 => {
+                    "Make this the active sketch. Double-click to show or hide contents."
+                }
                 (None, _) => "Make this the active sketch",
             };
             let r = row_label(
@@ -421,12 +504,29 @@ fn layer_ui(
                     _ => {}
                 }
             }
-            ui.label(RichText::new(count.to_string()).small().color(T.text_dim));
+            if count == 0 {
+                ui.label(RichText::new("0").small().color(T.text_dim));
+            } else {
+                if disclosure_pill(ui, is_open, count) {
+                    if is_open {
+                        expanded_layers.remove(&layer.id);
+                    } else {
+                        expanded_layers.insert(layer.id);
+                    }
+                }
+                if is_open {
+                    ui.label(RichText::new(count.to_string()).small().color(T.text_dim));
+                }
+            }
         },
     );
-    if layer_grab {
+    if layer_box.bottom_clicked {
+        expanded_layers.insert(layer.id);
+    }
+    if layer_box.drag_started {
         clicks.drag_start = Some(DragItem::Layer(layer.id));
     }
+    let layer_rect = layer_box.rect;
     let show_children = expanded_layers.contains(&layer.id) && count > 0;
     hits.push(RowHit {
         rect: layer_rect,
@@ -454,11 +554,13 @@ fn layer_ui(
             let elem_grab_lock = rows
                 .lock
                 .or_else(|| (path_locked || e.locked).then_some(LOCKED_SKETCH_TIP));
-            let (_, elem_rect, elem_grab) = row_box(
+            let elem_box = row_box(
                 ui,
                 BoxSpec {
                     depth: depth + 1,
                     bottom_border: THIN_BORDER,
+                    bottom_id: ui.make_persistent_id(("element_bottom", layer.id, e.id)),
+                    dragging: rows.dragging,
                     grab_id: ui.make_persistent_id(("element_grab", layer.id, e.id)),
                     grab_lock: elem_grab_lock,
                 },
@@ -482,9 +584,10 @@ fn layer_ui(
                     ui.label(RichText::new(kind).small().color(T.text_dim));
                 },
             );
-            if elem_grab {
+            if elem_box.drag_started {
                 clicks.drag_start = Some(DragItem::Element(elem_ref));
             }
+            let elem_rect = elem_box.rect;
             hits.push(RowHit {
                 rect: elem_rect,
                 depth: depth + 1,
@@ -546,17 +649,20 @@ fn nodes_ui(
             }
             LayerNode::Group(g) => {
                 let is_open = !closed_groups.contains(&g.id);
+                let child_count = g.children.len();
                 let bottom_border = if is_open {
                     THIN_BORDER
                 } else {
-                    collapsed_group_bottom_width(g.children.len())
+                    collapsed_parent_bottom_width(child_count)
                 };
                 let underline = !is_open && rows.underline.is_some_and(|u| holds(&g.children, u));
-                let (_, group_rect, group_grab) = row_box(
+                let group_box = row_box(
                     ui,
                     BoxSpec {
                         depth,
                         bottom_border,
+                        bottom_id: ui.make_persistent_id(("group_bottom", g.id)),
+                        dragging: rows.dragging,
                         grab_id: ui.make_persistent_id(("group_grab", g.id)),
                         grab_lock: rows.lock,
                     },
@@ -574,7 +680,14 @@ fn nodes_ui(
                         if underline {
                             name = name.underline();
                         }
-                        let r = row_label(ui, false, Role::Group, name, None);
+                        let mut r = row_label(ui, false, Role::Group, name, None);
+                        if child_count > 0 && rows.choose.is_none() {
+                            r = r.on_hover_text(if is_open {
+                                "Double-click to hide contents"
+                            } else {
+                                "Double-click to show contents"
+                            });
+                        }
                         let command = ui.input(|input| input.modifiers.command);
                         if r.double_clicked()
                             && !command
@@ -583,11 +696,22 @@ fn nodes_ui(
                         {
                             closed_groups.insert(g.id);
                         }
+                        if disclosure_pill(ui, is_open, child_count) {
+                            if is_open {
+                                closed_groups.insert(g.id);
+                            } else {
+                                closed_groups.remove(&g.id);
+                            }
+                        }
                     },
                 );
-                if group_grab {
+                if group_box.bottom_clicked {
+                    closed_groups.remove(&g.id);
+                }
+                if group_box.drag_started {
                     clicks.drag_start = Some(DragItem::Group(g.id));
                 }
+                let group_rect = group_box.rect;
                 let open_now = !closed_groups.contains(&g.id);
                 let show_children = open_now && !g.children.is_empty();
                 hits.push(RowHit {
@@ -1032,6 +1156,7 @@ pub fn show(
         source: chosen,
         lock,
         tool_active: blocked.is_some(),
+        dragging: layer_drag.is_some(),
     };
     let mut clicks = Clicks::default();
     let mut hits = Vec::new();
@@ -1283,42 +1408,56 @@ mod tests {
                 .unwrap_or_else(|| panic!("Missing box container for {label}"))
         }
 
-        fn row_left_border_width(&self, label: &str) -> f32 {
+        fn row_left_border(&self, label: &str) -> (f32, egui::Color32) {
             let box_rect = self.row_box_rect(label);
             self.output
                 .shapes
                 .iter()
                 .find_map(|entry| match &entry.shape {
                     egui::Shape::Rect(rect)
-                        if rect.fill == T.border
+                        if [T.border, T.text_dim, T.text].contains(&rect.fill)
                             && (rect.rect.left() - box_rect.left()).abs() < 0.01
                             && (rect.rect.top() - box_rect.top()).abs() < 0.01
                             && (rect.rect.bottom() - box_rect.bottom()).abs() < 0.01 =>
                     {
-                        Some(rect.rect.width())
+                        Some((rect.rect.width(), rect.fill))
                     }
                     _ => None,
                 })
                 .unwrap_or_else(|| panic!("Missing left border for {label}"))
         }
 
-        fn row_bottom_border_height(&self, label: &str) -> f32 {
+        fn row_left_border_width(&self, label: &str) -> f32 {
+            self.row_left_border(label).0
+        }
+
+        fn row_bottom_border(&self, label: &str) -> (f32, egui::Color32) {
             let box_rect = self.row_box_rect(label);
             self.output
                 .shapes
                 .iter()
                 .find_map(|entry| match &entry.shape {
                     egui::Shape::Rect(rect)
-                        if rect.fill == T.border
+                        if [T.border, T.text_dim, T.text].contains(&rect.fill)
                             && (rect.rect.left() - box_rect.left()).abs() < 0.01
                             && (rect.rect.right() - box_rect.right()).abs() < 0.01
                             && (rect.rect.bottom() - box_rect.bottom()).abs() < 0.01 =>
                     {
-                        Some(rect.rect.height())
+                        Some((rect.rect.height(), rect.fill))
                     }
                     _ => None,
                 })
                 .unwrap_or_else(|| panic!("Missing bottom border for {label}"))
+        }
+
+        fn row_bottom_border_height(&self, label: &str) -> f32 {
+            self.row_bottom_border(label).0
+        }
+
+        fn bottom_border_pos(&self, label: &str) -> egui::Pos2 {
+            let box_rect = self.row_box_rect(label);
+            let height = self.row_bottom_border_height(label);
+            egui::pos2(box_rect.center().x, box_rect.bottom() - height / 2.0)
         }
 
         fn grab_pos(&self, label: &str) -> egui::Pos2 {
@@ -2196,8 +2335,17 @@ mod tests {
                 (rect.right() - first_box.right()).abs() < 0.01,
                 "{label} right mismatch"
             );
-            assert_eq!(panel.row_left_border_width(label), expected_left, "{label}");
-            assert_eq!(panel.row_bottom_border_height(label), 1.0, "{label}");
+            let expected_color = if expected_left > THIN_BORDER {
+                T.text_dim
+            } else {
+                T.border
+            };
+            assert_eq!(
+                panel.row_left_border(label),
+                (expected_left, expected_color),
+                "{label}"
+            );
+            assert_eq!(panel.row_bottom_border(label), (1.0, T.border), "{label}");
         }
     }
 
@@ -2264,16 +2412,19 @@ mod tests {
         }
         panel.refresh();
 
-        assert_eq!(panel.row_bottom_border_height("Empty Group"), 1.0);
-        assert_eq!(panel.row_bottom_border_height("One Child"), 2.0);
-        assert_eq!(panel.row_bottom_border_height("Three Children"), 4.0);
-        assert_eq!(panel.row_bottom_border_height("Eight Children"), 9.0);
-        assert_eq!(panel.row_bottom_border_height("Ten Children"), 9.0);
-        assert_eq!(panel.row_bottom_border_height("Layer 1"), 1.0);
+        assert_eq!(panel.row_bottom_border("Empty Group"), (1.0, T.border));
+        assert_eq!(panel.row_bottom_border("One Child"), (3.0, T.text_dim));
+        assert_eq!(panel.row_bottom_border("Three Children"), (5.0, T.text_dim));
+        assert_eq!(
+            panel.row_bottom_border("Eight Children"),
+            (10.0, T.text_dim)
+        );
+        assert_eq!(panel.row_bottom_border("Ten Children"), (10.0, T.text_dim));
+        assert_eq!(panel.row_bottom_border("Layer 1"), (6.0, T.text_dim));
 
         // Opening a collapsed group returns its bottom border to the thin 1.0 pt width.
         panel.double_click(panel.pos("Three Children"));
-        assert_eq!(panel.row_bottom_border_height("Three Children"), 1.0);
+        assert_eq!(panel.row_bottom_border("Three Children"), (1.0, T.border));
     }
 
     #[test]
@@ -2514,9 +2665,9 @@ mod tests {
         assert!(panel.tab.active_layers.is_empty());
         assert_eq!(panel.tab.active_layer(), Some(source_id));
 
-        // Collapse Closed Group: 1 direct child -> bottom border = 2.0 pt.
+        // Collapse Closed Group: 1 direct child -> bottom border = 3.0 pt.
         panel.double_click(panel.pos("Closed Group"));
-        assert_eq!(panel.row_bottom_border_height("Closed Group"), 2.0);
+        assert_eq!(panel.row_bottom_border_height("Closed Group"), 3.0);
 
         // Drag Source into Closed Group (middle zone) while drifting horizontally past panel edge.
         let group_y = panel.row_box_rect("Closed Group").center().y;
@@ -2526,8 +2677,8 @@ mod tests {
         assert!(panel.preview_bar().is_some());
         panel.drag_end(drifted);
 
-        // Collapsed group bottom border updates at once from 2.0 to 3.0 pt (2 direct children).
-        assert_eq!(panel.row_bottom_border_height("Closed Group"), 3.0);
+        // Collapsed group bottom border updates at once from 3.0 to 4.0 pt (2 direct children).
+        assert_eq!(panel.row_bottom_border_height("Closed Group"), 4.0);
         // Fallback active sketch (Source) stays active even though root order changed.
         assert_eq!(panel.tab.active_layer(), Some(source_id));
         panel.tab.project.pages[0].refresh_projections();
@@ -2722,5 +2873,89 @@ mod tests {
         panel.drag_end(root_top);
         assert_eq!(panel.row_left_border_width("Main Sketch"), 1.0);
         panel.tab.project.validate().unwrap();
+    }
+
+    #[test]
+    fn collapsed_layers_pills_and_bottom_border_clicks_toggle_disclosure() {
+        let mut panel = Panel::new(sketchcraft_doc::Project::sample("Mounting plate"));
+        let outline = panel.layer("Outline");
+        let construction = panel.layer("Construction");
+
+        // Zero chevrons anywhere.
+        assert_eq!(panel.labels("▸").count(), 0);
+        assert_eq!(panel.labels("▾").count(), 0);
+
+        // Collapsed non-empty layers show high-contrast child-scaled bottom borders and [+N] pills.
+        assert_eq!(panel.row_bottom_border("Construction"), (4.0, T.text_dim));
+        assert_eq!(panel.row_bottom_border("Holes"), (6.0, T.text_dim));
+        assert_eq!(panel.row_bottom_border("Outline"), (7.0, T.text_dim));
+        panel.control("Construction", "+");
+        panel.control("Construction", "2");
+        panel.control("Holes", "+");
+        panel.control("Holes", "4");
+        panel.control("Outline", "+");
+        panel.control("Outline", "5");
+
+        // Preserve active sketch and multi-layer selection across pill and bottom-border clicks.
+        panel.press(panel.pos("Outline"));
+        panel.click(panel.pos("Construction"), egui::Modifiers::COMMAND);
+        let expected_selected = BTreeSet::from([outline, construction]);
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.selected_layers, expected_selected);
+
+        // Single-click [+4] pill opens Holes without changing active layer or selection.
+        panel.press(panel.control("Holes", "+"));
+        assert_eq!(panel.labels("Hole A").count(), 1);
+        assert_eq!(panel.row_bottom_border("Holes"), (1.0, T.border));
+        panel.control("Holes", "−");
+        panel.control("Holes", "4");
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.selected_layers, expected_selected);
+
+        // Single-click [−] pill collapses Holes again.
+        panel.press(panel.control("Holes", "−"));
+        assert_eq!(panel.labels("Hole A").count(), 0);
+        assert_eq!(panel.row_bottom_border("Holes"), (6.0, T.text_dim));
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.selected_layers, expected_selected);
+
+        // Hover and single-click the thick bottom border of collapsed Holes.
+        let holes_bottom = panel.bottom_border_pos("Holes");
+        panel.hover(holes_bottom);
+        assert_eq!(
+            panel.output.platform_output.cursor_icon,
+            egui::CursorIcon::PointingHand
+        );
+        assert_eq!(panel.row_bottom_border("Holes"), (6.0, T.text));
+        assert_eq!(panel.labels("Show contents").count(), 1);
+        panel.press(holes_bottom);
+        assert_eq!(panel.labels("Hole A").count(), 1);
+        assert_eq!(panel.row_bottom_border("Holes"), (1.0, T.border));
+        assert_eq!(panel.tab.active_layer(), Some(outline));
+        assert_eq!(panel.tab.selected_layers, expected_selected);
+
+        // Test group pill and thick bottom border clicks on Structure sample.
+        let mut showcase = Panel::new(sketchcraft_doc::Project::showcase("Structure sample"));
+        let active = showcase.tab.active_layer();
+        assert_eq!(showcase.labels("Centre lines").count(), 1);
+        showcase.press(showcase.control("Reference", "−"));
+        assert_eq!(showcase.labels("Centre lines").count(), 0);
+        assert_eq!(showcase.row_bottom_border("Reference"), (3.0, T.text_dim));
+        showcase.control("Reference", "+");
+        showcase.control("Reference", "1");
+        assert_eq!(showcase.tab.active_layer(), active);
+
+        // Single-click thick bottom border opens the collapsed group.
+        showcase.press(showcase.bottom_border_pos("Reference"));
+        assert_eq!(showcase.labels("Centre lines").count(), 1);
+        assert_eq!(showcase.row_bottom_border("Reference"), (1.0, T.border));
+        assert_eq!(showcase.tab.active_layer(), active);
+
+        // Collapse again and re-open with the [+1] pill.
+        showcase.press(showcase.control("Reference", "−"));
+        assert_eq!(showcase.labels("Centre lines").count(), 0);
+        showcase.press(showcase.control("Reference", "+"));
+        assert_eq!(showcase.labels("Centre lines").count(), 1);
+        assert_eq!(showcase.tab.active_layer(), active);
     }
 }

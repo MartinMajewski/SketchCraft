@@ -1,12 +1,12 @@
 # Implementation Plan: Reorder Layer Tree Items
 
-**Branch**: `011-reorder-layer-tree` | **Date**: 2026-12-16 | **Spec**: [spec.md](spec.md) (approved 2026-12-16) | **Plan Approval**: The user approved this plan on 2026-12-16.
+**Branch**: `011-reorder-layer-tree` | **Date**: 2026-12-17 | **Spec**: [spec.md](spec.md) (approved 2026-12-16, refined 2026-12-17) | **Plan Approval**: Approved on 2026-12-16 and 2026-12-17.
 
 **Input**: Feature specification from `specs/011-reorder-layer-tree/spec.md`
 
 ## Summary
 
-Replace tree connector lines and chevrons in the Layers panel with full-width rectangular box containers. Each box container shows hierarchy depth in its left border (`d * 4.0` points for `d >= 1`) and collapsed group child counts in its bottom border (`1.0 + min(direct_children, 8)` points). A double-click on a group or layer label toggles disclosure. A right-side grab area starts single-item drag moves for groups, layers and intra-sketch geometry items. Implement atomic reorder methods in `sketchcraft-sketch` (L1) and `sketchcraft-doc` (L2), and verify version 1 JSON persistence in `sketchcraft-io` (L3). Drive hit zones, the preview bar, `Esc` cancel and immediate canvas repaint in `sketchcraft-ui-egui` (L5).
+Replace tree connector lines and chevrons in the Layers panel with full-width rectangular box containers. Each box shows hierarchy depth in its `T.text_dim` left border (`d * 4.0` points for `d >= 1`). Collapsed groups and layers (`k >= 1`) show a clickable `T.text_dim` bottom border (`2.0 + min(k, 8)` pt) and a `[+k]` / `[−]` pill button. Label double-click also toggles disclosure, and a right-side grab area starts single-item drag moves for groups, layers and intra-sketch geometry. Implement atomic reorder methods in `sketchcraft-sketch` (L1) and `sketchcraft-doc` (L2), and verify version 1 JSON persistence in `sketchcraft-io` (L3). Drive hit zones, the preview bar, `Esc` cancel and immediate canvas repaint in `sketchcraft-ui-egui` (L5).
 
 ## Technical Context
 
@@ -35,7 +35,7 @@ Replace tree connector lines and chevrons in the Layers panel with full-width re
 | Principle | Pre-research and post-design evaluation |
 |---|---|
 | I. Precision Is the Product | **Pass**. Model coordinates stay exact in `f64` millimetres. Tree and sketch moves reorder intact nodes and elements without coordinate or constraint changes; screen pixels only select drop slots. |
-| II. Spec Before Code | **Pass**. The user approved [spec.md](spec.md) and this plan on 2026-12-16 before task generation and code changes. |
+| II. Spec Before Code | **Pass**. The user approved [spec.md](spec.md) and this plan on 2026-12-16 and approved the 2026-12-17 border and pill refinement before code updates. |
 | III. Layered Workspace | **Pass**. Dependencies stay downward only. L1 (`sketchcraft-sketch`) owns intra-sketch reorder, L2 (`sketchcraft-doc`) owns `Page` node moves, L3 (`sketchcraft-io`) tests JSON round-trips, and L5 (`sketchcraft-ui-egui`) owns UI state. |
 | IV. Never Crash | **Pass**. Both `Sketch::reorder_element` and `Page::move_node` validate all preconditions on immutable borrows before mutation and return `Result<bool, SketchError>`. Refused or cancelled drags leave the document unchanged. |
 | V. Tested Logic, Lean Code | **Pass**. L1, L2, L3 and L5 each receive focused unit tests. The design adds zero new crates, format versions or speculative wrappers. |
@@ -92,6 +92,6 @@ apps/
 ## Delivery Sequence
 
 1. **L1 and L2 model operations**: Implement and unit-test `Sketch::reorder_element` in `crates/sketch/src/model.rs` and `Page::can_move_node` plus `Page::move_node` in `crates/doc/src/lib.rs`. Add version 1 save and open round-trip tests in `crates/io/src/lib.rs`.
-2. **L5 box containers and double-click disclosure (US1)**: Replace tree indent lines and chevrons in `crates/ui-egui/src/layers.rs` with full-width rectangular boxes, depth-scaled left borders and child-scaled collapsed bottom borders. Display listed elements in reverse order, draw procedural grab areas, add double-click disclosure and migrate prior `layers.rs` disclosure tests.
+2. **L5 box containers, borders and disclosure controls (US1)**: Replace tree lines and chevrons in `crates/ui-egui/src/layers.rs` with full-width boxes, `T.text_dim` depth borders and `2.0 + min(k, 8)` pt clickable collapsed bottom borders. Add single-click `[+k]` / `[−]` bordered disclosure pills, keep double-click label disclosure, list elements in reverse order and draw procedural grab areas.
 3. **L5 drag moves, preview bar and guards (US2, US3, US4)**: Add `Tab.layer_drag`, target slot and depth resolution, the horizontal `T.accent` preview bar and `Esc` cancel priority in `crates/ui-egui/src/lib.rs`. Enforce tool and lock guards, preserve the active sketch, trigger immediate canvas repaint and add headless drag unit tests.
-4. **Verification**: Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and the desktop walkthrough in [quickstart.md](quickstart.md).
+4. **Verification**: Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and the `Mounting plate` plus `Structure sample` desktop checks in [quickstart.md](quickstart.md).
