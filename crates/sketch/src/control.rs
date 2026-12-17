@@ -106,7 +106,12 @@ impl Sketch {
     /// The ids of the sketch points that a drag of `key` moves. Each arc that uses the grabbed
     /// point moves its own points too (research Decision 4). Error if the key is not in the
     /// control point set of the shape.
-    fn moved_points(&self, shape: &Shape, key: ControlKey) -> Result<Vec<Id>, SketchError> {
+    fn moved_points(
+        &self,
+        element: Id,
+        shape: &Shape,
+        key: ControlKey,
+    ) -> Result<Vec<Id>, SketchError> {
         match (shape, key) {
             (_, ControlKey::Point(p)) if shape.points().contains(&p) => {
                 let mut ids = vec![p];
@@ -116,6 +121,8 @@ impl Sketch {
                             ids.extend([start, end]);
                         } else if start == p {
                             ids.push(end);
+                        } else if end == p && e.id != element {
+                            ids.push(start);
                         }
                     }
                 }
@@ -137,7 +144,7 @@ impl Sketch {
         if e.link.is_some() {
             return Err(SketchError::ReadOnly(element));
         }
-        let moved = self.moved_points(&e.shape, key)?;
+        let moved = self.moved_points(element, &e.shape, key)?;
         for &id in &moved {
             let p = self.point(id).ok_or(SketchError::NotFound(id))?;
             if p.link.is_some() {
@@ -232,7 +239,7 @@ impl Sketch {
                 }
                 let old = pos(self, p)?;
                 moves.push((p, dest));
-                // Each arc that uses the point keeps its end on its own circle (FR-019).
+                // Each other arc that uses the point stays joined (FR-019).
                 for e in &self.elements {
                     let Shape::Arc { center, start, end } = e.shape else {
                         continue;
@@ -248,6 +255,11 @@ impl Sketch {
                         let u = unit(sub(pos(self, end)?, c)).ok_or(ARC_AT_CENTRE)?;
                         let r = c.distance(dest);
                         moves.push((end, Point::new(c.x + r * u.x, c.y + r * u.y)));
+                    } else if end == p && e.id != element {
+                        // The end follows the drag. The start keeps its ray at the new radius.
+                        let u = unit(sub(pos(self, start)?, c)).ok_or(ARC_AT_CENTRE)?;
+                        let r = c.distance(dest);
+                        moves.push((start, Point::new(c.x + r * u.x, c.y + r * u.y)));
                     }
                 }
             }

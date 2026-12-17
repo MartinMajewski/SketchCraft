@@ -383,4 +383,30 @@ mod tests {
         let arc_end = s.control_points(fillet.element)[2].pos;
         assert!(s.control_points(top.element)[0].pos.distance(arc_end) < 1e-9);
     }
+
+    #[test]
+    fn mounting_plate_top_edge_drag_keeps_the_fillet_joined() {
+        let mut page = Project::sample("Test").pages[0].clone();
+        let (right, fillet, top) = (
+            by_name(&page, "Right edge"),
+            by_name(&page, "Corner fillet"),
+            by_name(&page, "Top edge"),
+        );
+        // The start of the top edge is the end of the fillet.
+        let key = page
+            .layer(top.layer)
+            .unwrap()
+            .sketch
+            .control_points(top.element)[0]
+            .key;
+        page.drag_control(top, key, Point::new(222.0, 170.0))
+            .unwrap();
+        let s = &page.layer(top.layer).unwrap().sketch;
+        let arc = s.control_points(fillet.element);
+        assert!(s.control_points(top.element)[0].pos.distance(arc[2].pos) < 1e-9);
+        assert!(s.control_points(right.element)[1].pos.distance(arc[1].pos) < 1e-9);
+        let mut moved = Project::sample("Test");
+        moved.pages[0] = page;
+        moved.validate().unwrap();
+    }
 }

@@ -8,7 +8,7 @@ Date: 2026-12-17. Branch: `012-geometry-control-points`.
 |---|---|
 | `cargo fmt --all` | No change |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass, no warnings |
-| `cargo test --workspace` | Pass, 210 tests, 0 failed |
+| `cargo test --workspace` | Pass, 211 tests, 0 failed |
 
 ## Test count
 
@@ -16,12 +16,12 @@ Date: 2026-12-17. Branch: `012-geometry-control-points`.
 |---|---|
 | `sketchcraft-geom` | 3 |
 | `sketchcraft-sketch` | 24 |
-| `sketchcraft-doc` | 40 |
+| `sketchcraft-doc` | 41 |
 | `sketchcraft-io` | 15 |
 | `sketchcraft-ui-egui` | 128 |
-| Total | 210 |
+| Total | 211 |
 
-The baseline at commit `f03d800` was 179 tests. The feature adds 31 tests.
+The baseline at commit `f03d800` was 179 tests. The feature adds 32 tests.
 
 `Cargo.lock` did not change. `FORMAT_VERSION` stays 1.
 

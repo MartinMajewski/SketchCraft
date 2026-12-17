@@ -43,7 +43,7 @@ Both types derive `Clone`, `Copy`, `Debug` and `PartialEq`. `ControlKey` also de
 2. Find the element. If it is not in the sketch, return `SketchError::NotFound(element)`.
 3. If the element has `link.is_some()`, return `SketchError::ReadOnly(element)`.
 4. If the key is not in the control point set of the element, return `SketchError::BadValue("The control point is not part of this element.")`.
-5. Calculate `moves: Vec<(Id, Point)>` and `shape: Option<Shape>` with the rules of research Decision 4. Apply the arc rules for each arc that uses the grabbed point, not only for the grabbed element.
+5. Calculate `moves: Vec<(Id, Point)>` and `shape: Option<Shape>` with the rules of research Decision 4. Apply the arc rules for each arc that uses the grabbed point, not only for the grabbed element. This includes the arc whose end is the grabbed point, if the grabbed element is not that arc.
 6. Collect the affected elements: the grabbed element and each element whose `Shape::points` contains a moved id.
 7. If an affected element is locked, return `SketchError::BadValue("A locked element uses this point.")`.
 8. Resolve each affected element with the new positions and the new shape. Check the rules of research Decision 3.
