@@ -8,7 +8,7 @@ Date: 2026-12-17. Branch: `012-geometry-control-points`.
 |---|---|
 | `cargo fmt --all` | No change |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass, no warnings |
-| `cargo test --workspace` | Pass, 211 tests, 0 failed |
+| `cargo test --workspace` | Pass, 213 tests, 0 failed |
 
 ## Test count
 
@@ -18,10 +18,10 @@ Date: 2026-12-17. Branch: `012-geometry-control-points`.
 | `sketchcraft-sketch` | 24 |
 | `sketchcraft-doc` | 41 |
 | `sketchcraft-io` | 15 |
-| `sketchcraft-ui-egui` | 128 |
-| Total | 211 |
+| `sketchcraft-ui-egui` | 130 |
+| Total | 213 |
 
-The baseline at commit `f03d800` was 179 tests. The feature adds 32 tests.
+The baseline at commit `f03d800` was 179 tests. The feature adds 34 tests.
 
 `Cargo.lock` did not change. `FORMAT_VERSION` stays 1.
 
@@ -76,6 +76,11 @@ Known limits, not fixed:
 - L4: the canvas calls `collect` two times for each frame, and `Page::control_editable` scans for each control point. Select all of 1 000 elements can be slow. SC-004 has no test.
 - L5: test gaps: FR-007 (draw order), FR-009 (hollow look drawn), FR-011 for a card and a modal window, FR-015 curve priority at a line vertex, FR-017 dimension label during a drag, SC-004 (1 000 elements).
 
+## Lock symbol amendment (T021 to T025)
+
+The tests `lock_symbol_shows_beside_the_pointer_over_non_editable_control_points` and `construction_line_on_an_unlocked_layer_drags` are new. The first test failed before `CursorDisplay::paint_lock` and passes now. The gates pass.
+
 ## Not done yet
 
+- T026: the desktop check and the screenshot of the lock symbol.
 - T020: the status line of `spec.md` after the merge into `main`.

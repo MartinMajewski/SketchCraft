@@ -924,10 +924,17 @@ impl eframe::App for SketchApp {
         if !canvas_blocked
             && !control_open
             && let Some(cursor) = cursor
-            && let Some(command) = self.cursor_command()
-            && let Some(command) = self.ribbon.ws().find(command)
         {
-            cursor.paint(command, &[ribbon, workspace, layers, properties, strip]);
+            let cards = [ribbon, workspace, layers, properties, strip];
+            if let Some(command) = self
+                .cursor_command()
+                .and_then(|command| self.ribbon.ws().find(command))
+            {
+                cursor.paint(command, &cards);
+            } else if self.cursor_command().is_none() {
+                // The lock badge of a non-editable control point (FR-014).
+                cursor.paint_lock(&cards);
+            }
         }
         let tab = &mut self.tabs[self.active];
         // After all panels: the next frame shows the source and its projections together

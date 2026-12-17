@@ -290,11 +290,37 @@ pub struct CursorDisplay {
     bounds: Rect,
     hover: Pos2,
     line: Option<Pos2>,
+    /// The pointer is over a non-editable control point (FR-014).
+    locked: bool,
 }
 
 const CROSS_ARM: f32 = 6.0;
 
 impl CursorDisplay {
+    /// The lock badge beside the standard pointer (FR-014).
+    /// It uses the placement of the tool badge. If no position fits, only the badge is omitted.
+    pub fn paint_lock(&self, cards: &[Rect]) {
+        if !self.locked
+            || !self.bounds.contains(self.hover)
+            || cards.iter().any(|card| card.contains(self.hover))
+        {
+            return;
+        }
+        let galley =
+            self.painter
+                .layout_no_wrap("🔒".to_owned(), FontId::proportional(14.0), T.text);
+        let padding = vec2(3.0, 2.0);
+        if let Some(badge) = icon_rect(
+            self.bounds,
+            self.hover,
+            galley.size() + 2.0 * padding,
+            cards,
+        ) {
+            self.painter.rect_filled(badge, 3, T.panel);
+            self.painter.galley(badge.min + padding, galley, T.text);
+        }
+    }
+
     pub fn paint(&self, command: &Command, cards: &[Rect]) {
         let centre = if command.label == crate::line_tool::LINE {
             self.line
@@ -518,11 +544,13 @@ pub fn show(
     let was_press = tab.control_press;
     let mut hot = None;
     let mut hover_editable = false;
+    let mut hover_locked = false;
     if let Some(a) = active.filter(|_| !tool_input && !menu_open) {
         let shown = control::collect(page, &tab.selection, a);
         let under = hover
             .and_then(|h| control::hit(&shown, |p| cam.to_screen(p), h))
             .map(|i| shown[i]);
+        hover_locked = under.is_some_and(|s| !s.editable);
         if let Some(s) = under.filter(|s| s.editable) {
             hover_editable = true;
             hot = Some((s.target, s.cp.key));
@@ -686,6 +714,7 @@ pub fn show(
         bounds: rect.intersect(painter.clip_rect()),
         hover,
         line: view.cursor_mm.map(|p| cam.to_screen(p)),
+        locked: hover_locked,
     });
     // shortcut: a drag back to the start can differ in the last bit for a polygon or an arc, compare with a tolerance when this shows as a false change.
     // A release commits the drag. The page keeps its last state: one project change, or no
@@ -968,6 +997,7 @@ pub(crate) mod tests {
                         bounds,
                         hover: centre,
                         line: Some(centre),
+                        locked: false,
                     };
                     display.paint(command, cards);
                     let texture = icons::Role::Line.texture(&ctx).unwrap();
@@ -1350,51 +1380,60 @@ pub(crate) mod tests {
         assert_eq!(fixture.tab.project, committed);
     }
 
+    const NON_EDITABLE: [&str; 4] = [
+        "locked element",
+        "locked layer",
+        "locked group",
+        "projected line",
+    ];
+
+    /// A fixture with the selected line of `shapes_tab` made non-editable in one of the 4 cases of
+    /// FR-024, and the screen position of its first vertex.
+    fn non_editable_case(case: &str) -> (CanvasTest, Pos2) {
+        use sketchcraft_doc::{Group, Layer, LayerNode};
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        let r = fixture.tab.selection[0];
+        let project = &mut fixture.tab.project;
+        let page = &mut project.pages[0];
+        match case {
+            "locked element" => {
+                let layer = page.layer_mut(r.layer).unwrap();
+                layer.sketch.element_mut(r.element).unwrap().locked = true;
+            }
+            "locked layer" => page.layer_mut(r.layer).unwrap().locked = true,
+            "locked group" => {
+                let children = std::mem::take(&mut page.layers);
+                page.layers = vec![LayerNode::Group(Group {
+                    id: project.ids.fresh(),
+                    name: "Group".into(),
+                    visible: true,
+                    locked: true,
+                    children,
+                })];
+            }
+            _ => {
+                let other = Layer::new(&mut project.ids, "B");
+                let target = other.id;
+                page.layers.push(LayerNode::Layer(other));
+                page.project(&mut project.ids, target, r.layer, Ref::Element(r.element))
+                    .unwrap();
+                let projected = page.layer(target).unwrap().sketch.elements[0].id;
+                let id = page.id;
+                fixture.tab.active_layers.insert(id, target);
+                fixture.tab.selection = vec![sketchcraft_doc::ElementRef {
+                    layer: target,
+                    element: projected,
+                }];
+            }
+        }
+        fixture.tab.saved = fixture.tab.project.clone();
+        (fixture, vertex)
+    }
+
     #[test]
     fn non_editable_control_points_refuse_the_drag() {
-        use sketchcraft_doc::{Group, Layer, LayerNode};
-        for case in [
-            "locked element",
-            "locked layer",
-            "locked group",
-            "projected line",
-        ] {
-            let (mut fixture, vertex) = CanvasTest::with_selected_line();
-            let r = fixture.tab.selection[0];
-            let project = &mut fixture.tab.project;
-            let page = &mut project.pages[0];
-            match case {
-                "locked element" => {
-                    let layer = page.layer_mut(r.layer).unwrap();
-                    layer.sketch.element_mut(r.element).unwrap().locked = true;
-                }
-                "locked layer" => page.layer_mut(r.layer).unwrap().locked = true,
-                "locked group" => {
-                    let children = std::mem::take(&mut page.layers);
-                    page.layers = vec![LayerNode::Group(Group {
-                        id: project.ids.fresh(),
-                        name: "Group".into(),
-                        visible: true,
-                        locked: true,
-                        children,
-                    })];
-                }
-                _ => {
-                    let other = Layer::new(&mut project.ids, "B");
-                    let target = other.id;
-                    page.layers.push(LayerNode::Layer(other));
-                    page.project(&mut project.ids, target, r.layer, Ref::Element(r.element))
-                        .unwrap();
-                    let projected = page.layer(target).unwrap().sketch.elements[0].id;
-                    let id = page.id;
-                    fixture.tab.active_layers.insert(id, target);
-                    fixture.tab.selection = vec![sketchcraft_doc::ElementRef {
-                        layer: target,
-                        element: projected,
-                    }];
-                }
-            }
-            fixture.tab.saved = fixture.tab.project.clone();
+        for case in NON_EDITABLE {
+            let (mut fixture, vertex) = non_editable_case(case);
             let before = fixture.tab.project.clone();
             fixture.frame(vec![Event::PointerMoved(vertex)], false);
             assert_eq!(fixture.cursor, egui::CursorIcon::Default, "{case}");
@@ -1407,6 +1446,67 @@ pub(crate) mod tests {
             assert_eq!(fixture.tab.project, before, "{case}");
             assert!(!fixture.tab.changed(), "{case}");
         }
+    }
+
+    /// The rectangle of the card of the fixture.
+    const CARD: Rect = Rect {
+        min: pos2(20.0, 20.0),
+        max: pos2(110.0, 100.0),
+    };
+
+    #[test]
+    fn lock_symbol_shows_beside_the_pointer_over_non_editable_control_points() {
+        let canvas = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0));
+        for case in NON_EDITABLE {
+            let (mut fixture, vertex) = non_editable_case(case);
+            fixture.frame(vec![Event::PointerMoved(vertex)], false);
+            assert_eq!(fixture.cursor, egui::CursorIcon::Default, "{case}");
+            assert_eq!(fixture.badges.len(), 1, "{case}");
+            // The badge stays clear of the pointer, inside the canvas and clear of the card.
+            assert!(canvas.contains_rect(fixture.badges[0]), "{case}");
+            assert!(!fixture.badges[0].intersects(CARD), "{case}");
+            // The symbol goes away with the pointer.
+            fixture.frame(vec![Event::PointerMoved(vertex + vec2(60.0, 60.0))], false);
+            assert!(fixture.badges.is_empty(), "{case}");
+
+            // At the right edge of the canvas and beside the card.
+            for at in [pos2(596.0, 200.0), pos2(122.0, 60.0)] {
+                let z = fixture.tab.view.zoom;
+                let (x, y) = (20.0, 100.0);
+                fixture.tab.view.center = pos2(x - (at.x - 300.0) / z, y - (200.0 - at.y) / z);
+                fixture.frame(vec![Event::PointerMoved(at)], false);
+                assert_eq!(fixture.badges.len(), 1, "{case} at {at:?}");
+                assert!(canvas.contains_rect(fixture.badges[0]), "{case} at {at:?}");
+                assert!(!fixture.badges[0].intersects(CARD), "{case} at {at:?}");
+            }
+        }
+        // No symbol over an editable control point or over empty canvas.
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        for at in [vertex, vertex + vec2(60.0, 60.0)] {
+            fixture.frame(vec![Event::PointerMoved(at)], false);
+            assert!(fixture.badges.is_empty(), "{at:?}");
+        }
+    }
+
+    #[test]
+    fn construction_line_on_an_unlocked_layer_drags() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        let r = fixture.tab.selection[0];
+        let layer = fixture.tab.project.pages[0].layer_mut(r.layer).unwrap();
+        layer
+            .sketch
+            .element_mut(r.element)
+            .unwrap()
+            .style
+            .construction = true;
+        fixture.tab.saved = fixture.tab.project.clone();
+        fixture.frame(vec![Event::PointerMoved(vertex)], false);
+        assert_eq!(fixture.cursor, egui::CursorIcon::Grab);
+        assert!(fixture.badges.is_empty());
+        fixture.press(vertex, PointerButton::Primary, false);
+        let to = fixture.screen(35.0, 70.0);
+        fixture.frame(vec![Event::PointerMoved(to)], false);
+        assert!(near(fixture.line_points()[0], Point::new(35.0, 70.0)));
     }
 
     #[test]
@@ -1453,6 +1553,8 @@ pub(crate) mod tests {
         dots: Vec<f32>,
         /// The number of hover look dots of the last frame.
         hot_dots: usize,
+        /// The lock badge rectangles of the last frame.
+        badges: Vec<Rect>,
     }
 
     impl CanvasTest {
@@ -1477,6 +1579,7 @@ pub(crate) mod tests {
                 project: None,
                 dots: Vec::new(),
                 hot_dots: 0,
+                badges: Vec::new(),
             };
             fixture.frame(Vec::new(), false);
             fixture.frame(Vec::new(), false);
@@ -1512,6 +1615,10 @@ pub(crate) mod tests {
                     );
                     out = actions;
                     self.line_anchor = display.as_ref().and_then(|d| d.line);
+                    // The application paints the lock badge with the card rectangles.
+                    if let Some(d) = display.as_ref().filter(|d| d.locked) {
+                        d.paint_lock(&[CARD]);
+                    }
                     self.hover = display.map(|d| d.hover);
                 });
                 egui::Area::new(egui::Id::unique("line_canvas_test_card"))
@@ -1546,6 +1653,14 @@ pub(crate) mod tests {
                     matches!(&shape.shape, Shape::Circle(c) if c.fill == T.accent && c.radius == 5.0)
                 })
                 .count();
+            self.badges = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    Shape::Rect(r) if r.fill == T.panel => Some(r.rect),
+                    _ => None,
+                })
+                .collect();
             output.textures_delta.clear();
             out
         }
