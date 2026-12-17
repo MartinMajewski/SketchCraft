@@ -117,7 +117,7 @@
 
 - [x] T017 [P] Add the control points to the canvas text of `docs/architecture.md`. Add a note to the Assumptions of `specs/006-canvas-tool-cursor/spec.md`: spec 012, FR-012 and FR-013 add the `Grab` and `Grabbing` cursors over editable control points. Test: none (documents only).
 - [x] T018 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. Record the results and the new test count in `specs/012-geometry-control-points/verification.md`.
-- [ ] T019 Do the desktop walkthrough of [quickstart.md](quickstart.md) §3 with `cargo run -p sketchcraft`. Save the screenshots of steps 3, 4 and 9 in `specs/012-geometry-control-points/evidence/`. Link them in `specs/012-geometry-control-points/verification.md`.
+- [x] T019 Do the desktop walkthrough of [quickstart.md](quickstart.md) §3 with `cargo run -p sketchcraft`. Save the screenshots of steps 3, 4 and 9 in `specs/012-geometry-control-points/evidence/`. Link them in `specs/012-geometry-control-points/verification.md`.
 - [ ] T020 When the feature merges into `main`, set the status line of `specs/012-geometry-control-points/spec.md` to "Implemented on <date>".
 
 ---
