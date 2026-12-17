@@ -102,8 +102,8 @@
 
 **Purpose**: Run end-to-end desktop acceptance, capture visual evidence and enforce all workspace quality gates.
 
-- [ ] T023 Execute the desktop walkthrough in `specs/011-reorder-layer-tree/quickstart.md` and save screenshot evidence under `specs/011-reorder-layer-tree/evidence/`.
-- [ ] T024 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from `specs/011-reorder-layer-tree/quickstart.md`.
+- [x] T023 Execute the desktop walkthrough in `specs/011-reorder-layer-tree/quickstart.md` and save screenshot evidence under `specs/011-reorder-layer-tree/evidence/`.
+- [x] T024 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` from `specs/011-reorder-layer-tree/quickstart.md`.
 
 ---
 
