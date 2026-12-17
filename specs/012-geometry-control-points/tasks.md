@@ -138,7 +138,7 @@
 
 ## Phase 9: Merge
 
-- [ ] T020 When the feature merges into `main`, set the status line of `specs/012-geometry-control-points/spec.md` to "Implemented on <date>".
+- [x] T020 When the feature merges into `main`, set the status line of `specs/012-geometry-control-points/spec.md` to "Implemented on <date>".
 
 ---
 
