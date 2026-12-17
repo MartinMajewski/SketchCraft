@@ -483,10 +483,40 @@ pub fn show(
             && !ui.ctx().egui_wants_keyboard_input()
             && ui.input(|i| i.key_pressed(egui::Key::Enter));
     }
+    // A press on an editable control point starts a control point drag (FR-013).
+    let tool_input = line.is_some() || project.as_deref().is_some_and(|t| t.source.is_some());
+    let was_drag = tab.control_drag.is_some();
+    let mut hot = None;
+    let mut hover_editable = false;
+    if let Some(a) = active.filter(|_| !tool_input && !menu_open) {
+        let shown = control::collect(page, &tab.selection, a);
+        let under = hover
+            .and_then(|h| control::hit(&shown, |p| cam.to_screen(p), h))
+            .map(|i| shown[i]);
+        if let Some(s) = under.filter(|s| s.editable) {
+            hover_editable = true;
+            hot = Some((s.target, s.cp.key));
+            if !was_drag && ui.input(|i| i.pointer.button_pressed(PointerButton::Primary)) {
+                tab.control_drag = Some(control::ControlDrag {
+                    page: tab.page,
+                    layer: a,
+                    target: s.target,
+                    key: s.cp.key,
+                    press: hover.unwrap_or_default(),
+                    started: false,
+                    before: page.clone(),
+                });
+            }
+        }
+        if let Some(d) = &tab.control_drag {
+            hot = Some((d.target, d.key));
+        }
+    }
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
     // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
     // A right-click on a selected element keeps the selection for its context menu.
-    if tool.is_none() && !menu_open {
+    // A control point press or its release does not select (FR-015).
+    if tool.is_none() && !menu_open && !was_drag && tab.control_drag.is_none() {
         let shift = ui.input(|i| i.modifiers.shift);
         if response.clicked() {
             crate::select(&mut tab.selection, hovered, shift);
@@ -557,10 +587,16 @@ pub fn show(
         dimension_label(&painter, &cam, &entity, tab.project.unit);
     }
     // Control points of the selection, only when no tool accepts canvas input (FR-004, FR-006).
-    let tool_input = line.is_some() || project.as_deref().is_some_and(|t| t.source.is_some());
     if let Some(a) = active.filter(|_| !tool_input) {
         let shown = control::collect(page, &tab.selection, a);
-        control::draw(&painter, |p| cam.to_screen(p), &shown);
+        control::draw(&painter, |p| cam.to_screen(p), &shown, hot);
+    }
+    // The hand cursor: open over an editable control point, closed during a press (FR-012, FR-013).
+    let primary_down = ui.input(|i| i.pointer.primary_down());
+    if tab.control_drag.is_some() && primary_down {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if hover_editable {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
 
     // Use the tool position for the page strip coordinates.
@@ -619,6 +655,10 @@ pub fn show(
         hover,
         line: view.cursor_mm.map(|p| cam.to_screen(p)),
     });
+    // A release ends a press that did not move.
+    if tab.control_drag.is_some() && !primary_down {
+        tab.cancel_control_drag();
+    }
     (
         Out {
             finish,
@@ -1063,6 +1103,89 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn editable_control_point_shows_the_grab_cursor() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        fixture.frame(vec![Event::PointerMoved(vertex + vec2(2.0, 1.0))], false);
+        assert_eq!(fixture.cursor, egui::CursorIcon::Grab);
+        assert_eq!(fixture.hot_dots, 1);
+        fixture.frame(vec![Event::PointerMoved(vertex + vec2(30.0, 30.0))], false);
+        assert_eq!(fixture.cursor, egui::CursorIcon::Default);
+        assert_eq!(fixture.hot_dots, 0);
+    }
+
+    #[test]
+    fn open_menu_blocks_the_control_point_hover() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        fixture.frame(vec![Event::PointerMoved(vertex)], true);
+        assert_eq!(fixture.cursor, egui::CursorIcon::Default);
+        assert_eq!(fixture.hot_dots, 0);
+        // The pointer is outside the window: no hover position.
+        fixture.frame(vec![Event::PointerGone], false);
+        assert_eq!(fixture.cursor, egui::CursorIcon::Default);
+        assert_eq!(fixture.hot_dots, 0);
+    }
+
+    #[test]
+    fn press_and_release_without_movement_changes_nothing() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        let before = fixture.tab.project.clone();
+        fixture.press(vertex, PointerButton::Primary, false);
+        assert!(fixture.tab.control_drag.is_some());
+        assert_eq!(fixture.cursor, egui::CursorIcon::Grabbing);
+        assert_eq!(fixture.tab.project, before);
+        assert!(!fixture.tab.changed());
+        fixture.frame(vec![button(vertex, PointerButton::Primary, false)], false);
+        assert!(fixture.tab.control_drag.is_none());
+        assert_eq!(fixture.tab.project, before);
+        assert!(!fixture.tab.changed());
+    }
+
+    #[test]
+    fn press_on_a_control_point_keeps_the_selection() {
+        for shift in [false, true] {
+            // The circle centre is not on the outline: an unguarded click there clears.
+            let (mut fixture, line_vertex) = CanvasTest::with_selected_line();
+            let circle = fixture.tab.project.pages[0].layers()[0]
+                .layer
+                .sketch
+                .elements[2]
+                .id;
+            fixture.tab.selection = vec![sketchcraft_doc::ElementRef {
+                layer: fixture.tab.selection[0].layer,
+                element: circle,
+            }];
+            let vertex = line_vertex + vec2(60.0, -50.0) * fixture.tab.view.zoom;
+            let modifiers = if shift {
+                Modifiers::SHIFT
+            } else {
+                Modifiers::NONE
+            };
+            let event = |pos, pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers,
+            };
+            let selection = fixture.tab.selection.clone();
+            fixture.frame(
+                vec![Event::PointerMoved(vertex), event(vertex, true)],
+                false,
+            );
+            assert_eq!(fixture.tab.selection, selection);
+            fixture.frame(vec![event(vertex, false)], false);
+            assert_eq!(fixture.tab.selection, selection, "shift {shift}");
+            // A click on empty canvas clears the selection as before.
+            if shift {
+                continue;
+            }
+            let away = vertex + vec2(60.0, 80.0);
+            fixture.press(away, PointerButton::Primary, false);
+            fixture.frame(vec![button(away, PointerButton::Primary, false)], false);
+            assert!(fixture.tab.selection.is_empty());
+        }
+    }
+
     struct CanvasTest {
         ctx: Context,
         tab: Tab,
@@ -1076,6 +1199,8 @@ pub(crate) mod tests {
         project: Option<ProjectTool>,
         /// The radii of the control point dots of the last frame (editable look).
         dots: Vec<f32>,
+        /// The number of hover look dots of the last frame.
+        hot_dots: usize,
     }
 
     impl CanvasTest {
@@ -1099,6 +1224,7 @@ pub(crate) mod tests {
                 preview: None,
                 project: None,
                 dots: Vec::new(),
+                hot_dots: 0,
             };
             fixture.frame(Vec::new(), false);
             fixture.frame(Vec::new(), false);
@@ -1161,8 +1287,33 @@ pub(crate) mod tests {
                     _ => None,
                 })
                 .collect();
+            self.hot_dots = output
+                .shapes
+                .iter()
+                .filter(|shape| {
+                    matches!(&shape.shape, Shape::Circle(c) if c.fill == T.accent && c.radius == 5.0)
+                })
+                .count();
             output.textures_delta.clear();
             out
+        }
+
+        /// A fixture with the line of `shapes_tab` selected, no tool, and the screen position
+        /// of its first vertex.
+        fn with_selected_line() -> (Self, Pos2) {
+            let (tab, refs) = shapes_tab();
+            let mut fixture = Self::new(false);
+            fixture.tab = tab;
+            fixture.ribbon.stop_tool();
+            fixture.tab.selection = vec![refs[1]];
+            fixture.frame(Vec::new(), false);
+            let cam = Camera {
+                screen_center: pos2(300.0, 200.0),
+                center: fixture.tab.view.center,
+                zoom: fixture.tab.view.zoom,
+            };
+            let vertex = cam.to_screen(Point::new(20.0, 100.0));
+            (fixture, vertex)
         }
     }
 

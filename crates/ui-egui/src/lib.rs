@@ -79,6 +79,8 @@ pub struct Tab {
     closed_groups: BTreeSet<Id>,
     layer_menu: Option<layers::LayerMenu>,
     pub(crate) layer_drag: Option<layers::LayerDrag>,
+    /// A press on a control point of the canvas. UI state, not saved.
+    pub(crate) control_drag: Option<control::ControlDrag>,
     /// The layer of the reference geometry under the pointer, for the underline in the layers
     /// panel (FR-065). UI state.
     pub hover_layer: Option<Id>,
@@ -100,6 +102,7 @@ impl Tab {
             closed_groups: BTreeSet::new(),
             layer_menu: None,
             layer_drag: None,
+            control_drag: None,
             hover_layer: None,
             view: View::default(),
         }
@@ -110,6 +113,15 @@ impl Tab {
     // shortcut: compares the full project, use a change counter when the command engine (L4) exists.
     pub fn changed(&self) -> bool {
         self.project != self.saved
+    }
+
+    /// Ends a control point drag and writes the page of the press back.
+    pub(crate) fn cancel_control_drag(&mut self) {
+        if let Some(drag) = self.control_drag.take()
+            && let Some(page) = self.project.pages.get_mut(drag.page)
+        {
+            *page = drag.before;
+        }
     }
 
     /// The layer of the active sketch of the current page. The default is the first layer.

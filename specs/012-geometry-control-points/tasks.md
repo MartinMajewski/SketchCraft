@@ -67,12 +67,12 @@
 
 **Independent Test**: Select a line. Move onto a vertex and away. Press and release without movement. Repeat under an open menu.
 
-- [ ] T009 [US2] Add `hit` to `crates/ui-egui/src/control.rs` with the rules of [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §3 (6.0-point tolerance, later wins on a tie). Add the test `hit_takes_the_nearest_and_the_top_control_point`.
-- [ ] T010 [US2] Show the hover look and set `egui::CursorIcon::Grab` over an editable control point in `crates/ui-egui/src/canvas.rs` (FR-010 to FR-012, research Decision 11). Block the hover state when `menu_open` is true or `hover_pos` is `None`. Add these tests in `crates/ui-egui/src/canvas.rs`:
+- [x] T009 [US2] Add `hit` to `crates/ui-egui/src/control.rs` with the rules of [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §3 (6.0-point tolerance, later wins on a tie). Add the test `hit_takes_the_nearest_and_the_top_control_point`.
+- [x] T010 [US2] Show the hover look and set `egui::CursorIcon::Grab` over an editable control point in `crates/ui-egui/src/canvas.rs` (FR-010 to FR-012, research Decision 11). Block the hover state when `menu_open` is true or `hover_pos` is `None`. Add these tests in `crates/ui-egui/src/canvas.rs`:
   - `editable_control_point_shows_the_grab_cursor`: `Grab` on the vertex, `Default` away from it.
   - `open_menu_blocks_the_control_point_hover`.
-- [ ] T011 [US2] Add `ControlDrag` with its fields of [data-model.md](data-model.md) §4 (`ControlDrag.before`, `ControlDrag.started`, `ControlDrag.press`) to `crates/ui-egui/src/control.rs`. Add `Tab.control_drag` and `Tab::cancel_control_drag` to `crates/ui-egui/src/lib.rs`. A primary press on an editable control point creates the pressed state and sets `egui::CursorIcon::Grabbing` (FR-013). Add the test `press_and_release_without_movement_changes_nothing` in `crates/ui-egui/src/canvas.rs`. It checks the `Grabbing` cursor during the press, an unchanged page and `Tab::changed` false.
-- [ ] T012 [US2] Skip `crate::select` in `crates/ui-egui/src/canvas.rs` while `Tab.control_drag` is `Some` and on the frame of its release (FR-015). Add the test `press_on_a_control_point_keeps_the_selection`, also with Shift held.
+- [x] T011 [US2] Add `ControlDrag` with its fields of [data-model.md](data-model.md) §4 (`ControlDrag.before`, `ControlDrag.started`, `ControlDrag.press`) to `crates/ui-egui/src/control.rs`. Add `Tab.control_drag` and `Tab::cancel_control_drag` to `crates/ui-egui/src/lib.rs`. A primary press on an editable control point creates the pressed state and sets `egui::CursorIcon::Grabbing` (FR-013). Add the test `press_and_release_without_movement_changes_nothing` in `crates/ui-egui/src/canvas.rs`. It checks the `Grabbing` cursor during the press, an unchanged page and `Tab::changed` false.
+- [x] T012 [US2] Skip `crate::select` in `crates/ui-egui/src/canvas.rs` while `Tab.control_drag` is `Some` and on the frame of its release (FR-015). Add the test `press_on_a_control_point_keeps_the_selection`, also with Shift held.
 
 **Checkpoint**: User stories 1 and 2 pass `cargo test -p sketchcraft-ui-egui`.
 

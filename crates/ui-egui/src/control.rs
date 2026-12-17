@@ -9,6 +9,31 @@ use sketchcraft_sketch::{ControlKey, ControlPoint};
 /// The diameter of a control point in screen points. It does not change with the zoom.
 pub(crate) const DOT: f32 = 8.0;
 
+/// The diameter of the hover and drag look, in screen points.
+const DOT_HOT: f32 = 10.0;
+
+/// The picking tolerance around the centre of a control point, in screen points.
+pub(crate) const PICK: f32 = 6.0;
+
+/// A press on an editable control point, until its release or cancel (data model §4).
+// The fields `layer`, `target`, `key`, `press` and `started` are read from the drag step on.
+#[allow(dead_code)]
+pub(crate) struct ControlDrag {
+    /// The index of the page in `Tab.project.pages`.
+    pub page: usize,
+    /// The active layer at the press.
+    pub layer: Id,
+    /// The element that owns the key.
+    pub target: ElementRef,
+    pub key: ControlKey,
+    /// The screen position of the press.
+    pub press: Pos2,
+    /// True after more than 3 screen points of movement.
+    pub started: bool,
+    /// An exact copy of the page at the press.
+    pub before: Page,
+}
+
 /// A control point on the canvas.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Shown {
@@ -52,11 +77,36 @@ pub(crate) fn collect(page: &Page, selection: &[ElementRef], active: Id) -> Vec<
     out
 }
 
+/// The index of the control point nearest to `pointer` within [`PICK`] screen points. On equal
+/// distance the later one wins, as the top element does.
+pub(crate) fn hit(
+    shown: &[Shown],
+    to_screen: impl Fn(Point) -> Pos2,
+    pointer: Pos2,
+) -> Option<usize> {
+    let mut best: Option<(f32, usize)> = None;
+    for (i, s) in shown.iter().enumerate() {
+        let d = to_screen(s.cp.pos).distance(pointer);
+        if d <= PICK && best.is_none_or(|(bd, _)| d <= bd) {
+            best = Some((d, i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// Draws the control points after all elements. `to_screen` maps a model point to the screen.
-pub(crate) fn draw(painter: &Painter, to_screen: impl Fn(Point) -> Pos2, shown: &[Shown]) {
+/// `hot` is the editable control point under the pointer or in a drag.
+pub(crate) fn draw(
+    painter: &Painter,
+    to_screen: impl Fn(Point) -> Pos2,
+    shown: &[Shown],
+    hot: Option<(ElementRef, ControlKey)>,
+) {
     for s in shown {
         let at = to_screen(s.cp.pos);
-        if s.editable {
+        if s.editable && hot == Some((s.target, s.cp.key)) {
+            painter.circle(at, DOT_HOT / 2.0, T.accent, Stroke::new(1.5, T.chrome));
+        } else if s.editable {
             painter.circle(at, DOT / 2.0, T.sheet, Stroke::new(1.5, T.chrome));
         } else {
             painter.circle_stroke(at, DOT / 2.0, Stroke::new(1.5, T.text_dim));
@@ -69,6 +119,31 @@ mod tests {
     use super::*;
     use sketchcraft_doc::Project;
     use sketchcraft_sketch::Shape;
+
+    #[test]
+    fn hit_takes_the_nearest_and_the_top_control_point() {
+        let target = ElementRef {
+            layer: Id(1),
+            element: Id(2),
+        };
+        let at = |x| Shown {
+            target,
+            cp: ControlPoint {
+                key: ControlKey::Corner(0),
+                pos: Point::new(x, 0.0),
+            },
+            editable: true,
+        };
+        let map = |p: Point| Pos2::new(p.x as f32, p.y as f32);
+        let shown = [at(0.0), at(4.0), at(4.0)];
+        // The nearest wins. On equal distance the later one wins.
+        assert_eq!(hit(&shown, map, Pos2::new(1.0, 0.0)), Some(0));
+        assert_eq!(hit(&shown, map, Pos2::new(3.0, 0.0)), Some(2));
+        // The tolerance is 6.0 points from the centre.
+        assert_eq!(hit(&shown, map, Pos2::new(10.0, 0.0)), Some(2));
+        assert_eq!(hit(&shown, map, Pos2::new(10.5, 0.0)), None);
+        assert_eq!(hit(&[], map, Pos2::ZERO), None);
+    }
 
     #[test]
     fn collect_keeps_active_visible_selection_and_merges_shared_points() {
