@@ -39,7 +39,7 @@ Show contrast-rich control points on the selected elements of the active sketch.
 | III. Layered Workspace | **Pass**. The work fits L1, L2 and L5. | **Pass**. `ControlKey` and `drag_control` in L1 have no egui types. L2 adds the lock rule. Only L5 uses `Pos2` and `CursorIcon`. |
 | IV. Never Crash | **Pass**. Errors are `Result`s. | **Pass**. `Sketch::drag_control` validates before mutation. An error leaves the sketch unchanged. The UI keeps the last valid page. |
 | V. Tested Logic, Lean Code | **Pass**. Each crate gets unit tests. | **Pass**. Two small new modules, zero new crates, zero new theme tokens, zero traits. One `// shortcut:` comment for the save during a drag. |
-| VI. Clean-Room | **Pass**. No external code. | **Pass**. Original design. `Cargo.lock`, `ATTRIBUTION.md`, `LICENSE-BRAND` and `NOTICE` stay unchanged. The cursors are system cursors, not brand assets. |
+| VI. Clean-Room | **Pass**. No external code. | **Pass**. Original design. `Cargo.lock`, `ATTRIBUTION.md`, `LICENSE-BRAND` and `NOTICE` stay unchanged. The cursors are system cursors, not brand assets. The lock badge (amendment 2026-12-17) reuses the lock glyph of the layers panel and adds no icon file. |
 
 **Baseline Verification (`f03d800`)**:
 - `cargo fmt --all --check`: Passed.
@@ -96,7 +96,7 @@ apps/
 |---|---|
 | FR-001 to FR-003 | `ControlKey`, `Sketch::control_points` with one exhaustive `match` (Decisions 1, 2) |
 | FR-004 to FR-009 | `control::collect` and the draw step in L5 (Decisions 8, 10) |
-| FR-010 to FR-015 | Hit test, `Grab` and `Grabbing` cursors, selection guard (Decisions 8, 11) |
+| FR-010 to FR-015 | Hit test, `Grab` and `Grabbing` cursors, lock badge, selection guard (Decisions 8, 11, 13) |
 | FR-016 to FR-020 | Drag threshold, `cursor_position`, `Sketch::drag_control`, `Page::drag_control` (Decisions 3, 4, 5, 9) |
 | FR-021 to FR-023 | `ControlDrag.before`, `Tab::cancel_control_drag` (Decision 7) |
 | FR-024, FR-025 | `Page::control_editable`, `Sketch::can_drag` (Decisions 3, 5) |
@@ -114,3 +114,7 @@ apps/
 ## Complexity Tracking
 
 No constitution violations. The table is empty.
+
+## Amendment 2026-12-17: Lock symbol
+
+The user asked for a lock symbol beside the pointer over a non-editable control point (spec FR-014, Clarifications). The design reuses the tool badge of spec 006 and the lock glyph of the layers panel ([research.md](research.md), Decision 13). The change is in `crates/ui-egui/src/canvas.rs` (`CursorDisplay.locked`, `CursorDisplay::paint_lock`) and `crates/ui-egui/src/lib.rs` (the call when no tool is active). The Constitution Check stays **Pass** for all six principles. The new tasks are in Phase 8 of [tasks.md](tasks.md).

@@ -118,6 +118,26 @@
 - [x] T017 [P] Add the control points to the canvas text of `docs/architecture.md`. Add a note to the Assumptions of `specs/006-canvas-tool-cursor/spec.md`: spec 012, FR-012 and FR-013 add the `Grab` and `Grabbing` cursors over editable control points. Test: none (documents only).
 - [x] T018 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. Record the results and the new test count in `specs/012-geometry-control-points/verification.md`.
 - [x] T019 Do the desktop walkthrough of [quickstart.md](quickstart.md) §3 with `cargo run -p sketchcraft`. Save the screenshots of steps 3, 4 and 9 in `specs/012-geometry-control-points/evidence/`. Link them in `specs/012-geometry-control-points/verification.md`.
+
+---
+
+## Phase 8: Amendment - lock symbol on non-editable control points
+
+**Purpose**: Show a lock symbol beside the standard pointer over a non-editable control point (FR-014 amended on 2026-12-17, research Decision 13).
+
+**Independent Test**: Hover the control points of the 4 non-editable cases of FR-024. Repeat at a canvas edge and beside a card.
+
+- [ ] T021 [US4] Add the test `lock_symbol_shows_beside_the_pointer_over_non_editable_control_points` in `crates/ui-egui/src/canvas.rs`. Cover the 4 cases of FR-024. Check the `Default` cursor and one lock badge. Check that no badge shows over an editable control point or empty canvas. At a canvas edge, the badge stays inside the canvas and clear of a card. The test must fail before `T022`.
+- [ ] T022 [US4] Add the `locked` flag to `CursorDisplay` and `CursorDisplay::paint_lock` in `crates/ui-egui/src/canvas.rs` per [contracts/canvas-control-points.md](contracts/canvas-control-points.md) §4 (lock badge). Use `icon_rect`, the glyph "🔒", `T.panel` and `T.text`. Do not call `set_cursor_icon`. In `crates/ui-egui/src/lib.rs`, call `paint_lock` with the card rectangles when no tool accepts canvas input and no control is open. `T021` must pass.
+- [ ] T023 [P] [US4] Add the regression test `construction_line_on_an_unlocked_layer_drags` in `crates/ui-egui/src/canvas.rs`. A line with `Style.construction` true on an unlocked layer shows the `Grab` cursor, no lock badge, and moves its vertex on a drag.
+- [ ] T024 [P] Add the lock badge to the cursor text in `docs/architecture.md`. Add it to the spec 012 note in the Assumptions of `specs/006-canvas-tool-cursor/spec.md`. Test: none (documents only).
+- [ ] T025 Run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`. Record the results and the new test count in `specs/012-geometry-control-points/verification.md`.
+- [ ] T026 Do steps 9 and 11 of [quickstart.md](quickstart.md) §3 with `cargo run -p sketchcraft`. Save a screenshot of the lock symbol in `specs/012-geometry-control-points/evidence/`. Link it in `specs/012-geometry-control-points/verification.md`.
+
+---
+
+## Phase 9: Merge
+
 - [ ] T020 When the feature merges into `main`, set the status line of `specs/012-geometry-control-points/spec.md` to "Implemented on <date>".
 
 ---
@@ -133,11 +153,14 @@
 - **Phase 5 (US3)**: Depends on Phase 4 (`ControlDrag` and `Tab.control_drag`).
 - **Phase 6 (US4)**: Depends on Phase 4. It can run before or after Phase 5.
 - **Phase 7 (Verification)**: Depends on Phases 3 to 6. `T017` can run at any time after Phase 2.
+- **Phase 8 (Amendment)**: Depends on Phase 6. `T022` depends on `T021`. `T025` and `T026` depend on `T022` and `T023`.
+- **Phase 9 (Merge)**: `T020` runs last, after Phase 8 and the merge.
 
 ### Parallel Opportunities
 
 - **Phase 2**: `T005` (`crates/doc/src/lib.rs`) and `T006` (`crates/io/src/lib.rs`) change different crates after `T004`.
 - **Phase 7**: `T017` changes only documents and runs in parallel with the code phases.
+- **Phase 8**: `T023` is a separate test and runs in parallel with `T021` and `T022`. `T024` changes only documents.
 - The UI tasks of Phases 3 to 6 change the same files (`canvas.rs`, `control.rs`, `lib.rs`), so they run in sequence.
 
 ## Parallel Example: Phase 2
@@ -174,7 +197,7 @@ Task T006: "Add control_drag_round_trip_keeps_format_1 in crates/io/src/lib.rs"
 | FR-009 | `T016` |
 | FR-010, FR-011, FR-012 | `T009`, `T010` |
 | FR-013, SC-003 | `T010`, `T011`, `T016` |
-| FR-014 | `T016` |
+| FR-014 (amended 2026-12-17) | `T016`, `T021`, `T022`, `T026` |
 | FR-015 | `T012` |
 | FR-016, FR-018 | `T013` |
 | FR-017, SC-004 | `T005`, `T013` |
@@ -182,6 +205,6 @@ Task T006: "Add control_drag_round_trip_keeps_format_1 in crates/io/src/lib.rs"
 | FR-020 | `T004`, `T013` |
 | FR-021 | `T014` |
 | FR-022, FR-023, SC-006 | `T011`, `T015` |
-| FR-024, FR-025, SC-007 | `T004`, `T005`, `T016` |
+| FR-024, FR-025, SC-007 | `T004`, `T005`, `T016`, `T021`, `T023` |
 | FR-026, FR-027 | `T004` |
 | File format (research Decision 6) | `T006` |

@@ -31,6 +31,7 @@ The baseline at commit `f03d800` has 179 tests. After the feature, the count mus
 6. Drag again and release. Confirm the change mark. Save, close and reopen. Confirm the new geometry.
 7. Select `Corner fillet`. Confirm 3 control points. Drag the start vertex and the end vertex. Confirm that the connected edges follow.
 8. Select a circle and a polygon. Confirm 2 and `n + 1` control points. Drag the circumference point and a corner.
-9. Lock the layer. Select an element in the layers panel. Confirm hollow grey dots and the standard pointer. Confirm that a drag changes nothing.
+9. Lock the layer. Select an element in the layers panel. Confirm hollow grey dots and the standard pointer with the lock symbol beside it. Confirm that a drag changes nothing. Repeat with a construction line of the locked `Construction` layer and with a projected line.
 10. Zoom in and out. Confirm that the dot size stays the same.
-11. Take a screenshot of steps 3, 4 and 9 for the evidence.
+11. Unlock the `Construction` layer. Drag a construction line vertex. Confirm that the line follows the pointer.
+12. Take a screenshot of steps 3, 4 and 9 for the evidence.

@@ -37,9 +37,15 @@ The canvas draws control points after all elements, the Project candidates and t
 |---|---|
 | Idle, over an editable control point | `Grab` (open hand) |
 | Primary button down after a press on an editable control point, inside or outside the canvas | `Grabbing` (closed hand) |
-| Idle, over a non-editable control point | `Default` (standard pointer) |
+| Idle, over a non-editable control point (all FR-024 cases) | `Default` (standard pointer) with the lock badge |
 | Idle, over empty canvas or geometry | `Default` (spec 006, FR-001) |
 | A tool accepts canvas input | Precision cross and tool icon (spec 006, FR-002) |
+
+### Lock badge
+
+- The badge holds the lock glyph "🔒" in `T.text` on a `T.panel` fill.
+- The badge uses the same placement as the tool icon of spec 006 (`icon_rect`). It stays inside the canvas and clear of cards. If no position fits, the canvas omits only the badge.
+- The badge shows only while the pointer is over a non-editable control point. It does not show during a tool, over a card, a menu or a modal window.
 
 ## 5. Drag
 

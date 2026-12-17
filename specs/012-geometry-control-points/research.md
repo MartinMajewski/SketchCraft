@@ -95,6 +95,12 @@ All decisions agree with the code at commit `f03d800`. The technical context has
 - **Decision**: In the idle canvas state, `canvas::show` calls `ctx.set_cursor_icon(egui::CursorIcon::Grab)` over an editable control point. While `control_drag` is `Some`, it calls `set_cursor_icon(egui::CursorIcon::Grabbing)`, also outside the canvas. In all other idle cases, the cursor stays `Default`.
 - **Rationale**: `CursorDisplay::paint` in `canvas.rs` sets `CursorIcon::None` and paints the precision cross only when a tool accepts canvas input. The control points do not show in that state (FR-004), so the two rules never apply at the same time. The test `idle_canvas_keeps_the_pointer_and_coordinates_with_either_snap_state` has no selection, so it stays valid.
 
+## Decision 13: Lock symbol beside the pointer (FR-014, amendment 2026-12-17)
+
+- **Decision**: `canvas::show` sets a flag `locked` on `CursorDisplay` when the pointer is over a non-editable control point in the idle canvas state. In `crates/ui-egui/src/lib.rs`, when no tool accepts canvas input and no control is open, the app calls a new method `CursorDisplay::paint_lock(cards)`. It paints the lock glyph "🔒" (the glyph of `crates/ui-egui/src/layers.rs`) in a `T.panel` badge with `T.text`. It places the badge with `icon_rect`, so the badge stays inside the canvas and clear of cards (spec 006, FR-006). It does not call `set_cursor_icon`, so the standard pointer stays.
+- **Rationale**: The tool badge of spec 006 already solves the placement at canvas edges and cards. The glyph needs no new icon file, so `LICENSE-BRAND` and `NOTICE` stay unchanged. The flag uses the current `Shown.editable` value, so the badge and the refusal share one rule (FR-024).
+- **Alternatives considered**: A custom lock cursor needs a platform cursor image and a new asset. A badge without `icon_rect` could go below a card or outside the canvas.
+
 ## Decision 12: Constraints and undo
 
 - **Decision**: A drag does not solve or check constraints. Constraints keep their references and values. A commit is one change of `Tab.project`, as all other edits.

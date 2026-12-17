@@ -8,6 +8,14 @@
 
 **Input**: User description: "When a geometry is selected the control points/vertices it consists of should be shown on the sketch. A line consists of the start and end point which should be visible as contrast rich dots on the sketch. Same goes for all other shapes we will implement in the future (a circle might consist of a midpoint, an n-side polygon has n vertices and a midpoint, etc.). The mouse pointer should sense if it hovers over such a control point/vertex and change its pointer shape plus activate context sensitive actions, like grab to move (the shape/geometry follows this change in real time). This grab to move/transform is part of this feature. Other possible actions might be dropping a vertex on another shape's vertex triggers a joining action etc. (not to be implemented now - just for context)"
 
+## Clarifications
+
+### Session 2026-12-17 (amendment after the implementation)
+
+- Q: How does the user see why a control point cannot move? → A: Over a non-editable control point, the canvas shows the standard pointer with a lock symbol beside it (FR-014). The user asked for this after a test with the locked `Construction` layer of the `Mounting plate` sample.
+- Q: Which cases show the lock symbol? → A: All non-editable cases of FR-024: a locked element, a locked layer, a locked layer group and projected geometry. A projection is locked to its source.
+- Q: Does construction geometry have a special rule? → A: No. Only the lock state controls editability.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the control points of selected geometry (Priority: P1)
@@ -92,6 +100,8 @@ The user sees control points on locked or projected geometry. The user cannot mo
 2. **Given** a selected element on a locked layer or in a locked layer group, **When** the user drags one of its control points, **Then** the element stays unchanged.
 3. **Given** selected projected geometry, **When** the user drags one of its control points, **Then** the projected geometry stays unchanged.
 4. **Given** any of these cases, **When** the pointer is on a control point, **Then** the control point shows the non-editable look. The open-hand cursor does not appear.
+5. **Given** any of these cases, **When** the pointer is on a control point, **Then** a lock symbol shows beside the standard pointer. **When** the pointer moves away, **Then** the lock symbol disappears.
+6. **Given** a construction line on an unlocked layer, **When** the user drags one of its control points, **Then** the line changes as in story 3.
 
 ---
 
@@ -142,7 +152,7 @@ The user sees control points on locked or projected geometry. The user cannot mo
 - **FR-011**: The hover state MUST apply only on the canvas in the idle canvas state. Cards, menus and modal windows above the canvas MUST block the hover state.
 - **FR-012**: While an editable control point has the hover state, the canvas MUST show the open-hand cursor in place of the standard pointer. This extends specification 006, FR-001.
 - **FR-013**: While the user holds the primary mouse button on an editable control point, the canvas MUST show the closed-hand cursor. The cursor MUST change back when the drag ends or stops.
-- **FR-014**: Over a non-editable control point, the canvas MUST show the standard pointer.
+- **FR-014**: Over a non-editable control point, the canvas MUST show the standard pointer with a lock symbol beside it. This applies to all cases of FR-024. The lock symbol MUST stay inside the canvas and clear of cards, as in specification 006, FR-006. The lock symbol MUST disappear when the pointer leaves the control point.
 - **FR-015**: A press on an editable control point MUST NOT change the selection. A control point MUST have priority over a curve or an element body at the same pointer position.
 
 #### Drag to move or transform
@@ -201,7 +211,7 @@ The user sees control points on locked or projected geometry. The user cannot mo
 
 - **SC-001**: For each of the 5 element types, the canvas shows the number of control points in FR-002. These numbers are 1, 2, 2, 3 and `n + 1`.
 - **SC-002**: At the lowest and the highest zoom level, the screen size of a control point differs by no more than 1 screen point.
-- **SC-003**: In 100% of the cursor tests, the canvas shows the cursor of FR-012 to FR-014. The open-hand, closed-hand and standard pointer cases are all included.
+- **SC-003**: In 100% of the cursor tests, the canvas shows the cursor of FR-012 to FR-014. The tests include the open-hand cursor, the closed-hand cursor, and the standard pointer with the lock symbol for each of the 4 non-editable cases.
 - **SC-004**: The test sketch has 1 000 elements. During a drag, the grabbed element, its shared elements and its projections update in the frame of the pointer movement.
 - **SC-005**: For all acceptance scenarios of story 3, the final positions and values agree with the specified values to 0.001 mm.
 - **SC-006**: The cancel tests are `Esc`, a layer change, a page change, a project change and a tool start. In 100% of them, the geometry and the project change status equal their state before the drag.
@@ -218,7 +228,8 @@ The user sees control points on locked or projected geometry. The user cannot mo
 - The selection rules of specification 004, FR-064 and FR-065, stay the same. A click selects only geometry of the active sketch. Shift adds or removes an element.
 - The picking tolerance for a control point is 6 screen points from its centre. The control point dot has a diameter of 8 screen points and a hover diameter of 10 screen points. The drag threshold is 3 screen points. The plan can adjust these values to the current picking rules of the canvas.
 - The control point colours come from the theme. The editable look is a light fill with a dark outline. The non-editable look is a hollow dot in a dimmed colour.
-- The open-hand cursor and the closed-hand cursor are the standard system cursors for grab actions. The feature adds no new icons.
+- The open-hand cursor and the closed-hand cursor are the standard system cursors for grab actions. The lock symbol is the same lock glyph that the layers panel uses. The feature adds no new icon files.
+- Construction geometry has the same control points and the same drag as other geometry. Only the lock state controls editability. For example, the `Construction` layer of the `Mounting plate` sample is locked, so its control points show the lock symbol.
 - Elements of the selection can come from one sketch only (specification 004, FR-064). A drag moves only one control point at a time. A drag of all selected elements together is out of scope.
 - These actions are out of scope for this specification. A future specification can add them:
   - the join of a control point to a control point of a different element (a drop on a vertex),

@@ -36,4 +36,5 @@
 - The specification has 0 [NEEDS CLARIFICATION] markers. The Assumptions section records each default for review at the approval gate.
 - The circle control point set (midpoint and circumference point) is a default. The user can choose "midpoint only" at the approval gate.
 - FR-012 extends specification 006, FR-001 (the open-hand cursor over an editable control point). The plan must update specification 006 or record the change.
+- Amendment 2026-12-17 (lock symbol, FR-014): a new validation pass found 16 of 16 items pass. The amendment adds no [NEEDS CLARIFICATION] marker. FR-014, story 4 scenarios 5 and 6, and SC-003 are testable. The Clarifications section records the decisions.
 - Items marked incomplete require spec updates before `/speckit.clarify` or `/speckit.plan`
