@@ -114,7 +114,7 @@
 - [x] T025 [US1] Paint `T.text_dim` depth left borders and `2.0 + min(direct_children, 8)` pt clickable collapsed bottom borders on non-empty groups and layers in `crates/ui-egui/src/layers.rs`. Apply [contracts/layers-panel.md](contracts/layers-panel.md) and [data-model.md](data-model.md#field-references) for `Tab.closed_groups` and `Tab.expanded_layers`.
 - [x] T026 [US1] Add single-click `[+N]` and `[−]` bordered pill disclosure buttons on non-empty groups and layers and update unit tests in `crates/ui-egui/src/layers.rs`. Preserve `Tab.active_layers` and `Tab.selected_layers` per [data-model.md](data-model.md#field-references).
 - [x] T027 Rebuild `./target/release/sketchcraft` and capture updated screenshots of `Mounting plate` and `Structure sample` under `specs/011-reorder-layer-tree/evidence/`.
-- [ ] T028 Run workspace format, Clippy, licence and test checks from `specs/011-reorder-layer-tree/quickstart.md` and update `specs/011-reorder-layer-tree/verification.md`.
+- [x] T028 Run workspace format, Clippy, licence and test checks from `specs/011-reorder-layer-tree/quickstart.md` and update `specs/011-reorder-layer-tree/verification.md`.
 
 ---
 
