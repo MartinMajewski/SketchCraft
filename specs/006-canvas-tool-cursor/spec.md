@@ -75,3 +75,4 @@ The user wants to identify the active tool and see the position that the tool wi
 - Use the existing tool icons. The feature adds no new icons.
 - Ordinary selection is the idle canvas state. A selection that a tool requests is part of that tool operation.
 - [Spec 005](../005-line-tool/spec.md) defines Line placement and grid snap. This feature changes the cursor display.
+- Spec 012, FR-012 and FR-013, add the `Grab` and `Grabbing` cursors over editable control points. They apply only when no tool accepts canvas input. Over a non-editable control point, FR-014 adds a lock badge beside the standard pointer. It uses the badge placement of FR-006.

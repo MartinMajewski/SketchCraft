@@ -167,7 +167,7 @@ mod tests {
 
     use super::*;
     use sketchcraft_geom::Point;
-    use sketchcraft_sketch::Shape;
+    use sketchcraft_sketch::{Shape, Sketch};
     use std::time::Instant;
 
     fn dir(name: &str) -> PathBuf {
@@ -456,5 +456,61 @@ mod tests {
         std::fs::create_dir(d.join("p.sketchcraft.tmp")).unwrap();
         assert!(save(&path, &Project::sample("t")).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[test]
+    fn control_drag_round_trip_keeps_format_1() {
+        let mut project = Project::new("Drag");
+        let layer = project.pages[0].layers()[0].layer.id;
+        let ids = &mut project.ids;
+        let s = &mut project.pages[0].layer_mut(layer).unwrap().sketch;
+        let mut pt = |s: &mut Sketch, x, y| s.add_point(ids, Point::new(x, y)).unwrap();
+        let (q, c, ac, st, en, pc) = (
+            pt(s, 1.0, 1.0),
+            pt(s, 20.0, 20.0),
+            pt(s, 0.0, 30.0),
+            pt(s, 10.0, 30.0),
+            pt(s, 0.0, 40.0),
+            pt(s, -30.0, 0.0),
+        );
+        let shapes = [
+            Shape::Point { p: q },
+            Shape::Circle {
+                center: c,
+                radius: 5.0,
+            },
+            Shape::Arc {
+                center: ac,
+                start: st,
+                end: en,
+            },
+            Shape::Polygon {
+                center: pc,
+                radius: 10.0,
+                sides: 6,
+                rotation_deg: 0.0,
+            },
+        ];
+        let mut elements: Vec<_> = shapes
+            .into_iter()
+            .map(|sh| s.add_element(ids, "E", sh).unwrap())
+            .collect();
+        elements.push(
+            s.add_line(ids, Point::new(0.0, 0.0), Point::new(9.0, 0.0))
+                .unwrap(),
+        );
+        for e in elements {
+            // The last control point of each shape: a vertex, a rim point or a corner.
+            let cp = *s.control_points(e).last().unwrap();
+            s.drag_control(e, cp.key, Point::new(cp.pos.x + 1.5, cp.pos.y + 2.5))
+                .unwrap();
+        }
+        project.validate().unwrap();
+        let path = dir("drag").join("drag.sketchcraft");
+        save(&path, &project).unwrap();
+        assert_eq!(FORMAT_VERSION, 1);
+        let reopened = open(&path).unwrap();
+        assert_eq!(reopened.upgraded_from, None);
+        assert_eq!(reopened.project, project);
     }
 }
