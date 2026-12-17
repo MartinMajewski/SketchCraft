@@ -429,6 +429,7 @@ pub fn show(
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
+    // shortcut: the drag uses the camera of the last frame, call it after `handle_input` when a pan or zoom during a drag matters.
     let drag_pos = drag_step(ui, tab, clear);
     let Some(page) = tab.project.pages.get(tab.page) else {
         return (Out::default(), None);
@@ -514,7 +515,7 @@ pub fn show(
     }
     // A press on an editable control point starts a control point drag (FR-013).
     let tool_input = line.is_some() || project.as_deref().is_some_and(|t| t.source.is_some());
-    let was_drag = tab.control_drag.is_some();
+    let was_press = tab.control_press;
     let mut hot = None;
     let mut hover_editable = false;
     if let Some(a) = active.filter(|_| !tool_input && !menu_open) {
@@ -525,7 +526,8 @@ pub fn show(
         if let Some(s) = under.filter(|s| s.editable) {
             hover_editable = true;
             hot = Some((s.target, s.cp.key));
-            if !was_drag && ui.input(|i| i.pointer.button_pressed(PointerButton::Primary)) {
+            if !was_press && ui.input(|i| i.pointer.button_pressed(PointerButton::Primary)) {
+                tab.control_press = true;
                 tab.control_drag = Some(control::ControlDrag {
                     page: tab.page,
                     layer: a,
@@ -534,6 +536,7 @@ pub fn show(
                     press: hover.unwrap_or_default(),
                     started: false,
                     before: page.clone(),
+                    tool,
                 });
             }
         }
@@ -544,8 +547,8 @@ pub fn show(
     // With no active tool, a click or a right-click selects (FR-013, FR-014).
     // shortcut: the guard blocks only selection clicks, extend it to tool clicks with the first drawing tool spec.
     // A right-click on a selected element keeps the selection for its context menu.
-    // A control point press or its release does not select (FR-015).
-    if tool.is_none() && !menu_open && !was_drag && tab.control_drag.is_none() {
+    // A control point press and its release do not select, also after a cancel (FR-015, FR-022).
+    if tool.is_none() && !menu_open && !was_press && !tab.control_press {
         let shift = ui.input(|i| i.modifiers.shift);
         if response.clicked() {
             crate::select(&mut tab.selection, hovered, shift);
@@ -684,10 +687,12 @@ pub fn show(
         hover,
         line: view.cursor_mm.map(|p| cam.to_screen(p)),
     });
+    // shortcut: a drag back to the start can differ in the last bit for a polygon or an arc, compare with a tolerance when this shows as a false change.
     // A release commits the drag. The page keeps its last state: one project change, or no
     // change if the geometry is back at its start (FR-021).
     if !primary_down {
         tab.control_drag = None;
+        tab.control_press = false;
     }
     (
         Out {
@@ -1402,6 +1407,35 @@ pub(crate) mod tests {
             assert_eq!(fixture.tab.project, before, "{case}");
             assert!(!fixture.tab.changed(), "{case}");
         }
+    }
+
+    #[test]
+    fn release_after_a_cancelled_press_does_not_select() {
+        let (mut fixture, line_vertex) = CanvasTest::with_selected_line();
+        // The circle centre is not on the outline: an unguarded click there clears.
+        let circle = fixture.tab.project.pages[0].layers()[0]
+            .layer
+            .sketch
+            .elements[2]
+            .id;
+        let layer = fixture.tab.selection[0].layer;
+        let selection = vec![sketchcraft_doc::ElementRef {
+            layer,
+            element: circle,
+        }];
+        fixture.tab.selection = selection.clone();
+        let centre = line_vertex + vec2(60.0, -50.0) * fixture.tab.view.zoom;
+        fixture.press(centre, PointerButton::Primary, false);
+        assert!(fixture.tab.control_drag.is_some());
+        // Esc cancels the press. The button is still down.
+        fixture.tab.cancel_control_drag();
+        fixture.frame(vec![button(centre, PointerButton::Primary, false)], false);
+        assert_eq!(fixture.tab.selection, selection);
+        // The next click on empty canvas selects as before.
+        let away = centre + vec2(120.0, 120.0);
+        fixture.press(away, PointerButton::Primary, false);
+        fixture.frame(vec![button(away, PointerButton::Primary, false)], false);
+        assert!(fixture.tab.selection.is_empty());
     }
 
     struct CanvasTest {

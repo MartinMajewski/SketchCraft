@@ -8,20 +8,20 @@ Date: 2026-12-17. Branch: `012-geometry-control-points`.
 |---|---|
 | `cargo fmt --all` | No change |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Pass, no warnings |
-| `cargo test --workspace` | Pass, 206 tests, 0 failed |
+| `cargo test --workspace` | Pass, 210 tests, 0 failed |
 
 ## Test count
 
 | Crate | Tests |
 |---|---|
 | `sketchcraft-geom` | 3 |
-| `sketchcraft-sketch` | 23 |
-| `sketchcraft-doc` | 39 |
+| `sketchcraft-sketch` | 24 |
+| `sketchcraft-doc` | 40 |
 | `sketchcraft-io` | 15 |
-| `sketchcraft-ui-egui` | 126 |
-| Total | 206 |
+| `sketchcraft-ui-egui` | 128 |
+| Total | 210 |
 
-The baseline at commit `f03d800` was 179 tests. The feature adds 27 tests.
+The baseline at commit `f03d800` was 179 tests. The feature adds 31 tests.
 
 `Cargo.lock` did not change. `FORMAT_VERSION` stays 1.
 
@@ -53,10 +53,28 @@ Screenshots:
 
 Observations, not failures of a step:
 
-1. In steps 4 to 6, the drag of the `Right edge` vertex changed the fillet radius. The visible arc end then was 3.65 mm below the `Top edge` end, so the outline showed a gap. The stored arc end stayed at (228.5, 165.0), and the visible arc end was at (228.5, 161.35). A drag of the fillet start vertex (step 7) closed the gap. This agrees with research Decision 4: only a drag of an arc control point puts the shared end point on the arc again.
+1. In steps 4 to 6, the drag of the `Right edge` vertex changed the fillet radius. The visible arc end then was 3.65 mm below the `Top edge` end, so the outline showed a gap. The stored arc end stayed at (228.5, 165.0), and the visible arc end was at (228.5, 161.35). A drag of the fillet start vertex (step 7) closed the gap. This followed the old research Decision 4. The review fix changed Decision 4: each arc that uses the dragged point keeps its end on its circle.
 2. The tab shows the change mark `●` during a drag, before the release. `Esc` removes it.
 3. After `Esc`, the page strip showed `X – Y –` until the next pointer movement.
 4. The app sets the hand cursors only when its window is the front window. This is the standard macOS behaviour.
+
+The gap of observation 1 was seen in the walkthrough at `379e2d9`. The fix commit of the review findings removes it. The regression test `mounting_plate_right_edge_drag_keeps_the_fillet_joined` verifies the fix. No new desktop run was made.
+
+## Review findings
+
+Fixed in the review fix commit:
+
+- H1: a drag of a point that an arc shares now applies the arc rules for each arc (research Decision 4).
+- M1: Paste and Delete do not run during a control point drag.
+- M2: the release after a cancelled press does not select (FR-015, FR-022).
+- L1: every tool start cancels the drag (FR-023).
+
+Known limits, not fixed:
+
+- L2: `drag_step` uses the camera of the last frame. A pan or zoom during a drag shows one frame late. The code has a `shortcut:` comment.
+- L3: a drag of a polygon corner or an arc vertex back to the start can differ in the last bit, so the tab can show a change. The code has a `shortcut:` comment.
+- L4: the canvas calls `collect` two times for each frame, and `Page::control_editable` scans for each control point. Select all of 1 000 elements can be slow. SC-004 has no test.
+- L5: test gaps: FR-007 (draw order), FR-009 (hollow look drawn), FR-011 for a card and a modal window, FR-015 curve priority at a line vertex, FR-017 dimension label during a drag, SC-004 (1 000 elements).
 
 ## Not done yet
 

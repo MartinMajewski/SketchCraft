@@ -30,6 +30,8 @@ pub(crate) struct ControlDrag {
     pub started: bool,
     /// An exact copy of the page at the press.
     pub before: Page,
+    /// The ribbon tool at the press. A different tool cancels the drag (FR-023).
+    pub tool: Option<&'static str>,
 }
 
 /// A control point on the canvas.

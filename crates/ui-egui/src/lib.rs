@@ -81,6 +81,9 @@ pub struct Tab {
     pub(crate) layer_drag: Option<layers::LayerDrag>,
     /// A press on a control point of the canvas. UI state, not saved.
     pub(crate) control_drag: Option<control::ControlDrag>,
+    /// True from a press on a control point until the primary button is up, also after a
+    /// cancel. The canvas does not select during it (FR-015, FR-022).
+    pub(crate) control_press: bool,
     /// The layer of the reference geometry under the pointer, for the underline in the layers
     /// panel (FR-065). UI state.
     pub hover_layer: Option<Id>,
@@ -103,6 +106,7 @@ impl Tab {
             layer_menu: None,
             layer_drag: None,
             control_drag: None,
+            control_press: false,
             hover_layer: None,
             view: View::default(),
         }
@@ -544,6 +548,10 @@ impl SketchApp {
         let (Some(text), Some(tab)) = (paste, self.tabs.get_mut(self.active)) else {
             return;
         };
+        // The next drag frame would undo a paste.
+        if tab.control_drag.is_some() {
+            return;
+        }
         let result = match sketchcraft_io::geometry_from_text(&text) {
             None => Ok(()),
             Some(Err(e)) => Err(e.to_string()),
@@ -758,19 +766,26 @@ impl eframe::App for SketchApp {
         self.sync_line_tool();
         self.update_sketch_access();
         let canvas_blocked = menu_open || search_open || self.about_open || self.modal.is_some();
-        // A tool start, an active layer change or a blocked canvas cancels a control point
+        // A tool change, an active layer change or a blocked canvas cancels a control point
         // drag (FR-023). A page or tab change cancels it in `show_page` and `activate_project`.
         // shortcut: a save during a drag saves the drag geometry, cancel the drag first when the command engine (L4) exists.
         let tool_input = self.cursor_command().is_some();
         if let Some(tab) = self.tabs.get_mut(self.active)
             && tab.control_drag.as_ref().is_some_and(|d| {
-                canvas_blocked || tool_input || tab.active_layer() != Some(d.layer)
+                canvas_blocked
+                    || tool_input
+                    || d.tool != self.ribbon.tool
+                    || tab.active_layer() != Some(d.layer)
             })
         {
             tab.cancel_control_drag();
         }
         let delete = !menu_open
             && !typing
+            && self
+                .tabs
+                .get(self.active)
+                .is_none_or(|t| t.control_drag.is_none())
             && ui
                 .input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
         let index = self.active;
@@ -2284,6 +2299,7 @@ mod tests {
             press: egui::Pos2::ZERO,
             started: true,
             before: before.clone(),
+            tool: None,
         });
         tab.project.pages[0].name.push('x');
         assert!(tab.changed());
@@ -2296,6 +2312,8 @@ mod tests {
         let (mut app, before) = app_with_control_drag(&ctx);
         app.ribbon.start_command("Circle");
         assert_eq!(app.ribbon.tool, Some("Circle"));
+        // The drag started with this tool active.
+        app.tabs[0].control_drag.as_mut().unwrap().tool = Some("Circle");
         frame_events(&mut app, &ctx, vec![key_event(egui::Key::Escape, true)]);
         assert!(app.tabs[0].control_drag.is_none());
         assert_eq!(app.tabs[0].project.pages[0], before);
@@ -2327,6 +2345,12 @@ mod tests {
         assert!(app.line_tool.is_some());
         cancelled(&app, &before, "tool start");
 
+        // A tool without canvas input also cancels (FR-023).
+        let (mut app, before) = app_with_control_drag(&ctx);
+        app.ribbon.start_command("Circle");
+        frame_events(&mut app, &ctx, vec![]);
+        cancelled(&app, &before, "tool start without canvas input");
+
         let (mut app, before) = app_with_control_drag(&ctx);
         let tab = &mut app.tabs[0];
         let other = layer_id(tab, 0, "Holes");
@@ -2339,5 +2363,23 @@ mod tests {
         app.about_open = true;
         frame_events(&mut app, &ctx, vec![]);
         cancelled(&app, &before, "blocked canvas");
+    }
+
+    #[test]
+    fn paste_and_delete_are_skipped_during_a_control_drag() {
+        let ctx = egui::Context::default();
+        let (mut app, _) = app_with_control_drag(&ctx);
+        let target = app.tabs[0].control_drag.as_ref().unwrap().target;
+        app.tabs[0].selection = vec![target];
+        let text = copy_text(&app.tabs[0]).unwrap();
+        let before = app.tabs[0].project.clone();
+        frame_events(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Paste(text), key_event(egui::Key::Delete, true)],
+        );
+        assert!(app.modal.is_none());
+        assert_eq!(app.tabs[0].project, before);
+        assert_eq!(app.tabs[0].selection, vec![target]);
     }
 }

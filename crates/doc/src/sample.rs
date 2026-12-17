@@ -362,4 +362,25 @@ mod tests {
         moved.pages[0] = page;
         moved.validate().unwrap();
     }
+
+    #[test]
+    fn mounting_plate_right_edge_drag_keeps_the_fillet_joined() {
+        let mut page = Project::sample("Test").pages[0].clone();
+        let (right, fillet, top) = (
+            by_name(&page, "Right edge"),
+            by_name(&page, "Corner fillet"),
+            by_name(&page, "Top edge"),
+        );
+        let key = page
+            .layer(right.layer)
+            .unwrap()
+            .sketch
+            .control_points(right.element)[1]
+            .key;
+        page.drag_control(right, key, Point::new(235.0, 130.0))
+            .unwrap();
+        let s = &page.layer(right.layer).unwrap().sketch;
+        let arc_end = s.control_points(fillet.element)[2].pos;
+        assert!(s.control_points(top.element)[0].pos.distance(arc_end) < 1e-9);
+    }
 }
