@@ -16,8 +16,6 @@ const DOT_HOT: f32 = 10.0;
 pub(crate) const PICK: f32 = 6.0;
 
 /// A press on an editable control point, until its release or cancel (data model §4).
-// The fields `layer`, `target`, `key`, `press` and `started` are read from the drag step on.
-#[allow(dead_code)]
 pub(crate) struct ControlDrag {
     /// The index of the page in `Tab.project.pages`.
     pub page: usize,

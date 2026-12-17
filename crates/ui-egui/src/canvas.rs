@@ -385,6 +385,34 @@ fn icon_rect(bounds: Rect, centre: Pos2, size: egui::Vec2, cards: &[Rect]) -> Op
     None
 }
 
+/// The movement in screen points from which a press on a control point becomes a drag.
+const DRAG_START: f32 = 3.0;
+
+/// One frame of a control point drag. It writes the geometry at the pointer position into the
+/// page, from a copy of the page at the press. An invalid position keeps the last valid state.
+/// It reads the pointer outside the canvas too. Returns the drag position once the drag started.
+fn drag_step(ui: &egui::Ui, tab: &mut Tab, clear: Rect) -> Option<Point> {
+    let drag = tab.control_drag.as_mut()?;
+    let pointer = ui.input(|i| i.pointer.latest_pos())?;
+    drag.started |= pointer.distance(drag.press) > DRAG_START;
+    if !drag.started {
+        return None;
+    }
+    let cam = Camera {
+        screen_center: clear.center(),
+        center: tab.view.center,
+        zoom: tab.view.zoom,
+    };
+    let to = cursor_position(&cam, &tab.view, pointer);
+    let mut next = drag.before.clone();
+    if next.drag_control(drag.target, drag.key, to).is_ok()
+        && let Some(page) = tab.project.pages.get_mut(drag.page)
+    {
+        *page = next;
+    }
+    Some(to)
+}
+
 /// `clear` is the canvas space that no card covers. Fit and the hint line use it. If `menu_open`,
 /// a menu or the About window was open at the frame start: the click was for it, not for the canvas.
 pub fn show(
@@ -401,6 +429,7 @@ pub fn show(
     let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
     let rect = response.rect;
     painter.rect_filled(rect, 0, T.canvas);
+    let drag_pos = drag_step(ui, tab, clear);
     let Some(page) = tab.project.pages.get(tab.page) else {
         return (Out::default(), None);
     };
@@ -617,7 +646,7 @@ pub fn show(
     } else {
         response.hover_pos()
     };
-    view.cursor_mm = screen.map(|screen| cursor_position(&cam, view, screen));
+    view.cursor_mm = drag_pos.or_else(|| screen.map(|screen| cursor_position(&cam, view, screen)));
     if let Some(segment) = line.and_then(|line| line.preview(view.cursor_mm?)) {
         painter.line_segment(
             segment.map(|p| cam.to_screen(p)),
@@ -655,9 +684,10 @@ pub fn show(
         hover,
         line: view.cursor_mm.map(|p| cam.to_screen(p)),
     });
-    // A release ends a press that did not move.
-    if tab.control_drag.is_some() && !primary_down {
-        tab.cancel_control_drag();
+    // A release commits the drag. The page keeps its last state: one project change, or no
+    // change if the geometry is back at its start (FR-021).
+    if !primary_down {
+        tab.control_drag = None;
     }
     (
         Out {
@@ -1186,6 +1216,135 @@ pub(crate) mod tests {
         }
     }
 
+    fn near(a: Point, b: Point) -> bool {
+        a.distance(b) < 1e-3
+    }
+
+    #[test]
+    fn drag_moves_a_line_vertex_with_snap_on_and_off() {
+        for snap in [true, false] {
+            let (mut fixture, vertex) = CanvasTest::with_selected_line();
+            fixture.tab.view.snap_grid = snap;
+            fixture.press(vertex, PointerButton::Primary, false);
+            let target = fixture.screen(12.0, 8.0);
+            fixture.frame(vec![Event::PointerMoved(target)], false);
+            let want = if snap {
+                Point::new(10.0, 10.0)
+            } else {
+                Point::new(12.0, 8.0)
+            };
+            let points = fixture.line_points();
+            assert!(near(points[0], want), "{points:?}");
+            assert!(near(points[1], Point::new(60.0, 100.0)));
+            // The page strip shows the drag position.
+            assert!(near(fixture.tab.view.cursor_mm.unwrap(), want));
+            assert_eq!(fixture.cursor, egui::CursorIcon::Grabbing);
+        }
+    }
+
+    #[test]
+    fn drag_below_the_threshold_changes_nothing() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        let before = fixture.tab.project.clone();
+        fixture.press(vertex, PointerButton::Primary, false);
+        fixture.tab.view.snap_grid = false;
+        fixture.frame(vec![Event::PointerMoved(vertex + vec2(2.0, 1.5))], false);
+        assert_eq!(fixture.tab.project, before);
+        assert!(!fixture.tab.control_drag.as_ref().unwrap().started);
+        fixture.frame(vec![Event::PointerMoved(vertex + vec2(4.0, 0.0))], false);
+        assert_ne!(fixture.tab.project, before);
+    }
+
+    #[test]
+    fn drag_continues_outside_the_canvas() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        fixture.tab.view.snap_grid = false;
+        fixture.press(vertex, PointerButton::Primary, false);
+        let outside = pos2(700.0, 450.0);
+        fixture.frame(vec![Event::PointerMoved(outside)], false);
+        let cam = Camera {
+            screen_center: pos2(300.0, 200.0),
+            center: fixture.tab.view.center,
+            zoom: fixture.tab.view.zoom,
+        };
+        assert!(near(fixture.line_points()[0], cam.model_point(outside)));
+        assert_eq!(fixture.cursor, egui::CursorIcon::Grabbing);
+        fixture.frame(vec![button(outside, PointerButton::Primary, false)], false);
+        assert!(fixture.tab.control_drag.is_none());
+        assert!(near(fixture.line_points()[0], cam.model_point(outside)));
+    }
+
+    #[test]
+    fn drag_keeps_the_last_valid_state() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        fixture.press(vertex, PointerButton::Primary, false);
+        let valid = fixture.screen(30.0, 90.0);
+        fixture.frame(vec![Event::PointerMoved(valid)], false);
+        assert!(near(fixture.line_points()[0], Point::new(30.0, 90.0)));
+        // The opposite vertex: a line of zero length is invalid.
+        let opposite = fixture.screen(60.0, 100.0);
+        fixture.frame(vec![Event::PointerMoved(opposite)], false);
+        assert!(near(fixture.line_points()[0], Point::new(30.0, 90.0)));
+        assert!(near(fixture.line_points()[1], Point::new(60.0, 100.0)));
+    }
+
+    #[test]
+    fn drag_updates_the_projection_in_the_same_frame() {
+        use sketchcraft_doc::{Layer, LayerNode};
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        let project = &mut fixture.tab.project;
+        let source = project.pages[0].layers()[0].layer.id;
+        let line = fixture.tab.selection[0].element;
+        let other = Layer::new(&mut project.ids, "B");
+        let target = other.id;
+        project.pages[0].layers.push(LayerNode::Layer(other));
+        project.pages[0]
+            .project(&mut project.ids, target, source, Ref::Element(line))
+            .unwrap();
+        fixture.tab.saved = fixture.tab.project.clone();
+        fixture.press(vertex, PointerButton::Primary, false);
+        let to = fixture.screen(35.0, 70.0);
+        fixture.frame(vec![Event::PointerMoved(to)], false);
+        let page = &fixture.tab.project.pages[0];
+        let sketch = &page.layer(target).unwrap().sketch;
+        let projected = sketch.elements.iter().find(|e| e.link.is_some()).unwrap();
+        assert!(near(
+            sketch.control_points(projected.id)[0].pos,
+            Point::new(35.0, 70.0)
+        ));
+    }
+
+    #[test]
+    fn release_at_the_start_position_leaves_the_project_unchanged() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        let before = fixture.tab.project.clone();
+        fixture.press(vertex, PointerButton::Primary, false);
+        let away = fixture.screen(35.0, 70.0);
+        fixture.frame(vec![Event::PointerMoved(away)], false);
+        assert_ne!(fixture.tab.project, before);
+        fixture.frame(vec![Event::PointerMoved(vertex)], false);
+        fixture.frame(vec![button(vertex, PointerButton::Primary, false)], false);
+        assert!(fixture.tab.control_drag.is_none());
+        assert_eq!(fixture.tab.project, before);
+        assert!(!fixture.tab.changed());
+    }
+
+    #[test]
+    fn release_commits_one_change() {
+        let (mut fixture, vertex) = CanvasTest::with_selected_line();
+        fixture.press(vertex, PointerButton::Primary, false);
+        let to = fixture.screen(35.0, 70.0);
+        fixture.frame(vec![Event::PointerMoved(to)], false);
+        fixture.frame(vec![button(to, PointerButton::Primary, false)], false);
+        assert!(fixture.tab.control_drag.is_none());
+        assert!(fixture.tab.changed());
+        let committed = fixture.tab.project.clone();
+        assert!(near(fixture.line_points()[0], Point::new(35.0, 70.0)));
+        // Later frames change nothing.
+        fixture.frame(vec![Event::PointerMoved(vertex)], false);
+        assert_eq!(fixture.tab.project, committed);
+    }
+
     struct CanvasTest {
         ctx: Context,
         tab: Tab,
@@ -1296,6 +1455,28 @@ pub(crate) mod tests {
                 .count();
             output.textures_delta.clear();
             out
+        }
+
+        /// The screen position of a model point.
+        fn screen(&self, x: f64, y: f64) -> Pos2 {
+            Camera {
+                screen_center: pos2(300.0, 200.0),
+                center: self.tab.view.center,
+                zoom: self.tab.view.zoom,
+            }
+            .to_screen(Point::new(x, y))
+        }
+
+        /// The model positions of the line of `shapes_tab`.
+        fn line_points(&self) -> Vec<Point> {
+            let page = &self.tab.project.pages[0];
+            let layer = page.layers()[0].layer;
+            layer
+                .sketch
+                .control_points(self.tab.selection[0].element)
+                .iter()
+                .map(|c| c.pos)
+                .collect()
         }
 
         /// A fixture with the line of `shapes_tab` selected, no tool, and the screen position

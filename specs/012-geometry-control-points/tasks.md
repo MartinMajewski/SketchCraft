@@ -84,14 +84,14 @@
 
 **Independent Test**: With a 5 mm grid, drag each control point type with Snap grid on and off. Press `Esc` during one drag. Release one drag at its start position.
 
-- [ ] T013 [US3] In `crates/ui-egui/src/canvas.rs`, start the drag after more than 3.0 screen points of movement (research Decision 9). On each frame, clone `ControlDrag.before`, call `Page::drag_control` with `cursor_position` and keep the result only on `Ok`. Set `view.cursor_mm` to the drag position. Read `pointer.latest_pos()` outside the canvas. Add these tests:
+- [x] T013 [US3] In `crates/ui-egui/src/canvas.rs`, start the drag after more than 3.0 screen points of movement (research Decision 9). On each frame, clone `ControlDrag.before`, call `Page::drag_control` with `cursor_position` and keep the result only on `Ok`. Set `view.cursor_mm` to the drag position. Read `pointer.latest_pos()` outside the canvas. Add these tests:
   - `drag_moves_a_line_vertex_with_snap_on_and_off`: (12, 8) mm gives (10, 10) mm with snap and (12, 8) mm without snap. The page strip value agrees.
   - `drag_below_the_threshold_changes_nothing`.
   - `drag_continues_outside_the_canvas`.
   - `drag_keeps_the_last_valid_state`: a line vertex onto the opposite vertex.
   - `drag_updates_the_projection_in_the_same_frame` (FR-017, SC-004).
-- [ ] T014 [US3] Add the release rule of [data-model.md](data-model.md) §4 in `crates/ui-egui/src/canvas.rs` (FR-021). Add the tests `release_at_the_start_position_leaves_the_project_unchanged` and `release_commits_one_change`.
-- [ ] T015 [US3] In `crates/ui-egui/src/lib.rs`, consume `Esc` for an active `Tab.control_drag` before the tool stop, as for `Tab.layer_drag` (FR-022). Call `Tab::cancel_control_drag` in `Tab::show_page`, in `SketchApp::activate_project`, on a tool start, on an active layer change and when the canvas is blocked (FR-023). Add the comment `// shortcut: a save during a drag saves the drag geometry, cancel the drag first when the command engine (L4) exists.` Add these tests in `crates/ui-egui/src/lib.rs`:
+- [x] T014 [US3] Add the release rule of [data-model.md](data-model.md) §4 in `crates/ui-egui/src/canvas.rs` (FR-021). Add the tests `release_at_the_start_position_leaves_the_project_unchanged` and `release_commits_one_change`.
+- [x] T015 [US3] In `crates/ui-egui/src/lib.rs`, consume `Esc` for an active `Tab.control_drag` before the tool stop, as for `Tab.layer_drag` (FR-022). Call `Tab::cancel_control_drag` in `Tab::show_page`, in `SketchApp::activate_project`, on a tool start, on an active layer change and when the canvas is blocked (FR-023). Add the comment `// shortcut: a save during a drag saves the drag geometry, cancel the drag first when the command engine (L4) exists.` Add these tests in `crates/ui-egui/src/lib.rs`:
   - `esc_cancels_the_control_drag_and_restores_the_change_status`: the page equals `before`, `Tab::changed` equals its value before the press, and the tool stays active.
   - `page_tab_and_tool_changes_cancel_the_control_drag`.
 
